@@ -21,7 +21,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.web.problem.ProblemResponses;
 
 /**
- * 第一阶段的 Servlet 安全策略，集中声明公开路由、角色授权、方法级安全和认证接入边界。
+ * Servlet 安全策略，集中声明公开路由、角色授权、方法级安全和认证接入边界。
  * 每次请求独立建立认证上下文，并保留面向浏览器 Cookie 认证的 CSRF 防护。
  */
 @Configuration(proxyBeanMethods = false)
@@ -37,7 +37,7 @@ public class SecurityConfig {
         // 生产 Profile 与开发 Profile 同时启用时仍须屏蔽 API 文档。
         boolean dev = environment.matchesProfiles("dev & !prod");
 
-        // SecurityContext 按请求验证并释放。为后续 Cookie 认证保留 CSRF 防护，
+        // SecurityContext 按请求验证并释放。浏览器会自动携带认证 Cookie，写请求必须校验 CSRF Token。
         // spa() 使用 CookieCsrfTokenRepository.withHttpOnlyFalse() 并支持 X-XSRF-TOKEN，
         // 使浏览器可回传 XSRF-TOKEN，同时避免 CSRF Token 依赖 HttpSession。
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

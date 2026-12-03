@@ -1,6 +1,8 @@
 package com.studentunion.catalog.application;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -20,6 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.catalog.PublicListingLookup;
+import com.studentunion.catalog.PublishedListingCardSummary;
 import com.studentunion.catalog.application.browse.ListingCardResponse;
 import com.studentunion.catalog.application.collection.CollectionDetail;
 import com.studentunion.catalog.application.detail.LegacyListingResponse;
@@ -52,6 +55,41 @@ class CatalogVisibilityPersistenceTests {
     @Autowired CatalogQueries queries;
     @Autowired PublicListingLookup lookup;
     @Autowired JdbcClient jdbc;
+
+    @Nested
+    @DisplayName("供收藏与报告使用的批量投影")
+    class PublishedCards {
+
+        @Test
+        @DisplayName("批量返回开放城市的已核验档案，跳过隐藏档案及重复标识")
+        void projectsOnlyPublicCards() {
+            List<UUID> ids = jdbc.sql("SELECT id FROM listing").query(UUID.class).list();
+            UUID visible = lookup.requirePublished(CD, "A1").listingId();
+            jdbc.sql("UPDATE city SET enabled = false WHERE code = 'cq'").update();
+            jdbc.sql("UPDATE district SET enabled = false WHERE code = 'jj'").update();
+
+            Map<UUID, PublishedListingCardSummary> result = lookup.findPublishedCardsByIds(ids);
+
+            assertThat(result).hasSize(5);
+            assertThat(result.get(visible)).satisfies(card -> {
+                assertThat(card.districtName()).isEqualTo("锦江区");
+                assertThat(card.coverThumbnailUrl()).isEqualTo("https://media.example.org/public");
+                assertThat(card.minPriceAmount()).isEqualTo(120);
+            });
+            assertThat(lookup.findPublishedCardsByIds(List.of(visible, visible))).containsOnlyKeys(visible);
+        }
+
+        @Test
+        @DisplayName("停用城市后按稳定标识也无法访问此前公开的档案")
+        void disabledCityHidesReference() {
+            UUID id = lookup.requirePublished(CQ, "A1").listingId();
+            assertThat(lookup.findPublishedById(id)).contains(lookup.requirePublished(CQ, "A1"));
+
+            jdbc.sql("UPDATE city SET enabled = false WHERE code = 'cq'").update();
+
+            assertThat(lookup.findPublishedById(id)).isEmpty();
+        }
+    }
 
     @Nested
     @DisplayName("草稿、已下架和已撤销档案")

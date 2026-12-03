@@ -1,12 +1,17 @@
 package com.studentunion.catalog.application;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.catalog.PublicListingLookup;
+import com.studentunion.catalog.PublishedListingCardSummary;
 import com.studentunion.catalog.PublishedListingRef;
 import com.studentunion.catalog.application.browse.ListingCardResponse;
 import com.studentunion.catalog.application.browse.ListingFilter;
@@ -137,6 +142,20 @@ public class CatalogQueries implements PublicListingLookup {
     public PublishedListingRef requirePublished(CityCode city, String displayCode) {
         regions.requireEnabledCity(city);
         return details.reference(city, displayCode);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Optional<PublishedListingRef> findPublishedById(UUID listingId) {
+        return Optional.ofNullable(findPublishedCardsByIds(List.of(listingId)).get(listingId))
+                .map(card -> new PublishedListingRef(card.listingId(), new CityCode(card.cityCode()),
+                        card.displayCode(), card.stageName(), card.availabilityStatus()));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Map<UUID, PublishedListingCardSummary> findPublishedCardsByIds(Collection<UUID> listingIds) {
+        return cards.publishedByIds(listingIds, regions);
     }
 
     private VisibleListings scope(CityCode city) {

@@ -1,6 +1,8 @@
 package com.studentunion.region;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.studentunion.shared.domain.CityCode;
@@ -30,6 +32,9 @@ public interface RegionQueryPort {
      * @throws ResourceNotFoundException 城市不存在或已停用
      */
     List<DistrictSummary> districtNames(CityCode city);
+
+    /** 跨城批量读取历史地名，保留已停用行政区，仅收录所属城市仍然启用的条目。 */
+    Map<UUID, String> districtNamesInEnabledCities(Collection<UUID> districtIds);
 
     /**
      * 校验筛选条件的城市归属，避免泄露其他城市的行政区信息。

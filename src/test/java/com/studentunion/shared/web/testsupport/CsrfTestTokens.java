@@ -32,7 +32,12 @@ public final class CsrfTestTokens {
      * @throws Exception GET 请求执行失败或未签发 Cookie
      */
     public static Cookie issue(MockMvc mvc) throws Exception {
-        MvcResult result = mvc.perform(get(CITY))
+        return issue(mvc, CITY);
+    }
+
+    /** 允许完整上下文通过生产探针获取 Cookie，切片仍使用测试控制器。 */
+    public static Cookie issue(MockMvc mvc, String publicPath) throws Exception {
+        MvcResult result = mvc.perform(get(publicPath))
                 .andExpect(status().isOk())
                 .andExpect(cookie().exists(COOKIE_NAME))
                 .andReturn();

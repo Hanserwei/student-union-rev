@@ -110,23 +110,28 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V4 迁移覆盖事件发布和浏览索引")
+    @DisplayName("V1 至 V7 顺序执行并建立发布、浏览、会话和凭证隔离索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("1", "2", "3", "4");
+                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",
                         "event_publication_by_completion_date_idx", "district_city_enabled_order_idx",
                         "listing_city_district_time_idx", "listing_city_price_idx", "listing_tag_reverse_idx",
-                        "site_notice_active_idx", "announcement_feed_idx", "faq_public_idx", "entertainment_channel_idx");
+                        "site_notice_active_idx", "announcement_feed_idx", "faq_public_idx", "entertainment_channel_idx",
+                        "user_account_username_lower_idx", "user_session_validity_idx", "user_favorite_recent_idx",
+                        "user_referral_status_idx", "media_asset_owner_idx", "media_asset_processing_idx",
+                        "media_asset_orphan_idx", "report_public_listing_idx", "report_author_idx");
     }
 
     @Test
-    @DisplayName("开发与测试组合 Profile 不加载演示城市或档案")
+    @DisplayName("开发与测试组合 Profile 的业务表不包含种子资料")
     void keepsSeedOutOfNormalMigrations() {
         assertThat(jdbc.sql("SELECT count(*) FROM city").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM listing").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM user_account").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM report").query(Long.class).single()).isZero();
     }
 
     @Test

@@ -3,6 +3,8 @@ package com.studentunion.catalog.infrastructure;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,10 +14,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.studentunion.catalog.AvailabilityStatus;
+import com.studentunion.catalog.PublishedListingCardSummary;
 import com.studentunion.catalog.application.browse.ListingCardResponse;
 import com.studentunion.catalog.application.browse.ListingFilter;
 import com.studentunion.catalog.application.browse.ListingSuggestion;
 import com.studentunion.catalog.application.browse.TagSummary;
+import com.studentunion.region.RegionQueryPort;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 
@@ -24,7 +28,7 @@ import com.studentunion.shared.domain.PageResult;
 public class ListingCards {
 
     private static final String COLUMNS = """
-            SELECT l.id, l.display_code, l.stage_name, l.district_id, l.landmark, l.min_price_amount,
+            SELECT l.id, l.city_code, l.display_code, l.stage_name, l.district_id, l.landmark, l.min_price_amount,
                    l.availability_status, l.verified_badge, l.published_at,
                    (SELECT coalesce(m.thumbnail_url, m.url) FROM listing_media m
                     WHERE m.listing_id = l.id AND m.access_level = 'PUBLIC'
@@ -37,6 +41,27 @@ public class ListingCards {
     ListingCards(JdbcClient jdbc, CatalogTags tags) {
         this.jdbc = jdbc;
         this.tags = tags;
+    }
+
+    /** 两次集合查询取得跨城卡片与有效地名，收藏数量和涉及的城市数均不会增加查询次数。 */
+    public Map<UUID, PublishedListingCardSummary> publishedByIds(Collection<UUID> listingIds, RegionQueryPort regions) {
+        if (listingIds.isEmpty()) {
+            return Map.of();
+        }
+        List<CardRow> rows = jdbc.sql(COLUMNS + " FROM listing l WHERE " + VisibleListings.PUBLISHED
+                        + " AND l.id = ANY(:ids)")
+                .param("ids", listingIds.toArray(UUID[]::new)).query((rs, n) -> CardRow.read(rs)).list();
+        Map<UUID, String> districts = regions.districtNamesInEnabledCities(
+                rows.stream().map(CardRow::districtId).distinct().toList());
+
+        Map<UUID, PublishedListingCardSummary> visible = new HashMap<>();
+        for (CardRow row : rows) {
+            String district = districts.get(row.districtId());
+            if (district != null) {
+                visible.put(row.id(), row.summary(district));
+            }
+        }
+        return Map.copyOf(visible);
     }
 
     /** 返回符合所有筛选条件的公开卡片和精确命中总数。 */
@@ -69,26 +94,31 @@ public class ListingCards {
         }
         List<CardRow> rows = jdbc.sql(COLUMNS + from + " ORDER BY " + selection.order() + " LIMIT :size OFFSET :offset")
                 .params(selection.parameters()).param("city", scope.city()).param("size", page.size())
-                .param("offset", page.offset()).query((rs, row) -> CardRow.read(rs, scope)).list();
+                .param("offset", page.offset()).query((rs, row) -> CardRow.read(rs)).list();
         Map<UUID, List<TagSummary>> pageTags = tags.forListings(scope.city(), rows.stream().map(CardRow::id).toList());
         List<ListingCardResponse> cards = rows.stream()
-                .map(row -> row.withTags(pageTags.getOrDefault(row.id(), List.of()))).toList();
+                .map(row -> row.withTags(scope.district(row.districtId()).name(), pageTags.getOrDefault(row.id(), List.of())))
+                .toList();
         return new PageResult<>(cards, page, count);
     }
 
     /** 标签在当前页选定之后批量读取，这份中间行只存在于组装分页的过程中。 */
-    private record CardRow(UUID id, String code, String name, @Nullable String cover, @Nullable Integer price,
-            String district, String landmark, AvailabilityStatus status, boolean badge, Instant publishedAt) {
+    private record CardRow(UUID id, String city, String code, String name, @Nullable String cover, @Nullable Integer price,
+            UUID districtId, String landmark, AvailabilityStatus status, boolean badge, Instant publishedAt) {
 
-        static CardRow read(ResultSet rs, VisibleListings scope) throws SQLException {
-            return new CardRow(rs.getObject("id", UUID.class), rs.getString("display_code"),
+        static CardRow read(ResultSet rs) throws SQLException {
+            return new CardRow(rs.getObject("id", UUID.class), rs.getString("city_code"), rs.getString("display_code"),
                     rs.getString("stage_name"), rs.getString("cover"), rs.getObject("min_price_amount", Integer.class),
-                    scope.district(rs.getObject("district_id", UUID.class)).name(), rs.getString("landmark"),
+                    rs.getObject("district_id", UUID.class), rs.getString("landmark"),
                     AvailabilityStatus.valueOf(rs.getString("availability_status")), rs.getBoolean("verified_badge"),
                     rs.getTimestamp("published_at").toInstant());
         }
 
-        ListingCardResponse withTags(List<TagSummary> tags) {
+        PublishedListingCardSummary summary(String district) {
+            return new PublishedListingCardSummary(id, city, code, name, district, landmark, cover, price, status, badge);
+        }
+
+        ListingCardResponse withTags(String district, List<TagSummary> tags) {
             return new ListingCardResponse(id, code, name, cover, price, district, landmark, status, badge,
                     List.copyOf(tags), publishedAt);
         }

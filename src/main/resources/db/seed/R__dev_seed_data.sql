@@ -149,3 +149,92 @@ ON CONFLICT DO NOTHING;
 INSERT INTO entertainment_link(post_id, sort_order, label, url)
 VALUES ('43000000-0000-0000-0000-000000000001', 0, '场馆介绍', 'https://example.org/venues/cinema')
 ON CONFLICT DO NOTHING;
+
+-- 两个普通会员的本地联调密码均为 LocalDemo2026!，对应 DelegatingPasswordEncoder 的 BCrypt 格式。
+INSERT INTO user_account(id, username, display_name, invite_code, status) VALUES
+    ('50000000-0000-0000-0000-000000000001', 'demo_river', '河畔读者', 'RIVER2026', 'ACTIVE'),
+    ('50000000-0000-0000-0000-000000000002', 'demo_pine', '松间访客', 'PINE2026', 'ACTIVE')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_role(user_id, role)
+SELECT id, 'MEMBER' FROM user_account WHERE id IN
+    ('50000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_credential(user_id, password_hash, password_updated_at)
+SELECT id, '{bcrypt}$2a$10$t1Hb79L5PLo9wgYdUrpxheCivZlEVCHPvVplLLhTx0oq0UlqOrrwO', now()
+FROM user_account WHERE id IN
+    ('50000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO external_identity(id, user_id, provider, external_user_id, external_username, external_display_name,
+                              external_avatar_url, verified_at) VALUES
+    ('51000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'TELEGRAM',
+     '900000000000000001', 'demo_pine_fixture', '松间访客', 'https://assets.example.org/avatar/pine.png',
+     now() - interval '6 days')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_referral(id, inviter_user_id, invitee_user_id, invite_code_used, status, qualified_at, created_at)
+VALUES ('52000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001',
+        '50000000-0000-0000-0000-000000000002', 'RIVER2026', 'QUALIFIED', now() - interval '6 days',
+        now() - interval '7 days')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_favorite(user_id, listing_id, city_code, created_at)
+SELECT a.id, l.id, l.city_code, now() - f.days_ago * interval '1 day'
+FROM (VALUES ('demo_river', 'CD-101', 2), ('demo_river', 'CD-102', 1), ('demo_pine', 'CD-103', 1))
+     AS f(username, display_code, days_ago)
+JOIN user_account a ON a.username = f.username
+JOIN listing l ON l.city_code = 'cd' AND l.display_code = f.display_code
+ON CONFLICT DO NOTHING;
+
+-- 公开列表可比较置顶、匿名和凭证标记。未过审的两篇由 demo_river 在个人中心查看。
+INSERT INTO report(id, city_code, listing_id, author_user_id, anonymous, experience_text,
+                   value_rating, recommendation_rating, age_bracket, service_items, evidence_count,
+                   has_verified_evidence, pinned, review_status, compliance_status, rejection_reason,
+                   published_at, created_at)
+SELECT sample.id::uuid, 'cd', '20000000-0000-0000-0000-000000000001', a.id, sample.anonymous,
+       sample.experience, sample.rating, sample.rating, '25-34', ARRAY['到店体验'], sample.evidence_count,
+       sample.evidence_count > 0, sample.pinned, sample.status, sample.compliance, sample.reason,
+       CASE WHEN sample.status = 'APPROVED' THEN now() - sample.hours_ago * interval '1 hour' END,
+       now() - (sample.hours_ago + 1) * interval '1 hour'
+FROM (VALUES
+    ('70000000-0000-0000-0000-000000000001', 'demo_river', false, '河畔摄影活动的集合地点容易找到，讲解员提前介绍了当天的步行路线。', 5, 0, true, 'APPROVED', 'VERIFIED', NULL, 12),
+    ('70000000-0000-0000-0000-000000000002', 'demo_pine', false, '室内工作室的灯光演示很清楚，预约的体验时间与现场安排一致。', 4, 1, false, 'APPROVED', 'VERIFIED', NULL, 9),
+    ('70000000-0000-0000-0000-000000000003', 'demo_pine', true, '这次匿名分享街景漫步的体验，沿途有足够的休息时间。', 4, 0, false, 'APPROVED', 'VERIFIED', NULL, 5),
+    ('70000000-0000-0000-0000-000000000004', 'demo_river', false, '活动结束后整理了一份路线记录，已提交等待编辑核对。', 4, 0, false, 'PENDING_REVIEW', 'PENDING', NULL, 1),
+    ('70000000-0000-0000-0000-000000000005', 'demo_river', false, '参观安排的部分细节还有待补充，希望下次记录得更完整。', 3, 0, false, 'REJECTED', 'PENDING', '场次信息不足，请补充后重新提交。', 3)
+) AS sample(id, author, anonymous, experience, rating, evidence_count, pinned, status, compliance, reason, hours_ago)
+JOIN user_account a ON a.username = sample.author
+ON CONFLICT DO NOTHING;
+
+-- 模拟保留期已结束的历史凭证，只保留核验所需的关系与决策，联调库不分发私有图片。
+INSERT INTO media_asset(id, access_level, storage_scope, object_key, content_type, size_bytes, sha256,
+                        width, height, processing_status, city_code, uploader_user_id, bound_owner_type,
+                        bound_owner_id, retention_expires_at, created_at)
+VALUES ('60000000-0000-0000-0000-000000000001', 'PRIVATE_REVIEW_EVIDENCE', 'private-review-evidence',
+        '2026/01/60000000-0000-0000-0000-000000000001.png', 'image/png', 67,
+        '2b68da0bae2b0490fd35a86cc49001cb7ee52777f41c5e772ca28aa76220cbf5', 1, 1, 'READY', 'cd',
+        '50000000-0000-0000-0000-000000000002', 'REPORT', '70000000-0000-0000-0000-000000000002',
+        now() - interval '1 hour', now() - interval '10 hours')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO report_evidence(report_id, media_asset_id, sort_order, created_at) VALUES
+    ('70000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000001', 0, now() - interval '10 hours')
+ON CONFLICT DO NOTHING;
+
+-- 使用虚构的历史审核主体标识，两个联调账号都只授予 MEMBER。
+INSERT INTO report_review_event(id, report_id, reviewer_user_id, decision, compliance_verified,
+                                evidence_verified, reason, occurred_at)
+SELECT sample.id::uuid, r.id, '71000000-0000-0000-0000-000000000001',
+       CASE WHEN r.review_status = 'APPROVED' THEN 'APPROVE' ELSE 'REJECT' END,
+       r.compliance_status = 'VERIFIED', r.has_verified_evidence, r.rejection_reason,
+       coalesce(r.published_at, r.created_at + interval '1 hour')
+FROM (VALUES
+    ('72000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000001'),
+    ('72000000-0000-0000-0000-000000000002', '70000000-0000-0000-0000-000000000002'),
+    ('72000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000003'),
+    ('72000000-0000-0000-0000-000000000005', '70000000-0000-0000-0000-000000000005')
+) AS sample(id, report_id)
+JOIN report r ON r.id = sample.report_id::uuid
+ON CONFLICT DO NOTHING;

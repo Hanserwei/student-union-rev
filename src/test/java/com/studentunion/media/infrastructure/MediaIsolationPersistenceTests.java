@@ -1,0 +1,207 @@
+package com.studentunion.media.infrastructure;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.studentunion.media.ReviewEvidenceClaim;
+import com.studentunion.media.ReviewEvidencePort;
+import com.studentunion.media.ReviewEvidenceSummary;
+import com.studentunion.media.application.ReviewEvidenceUpload;
+import com.studentunion.media.application.ReviewEvidenceUploads;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.ForbiddenException;
+import com.studentunion.shared.security.OpaqueTokens;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest
+@ActiveProfiles({"dev", "test"})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@DisplayName("私有审核凭证存储、归属与访问审计")
+class MediaIsolationPersistenceTests {
+
+    @Container @ServiceConnection
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    @TempDir static Path temp;
+    private static final CityCode CD = new CityCode("cd");
+    private static final UUID REVIEWER_ID = UUID.randomUUID();
+
+    @DynamicPropertySource
+    static void storage(DynamicPropertyRegistry properties) {
+        properties.add("app.media.private-evidence-root", () -> temp.resolve("private").toString());
+        properties.add("app.review.reviewer-cities[" + REVIEWER_ID + "][0]", CD::value);
+    }
+
+    @Autowired ReviewEvidenceUploads uploads;
+    @Autowired ReviewEvidencePort evidences;
+    @Autowired JdbcClient jdbc;
+    @Autowired TransactionTemplate transactions;
+
+    @Test
+    @DisplayName("上传对象进入独立目录，仅保存令牌指纹，并登记待处理任务")
+    void privateUpload() throws Exception {
+        ReviewEvidenceUpload upload = upload(CurrentUser.guest());
+
+        String key = objectKey(upload);
+        assertThat(key).matches("[0-9]{4}/[0-9]{2}/[0-9a-f-]{36}\\.png");
+        assertThat(temp.resolve("private").resolve(key)).isRegularFile();
+        assertThat(jdbc.sql("""
+                SELECT claim_token_hash FROM media_asset WHERE id = :id
+                  AND storage_scope = 'private-review-evidence' AND access_level = 'PRIVATE_REVIEW_EVIDENCE'
+                """).param("id", upload.assetId()).query(String.class).single())
+                .isEqualTo(OpaqueTokens.hash(upload.claimToken()));
+        assertThat(jdbc.sql("SELECT status FROM media_processing_job WHERE asset_id = :id")
+                .param("id", upload.assetId()).query(String.class).single()).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("外层事务回滚同步清理私有文件")
+    void removesRolledBackObject() {
+        Path path = transactions.execute(tx -> {
+            try {
+                ReviewEvidenceUpload upload = upload(CurrentUser.guest());
+                Path file = temp.resolve("private").resolve(objectKey(upload));
+                assertThat(file).isRegularFile();
+                tx.setRollbackOnly();
+                return file;
+            } catch (IOException exception) {
+                throw new AssertionError(exception);
+            }
+        });
+
+        assertThat(path).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("错误认领令牌被拒绝且不消耗原始令牌")
+    void forgedClaim() throws Exception {
+        ReviewEvidenceUpload upload = upload(CurrentUser.guest());
+        UUID report = UUID.randomUUID();
+
+        assertThatThrownBy(() -> evidences.bindToReport(report,
+                List.of(new ReviewEvidenceClaim(upload.assetId(), "incorrect")), null, CD))
+                .isInstanceOf(ForbiddenException.class);
+        evidences.bindToReport(report, List.of(claim(upload)), null, CD);
+    }
+
+    @Test
+    @DisplayName("已登录上传者的凭证只能本人认领")
+    void requiresUploader() throws Exception {
+        UUID uploader = UUID.randomUUID();
+        ReviewEvidenceUpload upload = upload(new CurrentUser(uploader.toString(), Set.of(ActorRole.MEMBER)));
+
+        assertThatThrownBy(() -> evidences.bindToReport(UUID.randomUUID(),
+                List.of(claim(upload)), UUID.randomUUID(), CD)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("已消耗令牌不能再次绑定另一份报告")
+    void oneTimeBinding() throws Exception {
+        ReviewEvidenceUpload upload = upload(CurrentUser.guest());
+        evidences.bindToReport(UUID.randomUUID(), List.of(claim(upload)), null, CD);
+
+        assertThatThrownBy(() -> evidences.bindToReport(UUID.randomUUID(), List.of(claim(upload)), null, CD))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("文件处理失败的凭证即使令牌正确也不能认领")
+    void rejectsFailedAsset() throws Exception {
+        ReviewEvidenceUpload upload = upload(CurrentUser.guest());
+        jdbc.sql("UPDATE media_asset SET processing_status = 'FAILED' WHERE id = :id")
+                .param("id", upload.assetId()).update();
+
+        assertThatThrownBy(() -> evidences.bindToReport(UUID.randomUUID(), List.of(claim(upload)), null))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("批量绑定后面的令牌失败时，前一项的归属和成功审计随事务回滚")
+    void claimsAreAtomic() throws Exception {
+        ReviewEvidenceUpload first = upload(CurrentUser.guest());
+        ReviewEvidenceUpload second = upload(CurrentUser.guest());
+        List<UUID> ids = List.of(first.assetId(), second.assetId()).stream().sorted().toList();
+        UUID report = UUID.randomUUID();
+        ReviewEvidenceClaim valid = ids.getFirst().equals(first.assetId()) ? claim(first) : claim(second);
+        ReviewEvidenceClaim invalid = new ReviewEvidenceClaim(ids.getLast(), "wrong");
+
+        assertThatThrownBy(() -> evidences.bindToReport(report, List.of(valid, invalid), null))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(jdbc.sql("SELECT count(*) FROM media_asset WHERE bound_owner_id = :report")
+                .param("report", report).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT granted FROM media_access_audit_log WHERE report_id = :report")
+                .param("report", report).query(Boolean.class).list()).containsExactly(false);
+    }
+
+    @Test
+    @DisplayName("普通会员读取凭证元数据返回拒绝并保留审计")
+    void denialSurvivesRollback() throws Exception {
+        ReviewEvidenceUpload upload = upload(CurrentUser.guest());
+        UUID report = UUID.randomUUID();
+        evidences.bindToReport(report, List.of(claim(upload)), null, CD);
+        UUID member = UUID.randomUUID();
+
+        assertThatThrownBy(() -> evidences.listReportEvidencesForReviewer(report,
+                new CurrentUser(member.toString(), Set.of(ActorRole.MEMBER)), CD)).isInstanceOf(ForbiddenException.class);
+        assertThat(jdbc.sql("""
+                SELECT granted FROM media_access_audit_log
+                WHERE report_id = :report AND actor_user_id = :actor AND action = 'READ_METADATA'
+                """).param("report", report).param("actor", member).query(Boolean.class).single()).isFalse();
+    }
+
+    @Test
+    @DisplayName("审核员只能查看所授权城市中指定报告的凭证")
+    void reviewerScope() throws Exception {
+        CurrentUser reviewer = new CurrentUser(REVIEWER_ID.toString(), Set.of(ActorRole.REVIEWER));
+        ReviewEvidenceUpload upload = upload(CurrentUser.guest());
+        UUID report = UUID.randomUUID();
+        evidences.bindToReport(report, List.of(claim(upload)), null, CD);
+
+        assertThat(evidences.listReportEvidencesForReviewer(report, reviewer, CD))
+                .extracting(ReviewEvidenceSummary::assetId).containsExactly(upload.assetId());
+        assertThat(evidences.listReportEvidencesForReviewer(UUID.randomUUID(), reviewer, CD)).isEmpty();
+        assertThatThrownBy(() -> evidences.listReportEvidencesForReviewer(report, reviewer, new CityCode("cq")))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    private ReviewEvidenceUpload upload(CurrentUser actor) throws IOException {
+        try (InputStream input = Objects.requireNonNull(getClass().getResourceAsStream("/media/valid.png"))) {
+            return uploads.upload(input, "synthetic.png", "image/png", actor, CD);
+        }
+    }
+
+    private String objectKey(ReviewEvidenceUpload upload) {
+        return jdbc.sql("SELECT object_key FROM media_asset WHERE id = :id")
+                .param("id", upload.assetId()).query(String.class).single();
+    }
+
+    private ReviewEvidenceClaim claim(ReviewEvidenceUpload upload) {
+        return new ReviewEvidenceClaim(upload.assetId(), upload.claimToken());
+    }
+}

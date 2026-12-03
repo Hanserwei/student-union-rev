@@ -1,6 +1,9 @@
 package com.studentunion.region.infrastructure;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -57,6 +60,21 @@ class JdbcRegionQueries implements RegionQueryPort {
         requireEnabledCity(city);
         return jdbc.sql(DISTRICTS + " ORDER BY sort_order, id").param("city", city.value())
                 .query(DistrictSummary.class).list();
+    }
+
+    @Override
+    public Map<UUID, String> districtNamesInEnabledCities(Collection<UUID> districtIds) {
+        if (districtIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> names = new HashMap<>();
+        jdbc.sql("""
+                SELECT d.id, d.name FROM district d JOIN city c ON c.code = d.city_code
+                WHERE c.enabled AND d.id = ANY(:ids)
+                """).param("ids", districtIds.toArray(UUID[]::new)).query(rs -> {
+                    names.put(rs.getObject("id", UUID.class), rs.getString("name"));
+                });
+        return Map.copyOf(names);
     }
 
     @Override

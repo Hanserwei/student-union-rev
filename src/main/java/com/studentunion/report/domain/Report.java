@@ -1,0 +1,167 @@
+package com.studentunion.report.domain;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.PersistenceCreator;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.domain.AfterDomainEventPublication;
+import org.springframework.data.domain.DomainEvents;
+import org.springframework.data.relational.core.mapping.Embedded;
+import org.springframework.data.relational.core.mapping.Table;
+
+import com.studentunion.report.ReportApprovedEvent;
+import com.studentunion.report.domain.form.ReportContent;
+import com.studentunion.report.domain.form.ReportFormOptions;
+import com.studentunion.report.domain.review.ComplianceStatus;
+import com.studentunion.report.domain.review.ReportReviewEvent;
+import com.studentunion.report.domain.review.ReviewDecision;
+import com.studentunion.report.domain.review.ReviewStatus;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ErrorCode;
+import com.studentunion.shared.jdbc.AuditedAggregate;
+
+/** 体验报告与其当前合规结论的乐观锁边界。公开资格只由人工决策建立。 */
+@Table("report")
+public final class Report extends AuditedAggregate {
+
+    @Id private final UUID id;
+    private final CityCode cityCode;
+    @Embedded.Empty private final ListingId listing;
+    @Embedded.Nullable private final @Nullable AuthorId author;
+    private final boolean anonymous;
+    @Embedded.Empty private final ReportContent content;
+    private final int evidenceCount;
+    private boolean hasVerifiedEvidence;
+    private ReviewStatus reviewStatus = ReviewStatus.PENDING_REVIEW;
+    private ComplianceStatus complianceStatus = ComplianceStatus.PENDING;
+    private @Nullable String rejectionReason;
+    private @Nullable Instant publishedAt;
+    @Transient private final List<Object> events = new ArrayList<>();
+
+    @PersistenceCreator
+    private Report(UUID id, CityCode cityCode, ListingId listing, @Nullable AuthorId author, boolean anonymous,
+            ReportContent content, int evidenceCount) {
+        this.id = Objects.requireNonNull(id, "报告标识");
+        this.cityCode = Objects.requireNonNull(cityCode, "城市");
+        this.listing = Objects.requireNonNull(listing, "关联档案");
+        this.author = author;
+        this.anonymous = anonymous || author == null;
+        this.content = Objects.requireNonNull(content, "报告内容");
+        if (evidenceCount < 0 || evidenceCount > ReportFormOptions.STANDARD.maxEvidenceCount()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "每篇报告最多提交九张凭证");
+        }
+        this.evidenceCount = evidenceCount;
+    }
+
+    /** 新报告始终待审。游客提交的报告以匿名形式展示。 */
+    public static Report submit(CityCode city, UUID listingId, @Nullable UUID authorId, boolean anonymous,
+            ReportContent content, int evidenceCount) {
+        return new Report(UUID.randomUUID(), city, new ListingId(listingId), authorId == null ? null : new AuthorId(authorId),
+                anonymous, content, evidenceCount);
+    }
+
+    /** 供同事务凭证认领与流水引用使用的稳定标识。 */
+    public UUID id() {
+        return id;
+    }
+
+    /** 返回审核阶段，撤销合规后仍保留历史通过的事实。 */
+    public ReviewStatus reviewStatus() {
+        return reviewStatus;
+    }
+
+    /** 判断本报告是否满足自身公开条件；查询仍须核实档案与城市可见性。 */
+    public boolean isPublic() {
+        return reviewStatus == ReviewStatus.APPROVED && complianceStatus == ComplianceStatus.VERIFIED;
+    }
+
+    /**
+     * 核验成年资格、合法性与授权后通过待审报告，生成一次公开事件及私有决策流水。
+     * @throws ConflictException 报告非待审、合规未确认或无凭证却试图标记已核验
+     */
+    public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified, Instant now) {
+        requirePending();
+        if (!complianceVerified || evidenceVerified && evidenceCount == 0) {
+            throw new ConflictException("审核通过需要完整的成年合规确认与相符的凭证结论");
+        }
+        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.APPROVE, true, evidenceVerified, null, now);
+        reviewStatus = ReviewStatus.APPROVED;
+        complianceStatus = ComplianceStatus.VERIFIED;
+        publishedAt = now;
+        hasVerifiedEvidence = evidenceVerified;
+        events.add(decision);
+        events.add(new ReportApprovedEvent(UUID.randomUUID(), now, id, cityCode, listing.value(),
+                author == null ? null : author.value(), evidenceVerified, now));
+        return decision;
+    }
+
+    /**
+     * 将原因保留给提交人，生成独立审核流水。
+     * @throws ConflictException 报告已经离开待审状态
+     * @throws BusinessException 驳回原因缺失或超长
+     */
+    public ReportReviewEvent reject(UUID reviewerId, String reason, Instant now) {
+        requirePending();
+        String feedback = requireReason(reason);
+        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.REJECT, false, false, feedback, now);
+        reviewStatus = ReviewStatus.REJECTED;
+        rejectionReason = feedback;
+        events.add(decision);
+        return decision;
+    }
+
+    /**
+     * 成年资格、合法性或授权失效时立即停止公开。
+     * @throws ConflictException 当前没有有效合规结论
+     * @throws BusinessException 撤销原因缺失或超长
+     */
+    public ReportReviewEvent revokeCompliance(UUID reviewerId, String reason, Instant now) {
+        if (!isPublic()) {
+            throw new ConflictException("仅可撤销已通过报告的有效合规结论");
+        }
+        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.REVOKE_COMPLIANCE, false, false,
+                requireReason(reason), now);
+        complianceStatus = ComplianceStatus.REVOKED;
+        publishedAt = null;
+        hasVerifiedEvidence = false;
+        events.add(decision);
+        return decision;
+    }
+
+    @DomainEvents
+    List<Object> domainEvents() {
+        return List.copyOf(events);
+    }
+
+    @AfterDomainEventPublication
+    void clearEvents() {
+        events.clear();
+    }
+
+    private ReportReviewEvent decision(UUID reviewerId, ReviewDecision decision, boolean compliance, boolean verified,
+            @Nullable String reason, Instant now) {
+        return new ReportReviewEvent(UUID.randomUUID(), id, Objects.requireNonNull(reviewerId, "审核人"), decision,
+                compliance, verified, reason, Objects.requireNonNull(now, "审核时间"));
+    }
+
+    private void requirePending() {
+        if (reviewStatus != ReviewStatus.PENDING_REVIEW) {
+            throw new ConflictException("仅待审报告可以通过或驳回");
+        }
+    }
+
+    private static String requireReason(String reason) {
+        if (reason == null || reason.isBlank() || reason.length() > 1000) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "审核说明须为 1 至 1000 字");
+        }
+        return reason.strip();
+    }
+}

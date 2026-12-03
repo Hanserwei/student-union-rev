@@ -4,6 +4,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  servlet:
+    multipart:
+      max-file-size: ${app.media.max-file-size:10MB}
+      max-request-size: ${APP_MEDIA_MAX_REQUEST_SIZE:12MB}
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}

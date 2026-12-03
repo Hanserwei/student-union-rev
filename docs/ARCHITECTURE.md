@@ -16,6 +16,7 @@ flowchart LR
     auction --> shared
     catalog --> region
     content --> region
+    identity --> catalog
     report --> catalog
     report --> media
     report --> identity
@@ -32,7 +33,7 @@ flowchart LR
 | `catalog` | 车库档案与检索 | `shared`、`region` |
 | `content` | 公告、FAQ、通知条与娱乐内容 | `shared`、`region` |
 | `media` | 媒体资产及访问级别 | `shared` |
-| `identity` | 账号、会话、Telegram 绑定、收藏与邀请 | `shared` |
+| `identity` | 账号、会话、Telegram 绑定、收藏与邀请 | `shared`、`catalog`（根包只读契约） |
 | `report` | 公开报告与人工审核 | `shared`、`catalog`、`media`、`identity` |
 | `incentive` | 积分账本、信誉、徽章、任务活动与排行 | `shared`、`report`、`identity` |
 | `auction` | 积分竞拍 | `shared`、`identity`、`incentive` |
@@ -72,7 +73,7 @@ flowchart LR
 - `shared.web.trace.RequestIdFilter` 在城市及安全过滤器之前建立服务端 UUID，异步重新分派复用同一标识。API 错误由 `shared.web.problem` 统一输出 `application/problem+json` 和 RFC 9457。扩展字段包括 `code`、UTC `timestamp`、`traceId` 和 `fieldErrors`。响应头 `X-Request-Id` 与 `traceId` 一致，`instance` 使用 `urn:uuid:<traceId>`。内部异常细节保留在服务端日志，领域状态冲突通过 `ConflictException` 返回 HTTP 409。公开探针及其响应 DTO 位于 `shared.web.probe`。
 - `shared.security.SecurityConfig` 集中定义路由和方法级安全。公开接口为 `/api/v1/public/**`、`/actuator/health/**` 和 `/actuator/info`。Swagger UI 和 OpenAPI 文档仅在满足 `dev & !prod` 时放行。管理接口需要 `ROLE_ADMIN`，审核接口需要 `ROLE_REVIEWER` 或 `ROLE_ADMIN`，其余 `/api/v1/**` 需要认证。角色名及权限字符串由 `ActorRole` 统一维护。
 - 第一阶段采用 `STATELESS` 安全策略，每次请求独立验证身份。保留浏览器 CSRF 防护，使用 Spring Security 的 `csrf.spa()` 配置 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 和 SPA 请求处理器。客户端通过安全的 GET 请求（例如公开探针）获取 `XSRF-TOKEN` Cookie，提交 POST、PUT、PATCH、DELETE 等请求时将 Cookie 值同时放入 `X-XSRF-TOKEN` 请求头。Cookie 方式保存 CSRF Token，无需创建 HttpSession。CSRF Token 仅用于跨站请求校验。
-- 后续由 `identity` 提供 `AuthPlaceholderSeam` Bean，用服务端验证的 Cookie 会话或 Token 建立认证主体，并在会话生命周期内管理 CSRF Token 更新。Telegram 回调也在 `identity` 完成校验。授权取自服务端验证后的身份与权限数据，领域主体要求有效的标识及至少一个已认可的认证角色。
+- `identity` 通过 `AuthPlaceholderSeam` 将不透明 Cookie 对应的有效会话转换成 Spring Security 主体，使用稳定的账号 UUID 和当前角色。缺失、过期、已吊销或停用账号的会话返回空，让公开入口可以继续浏览或重新登录。受保护的资源统一由过滤链返回 401。
 - 每次访问在服务端检查角色、资源归属、地区和审核授权。公开及匿名投影执行字段白名单，剥离账号标识、联系方式和审核信息。会员内容需要有效登录。
 - `PRIVATE_REVIEW_EVIDENCE` 使用独立的私有存储边界和严格的对象级鉴权。下载前验证当前审核权限，敏感凭证、会话密钥和访问令牌不进入公开响应、事件载荷或服务端日志。
 
@@ -99,3 +100,12 @@ app:
 - `listing_contact` 仅保存获准对外展示的渠道名称和 HTTPS 联系入口。私有账号资料及审核凭证归属各自的私有边界。公开详情只提供会员实拍数量，认证端点按档案可见性和媒体级别重新筛选资源。
 - 读服务在可重复读事务中取得城市、结果总数、当前页和从属资料。一次响应内的计数与明细来自同一个 PostgreSQL 快照。跨请求的瀑布流采用偏移分页，新增、改价或下架会影响后续请求看到的集合。
 - 通知、公告、FAQ 和娱乐文章分别拥有独立的写仓储。通知及公告使用统一 UTC 时钟。公告与娱乐文章的发布时间也是可见性起点。站内档案引用仅保存导航编号，打开目标详情时由车库重新校验可见性。
+
+## 第三阶段账号、凭证与报告
+
+- `identity → catalog` 用于校验收藏目标及批量读取公开卡片。调用方只引用 `catalog` 根包。车库经 `region` 的公开端口批量核对地名与城市启用状态。收藏总数、当前页和关联档案卡片均以当前可见性为准。
+- 服务端仅保存会话、Telegram 注册回流令牌和凭证认领令牌的 SHA-256 摘要。普通登录失败使用统一的 401 响应。Telegram Login Widget 验证原始字段的 HMAC 和授权时效，再通过唯一约束防重放。注册、绑定及邀请生效共享事务。签名字段与算法见 [Telegram Login Widget](https://core.telegram.org/widgets/login-legacy)。
+- 上传审核凭证会登记私有资产、待处理任务及访问审计。存储键由服务端生成。报告提交与凭证归属绑定共享数据库事务，绑定须核对访问级别、城市、上传者及一次性认领令牌。审核元数据读取还须匹配报告归属和审核授权，拒绝访问的审计记录独立提交。
+- 报告聚合的初始状态为待审，成年区间来自服务端表单字典。审核通过时必须确认成年资格、合法内容及授权，单独记录凭证核验结果。公开列表与详情要求报告和档案同时公开且合规。匿名及游客的公开投影剥离作者字段，实名展示仅使用公开昵称与头像，驳回原因限作者本人及授权审核用例。
+- 报告审核和私有凭证读取共用服务端城市授权。`app.review.reviewer-cities[审核员UUID][0]=cd` 将该审核员授权到成都。管理员可跨城处理，读取具体对象时仍按城市及报告标识收窄范围。
+- 邀请首次生效及报告首次通过分别发布 `ReferralQualifiedEvent` 和 `ReportApprovedEvent`。Spring Modulith 按事务监听器登记投递记录，持久化测试用测试订阅者检验业务写入与发布记录的事务边界。第四阶段的奖励消费者需按事件 ID 去重，金额规则归属 `incentive`。

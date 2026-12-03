@@ -14,10 +14,8 @@ import com.studentunion.shared.domain.CityCode;
 public final class VisibleListings {
 
     // 分页、命中总数、子实体、专区计数及旧编号解析均以同一个发布与审核条件收敛。
-    static final String FROM = """
-             FROM listing l
-             WHERE l.city_code = :city AND l.publish_status = 'PUBLISHED' AND l.compliance_status = 'VERIFIED'
-            """;
+    static final String PUBLISHED = "l.publish_status = 'PUBLISHED' AND l.compliance_status = 'VERIFIED'";
+    static final String FROM = " FROM listing l WHERE l.city_code = :city AND " + PUBLISHED + " ";
 
     private final String city;
     private final Map<UUID, DistrictSummary> districts;

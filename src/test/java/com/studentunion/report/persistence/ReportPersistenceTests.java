@@ -1,0 +1,212 @@
+package com.studentunion.report.persistence;
+
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.context.transaction.TestTransaction;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.studentunion.report.application.ReportReviews;
+import com.studentunion.report.application.ReportSubmissions;
+import com.studentunion.report.application.view.SubmissionReceipt;
+import com.studentunion.report.domain.form.ReportContent;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.ForbiddenException;
+import com.studentunion.shared.error.ResourceNotFoundException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@SpringBootTest(properties = "app.review.reviewer-cities[00000000-0000-0000-0000-000000000099]=cd")
+@AutoConfigureMockMvc
+@Import(ApprovalTestSubscriber.class)
+@ActiveProfiles({"dev", "test"})
+@Sql("/catalog/discovery.sql")
+@Transactional
+@DisplayName("报告公开与私有读模型的 PostgreSQL 审核闭环")
+class ReportPersistenceTests {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+
+    private static final UUID AUTHOR = UUID.fromString("00000000-0000-0000-0000-000000000011");
+    private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-000000000022");
+    private static final CurrentUser REVIEWER = new CurrentUser("00000000-0000-0000-0000-000000000099",
+            Set.of(ActorRole.REVIEWER));
+    private static final CityCode CITY = new CityCode("cd");
+    private static final String DETAIL = "/api/v1/public/reports/{id}";
+    private static final String LIST = "/api/v1/public/listings/A1/reports";
+
+    @Autowired ReportSubmissions submissions;
+    @Autowired ReportReviews reviews;
+    @Autowired JdbcClient jdbc;
+    @Autowired MockMvc mvc;
+
+    @BeforeEach
+    void prepareAuthors() {
+        jdbc.sql("""
+                INSERT INTO user_account(id,username,display_name,avatar_url,invite_code,status)
+                VALUES (?, 'private-author', '公开笔名', 'https://example.org/author.jpg', 'AUTHOR', 'ACTIVE'),
+                       (?, 'private-other', '另一位会员', NULL, 'OTHER', 'ACTIVE')
+                """).params(AUTHOR, OTHER).update();
+    }
+
+    @Test
+    @DisplayName("提交后列表不计入待审核报告，详情统一隐藏")
+    void pendingReportHidden() throws Exception {
+        UUID id = submit(AUTHOR, false);
+
+        mvc.perform(get(LIST)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(DETAIL, id)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("置顶旧报告优先；匿名作者彻底省略，实名作者仅有展示资料")
+    void pinnedAndAnonymousProjection() throws Exception {
+        UUID pinned = submit(AUTHOR, true);
+        reviews.approve(pinned, CITY, REVIEWER, true, false);
+        jdbc.sql("UPDATE report SET pinned=true WHERE id=?").param(pinned).update();
+        UUID named = submit(AUTHOR, false);
+        reviews.approve(named, CITY, REVIEWER, true, false);
+
+        mvc.perform(get(LIST)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(pinned.toString()))
+                .andExpect(jsonPath("$.items[0].author").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[1].id").value(named.toString()))
+                .andExpect(jsonPath("$.items[1].author.displayName").value("公开笔名"))
+                .andExpect(jsonPath("$.items[1].author.avatarUrl").value("https://example.org/author.jpg"))
+                .andExpect(jsonPath("$.items[1].author.length()").value(2));
+
+        mvc.perform(get(DETAIL, pinned)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.author").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.rejectionReason").doesNotHaveJsonPath())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .doesNotContain(AUTHOR.toString(), "private-author", "author.jpg", "reviewerUserId", "mediaAssetId"));
+    }
+
+    @Test
+    @DisplayName("审核事务中写入决策流水及投递记录，回滚后一并消失")
+    void recordsDecisionAndPublicationAtomically() {
+        UUID id = submit(AUTHOR, false);
+        reviews.approve(id, CITY, REVIEWER, true, false);
+
+        assertThat(jdbc.sql("SELECT decision FROM report_review_event WHERE report_id=?")
+                .param(id).query(String.class).single()).isEqualTo("APPROVE");
+        assertThat(publicationCount(id)).isOne();
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(publicationCount(id)).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM report_review_event WHERE report_id=?")
+                .param(id).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("档案下架后该档案的已通过报告不可再浏览")
+    void hidesReportsOfWithdrawnListings() throws Exception {
+        UUID id = submit(AUTHOR, false);
+        reviews.approve(id, CITY, REVIEWER, true, false);
+        jdbc.sql("UPDATE listing SET publish_status='UNPUBLISHED' WHERE city_code='cd' AND display_code='A1'").update();
+
+        mvc.perform(get(DETAIL, id)).andExpect(status().isNotFound());
+        mvc.perform(get(LIST)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("撤销合规即时清除公开详情和列表计数")
+    void revokesPublicRead() throws Exception {
+        UUID id = submit(AUTHOR, false);
+        reviews.approve(id, CITY, REVIEWER, true, false);
+        reviews.revokeCompliance(id, CITY, REVIEWER, "展示授权已撤回");
+
+        mvc.perform(get(LIST)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(DETAIL, id)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("个人列表只读本人提交的报告和驳回原因")
+    void ownerViewUsesSessionIdentity() throws Exception {
+        UUID rejected = submit(AUTHOR, true);
+        reviews.reject(rejected, CITY, REVIEWER, "请补充授权材料");
+        UUID unrelated = submit(OTHER, false);
+
+        mvc.perform(get("/api/v1/me/reports").with(user(AUTHOR.toString()).roles(ActorRole.MEMBER.roleName())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].reportId").value(rejected.toString()))
+                .andExpect(jsonPath("$.items[0].reviewStatus").value("REJECTED"))
+                .andExpect(jsonPath("$.items[0].rejectionReason").value("请补充授权材料"))
+                .andExpect(jsonPath("$.items[0].listing.displayCode").value("A1"))
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContain(unrelated.toString()));
+    }
+
+    @Test
+    @DisplayName("调用方传入的城市不能扩大服务端分配的审核范围")
+    void cityAssignmentRequired() {
+        UUID id = submit(AUTHOR, false);
+        CurrentUser unassigned = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
+
+        assertThatThrownBy(() -> reviews.approve(id, CITY, unassigned, true, false))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(publicationCount(id)).isZero();
+    }
+
+    @Test
+    @DisplayName("已获城市授权的审核员也不能审核异城同编号的报告")
+    void limitsReviewToObjectCity() {
+        UUID otherCityReport = submit(new CityCode("cq"), AUTHOR, false);
+
+        assertThatThrownBy(() -> reviews.approve(otherCityReport, CITY, REVIEWER, true, false))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    private long publicationCount(UUID id) {
+        return jdbc.sql("""
+                SELECT count(*) FROM event_publication WHERE event_type LIKE '%ReportApprovedEvent'
+                    AND serialized_event::jsonb->>'reportId'=?
+                """).param(id.toString()).query(Long.class).single();
+    }
+
+    private UUID submit(UUID author, boolean anonymous) {
+        return submit(CITY, author, anonymous);
+    }
+
+    private UUID submit(CityCode city, UUID author, boolean anonymous) {
+        var content = new ReportContent("当天体验的预约说明清晰，工作人员提前介绍了场地。", 4, 5,
+                null, "25-34", null, null, List.of("场地参观"));
+        SubmissionReceipt receipt = submissions.submit(city, "A1", new CurrentUser(author.toString(),
+                Set.of(ActorRole.MEMBER)), anonymous, content, List.of());
+        return receipt.reportId();
+    }
+}

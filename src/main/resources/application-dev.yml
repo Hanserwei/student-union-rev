@@ -9,3 +9,13 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "dev & !prod"
+app:
+  identity:
+    session:
+      secure: false
