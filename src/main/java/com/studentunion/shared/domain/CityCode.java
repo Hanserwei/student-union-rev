@@ -1,0 +1,28 @@
+package com.studentunion.shared.domain;
+
+import java.util.Objects;
+import java.util.regex.Pattern;
+
+/**
+ * 地区路由使用的强类型代码，仅允许 1 至 16 个小写 ASCII 字母或数字。
+ * 代码格式合法并不代表主体有权访问对应地区。
+ *
+ * @param value 符合格式约束的城市代码
+ */
+public record CityCode(String value) {
+
+    private static final Pattern FORMAT = Pattern.compile("[a-z0-9]{1,16}");
+
+    /**
+     * 在构造时确保路由、领域及数据库使用相同的代码格式。
+     *
+     * @throws NullPointerException 城市代码为空
+     * @throws IllegalArgumentException 城市代码不符合格式约束
+     */
+    public CityCode {
+        Objects.requireNonNull(value, "City code must not be null");
+        if (!FORMAT.matcher(value).matches()) {
+            throw new IllegalArgumentException("A city code must contain 1 to 16 lowercase ASCII letters or digits");
+        }
+    }
+}

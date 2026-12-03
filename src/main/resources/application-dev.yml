@@ -1,0 +1,11 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/student_union}
+    username: ${DB_USERNAME:student_union}
+    password: ${DB_PASSWORD:student_union_dev}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

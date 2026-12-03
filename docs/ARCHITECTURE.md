@@ -1,0 +1,93 @@
+# 后端架构
+
+## 模块与依赖
+
+箭头从调用方指向允许依赖的模块。
+
+```mermaid
+flowchart LR
+    region --> shared
+    catalog --> shared
+    content --> shared
+    media --> shared
+    identity --> shared
+    report --> shared
+    incentive --> shared
+    auction --> shared
+    catalog --> region
+    content --> region
+    report --> catalog
+    report --> media
+    report --> identity
+    incentive --> report
+    incentive --> identity
+    auction --> identity
+    auction --> incentive
+```
+
+| 模块 | 职责 | 允许依赖 |
+| --- | --- | --- |
+| `shared` | 领域原语、错误契约、时间、Web、JDBC 和安全基础设施 | 无 |
+| `region` | 地区与站点配置 | `shared` |
+| `catalog` | 车库档案与检索 | `shared`、`region` |
+| `content` | 公告、FAQ、通知条与娱乐内容 | `shared`、`region` |
+| `media` | 媒体资产及访问级别 | `shared` |
+| `identity` | 账号、会话、Telegram 绑定、收藏与邀请 | `shared` |
+| `report` | 公开报告与人工审核 | `shared`、`catalog`、`media`、`identity` |
+| `incentive` | 积分账本、信誉、徽章、任务活动与排行 | `shared`、`report`、`identity` |
+| `auction` | 积分竞拍 | `shared`、`identity`、`incentive` |
+
+`shared` 是开放模块，供业务模块使用公共原语和基础设施。八个业务模块采用封闭模块，禁止反向依赖、循环依赖和引用其他业务模块的内部包。跨模块读取经对方根包的门面或命名接口进行。使用 `@NamedInterface("api")` 或 `@NamedInterface("events")` 时，在调用方白名单中声明所需的 `模块 :: api` 或 `模块 :: events`。`ModularityTests` 校验全部九个模块均被发现，调用 `ApplicationModules.verify()` 并通过 `Documenter` 生成 `target/spring-modulith-docs`。 [Spring Modulith 模块边界](https://docs.spring.io/spring-modulith/reference/fundamentals.html)
+
+## 业务模块分层
+
+下表对八个业务模块均适用。新 Java 包在自身的 `package-info.java` 标注 `@NullMarked`，可空的参数和返回值使用 `@Nullable`。
+
+| 包 | 职责 |
+| --- | --- |
+| `<module>` 或命名接口 | 公开事件、跨模块端口与只读契约 DTO |
+| `<module>.domain` | 聚合根、实体、值对象、领域服务和仓储接口。领域模型独立于 Web |
+| `<module>.application` | Command/Query Service、用例编排、事务边界和 `@ApplicationModuleListener` |
+| `<module>.infrastructure` | Spring Data JDBC 仓储实现、`JdbcClient` 读模型与外部适配器 |
+| `<module>.web` | `/api/v1/…` REST Controller、请求和响应 DTO 及映射 |
+
+## Spring Data JDBC
+
+- 以聚合根为持久化和并发控制边界。聚合之间通过 `AggregateReference<T, ID>` 或强类型 ID 关联，禁止直接持有其他聚合的对象。
+- 聚合根使用 `@Version` 做乐观锁。对于预分配 ID，使用可空版本字段区分新建与已有实例，或者使用 `Persistable.isNew()` 明确状态。将写冲突交给应用层决定如何响应。
+- 应用服务在事务中调用聚合行为并保存。聚合使用 `AbstractAggregateRoot` 或 `@DomainEvents` 发布领域事件。
+- 复杂筛选、分页、搜索走 CQRS-lite。写路径使用 Spring Data JDBC 聚合仓储，读路径通过 `JdbcClient` 参数化查询返回投影 DTO。偏移分页从零计数，默认页长 20，单页最多 100 条，偏移上限为 10,000。
+- `shared.time.TimeConfig` 提供统一 UTC `Clock`。`shared.jdbc.JdbcAuditingConfig` 使用该时钟和 `CurrentUserResolver` 配置 JDBC 审计，审计人使用已认证主体的标识，匿名和后台操作使用 `system`。`shared.jdbc.JdbcConversionConfig` 注册 `JdbcCustomConversions`，独立转换器位于 `shared.jdbc.converter`，已有 `CityCode` 的双向转换。 [Spring Data JDBC 映射](https://docs.spring.io/spring-data/relational/reference/jdbc/mapping.html)
+
+## 事件发布与幂等
+
+- 跨模块通信优先发布公开事件，由应用层的 `@ApplicationModuleListener` 处理。事件提供稳定的 `eventId` 和 UTC `occurredAt`。事件契约只携带消费者所需的数据。
+- Flyway 的 V1 迁移建立 Spring Modulith 2.2 的 PostgreSQL v2 事件发布表。应用关闭 Modulith JDBC 自动建表，并在启动时重新发布未完成的事件。
+- 监听器按至少一次交付设计。用事件 ID 和消费者标识作为幂等键，将去重记录与业务写入放在同一事务中。外部调用使用对端支持的幂等键，并为重试保留可追踪状态。
+- 监听器独立处理重放。需要顺序约束时，用业务版本或状态转换守卫处理重复和乱序。事件完成记录的保留和清理策略随业务上线制定。 [Spring Modulith 事件发布](https://docs.spring.io/spring-modulith/reference/events.html)
+
+## Web 与安全
+
+- `shared.web.city` 管理城市上下文，依次使用 `X-City-Code`、配置的请求域名映射、`app.default-city`。域名统一按小写处理并移除末尾点号，应用禁用未受信任的代理转发头解析。显式传入格式错误的城市代码返回 HTTP 400。城市值作用于当前 Servlet 分派线程，异步任务显式传递所需城市，异步重新分派由过滤器重新绑定。城市代码属于路由输入，服务端仍须独立校验跨地区访问权限。
+- `shared.web.trace.RequestIdFilter` 在城市及安全过滤器之前建立服务端 UUID，异步重新分派复用同一标识。API 错误由 `shared.web.problem` 统一输出 `application/problem+json` 和 RFC 9457。扩展字段包括 `code`、UTC `timestamp`、`traceId` 和 `fieldErrors`。响应头 `X-Request-Id` 与 `traceId` 一致，`instance` 使用 `urn:uuid:<traceId>`。内部异常细节保留在服务端日志，领域状态冲突通过 `ConflictException` 返回 HTTP 409。公开探针及其响应 DTO 位于 `shared.web.probe`。
+- `shared.security.SecurityConfig` 集中定义路由和方法级安全。公开接口为 `/api/v1/public/**`、`/actuator/health/**` 和 `/actuator/info`。Swagger UI 和 OpenAPI 文档仅在满足 `dev & !prod` 时放行。管理接口需要 `ROLE_ADMIN`，审核接口需要 `ROLE_REVIEWER` 或 `ROLE_ADMIN`，其余 `/api/v1/**` 需要认证。角色名及权限字符串由 `ActorRole` 统一维护。
+- 第一阶段采用 `STATELESS` 安全策略，每次请求独立验证身份。保留浏览器 CSRF 防护，使用 Spring Security 的 `csrf.spa()` 配置 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 和 SPA 请求处理器。客户端通过安全的 GET 请求（例如公开探针）获取 `XSRF-TOKEN` Cookie，提交 POST、PUT、PATCH、DELETE 等请求时将 Cookie 值同时放入 `X-XSRF-TOKEN` 请求头。Cookie 方式保存 CSRF Token，无需创建 HttpSession。CSRF Token 仅用于跨站请求校验。
+- 后续由 `identity` 提供 `AuthPlaceholderSeam` Bean，用服务端验证的 Cookie 会话或 Token 建立认证主体，并在会话生命周期内管理 CSRF Token 更新。Telegram 回调也在 `identity` 完成校验。授权取自服务端验证后的身份与权限数据，领域主体要求有效的标识及至少一个已认可的认证角色。
+- 每次访问在服务端检查角色、资源归属、地区和审核授权。公开及匿名投影执行字段白名单，剥离账号标识、联系方式和审核信息。会员内容需要有效登录。
+- `PRIVATE_REVIEW_EVIDENCE` 使用独立的私有存储边界和严格的对象级鉴权。下载前验证当前审核权限，敏感凭证、会话密钥和访问令牌不进入公开响应、事件载荷或服务端日志。
+
+## 成年主体合规审核
+
+- 涉及人物的档案、公开报告及审核凭证必须将所有相关主体的成年资格、内容合法性及必要授权纳入合规审核。主体须已年满 18 周岁并满足适用地区的成年认定要求。年龄不明、核验材料不足、疑似未成年或无法确认合法授权时，禁止通过审核和公开发布。
+- 档案与报告的提交、修改、审核通过及公开发布均须执行服务端合规校验。客户端自述年龄和声明只能作为提交材料的一部分，发布以有效的成年资格核验和授权审核结论为前置条件。涉及主体、内容或授权的修改需要重新核验及审核。
+- 审核人员按角色及对象权限处理材料，记录可追溯的审核主体、时间和结论。发现资格失效、授权撤回或内容违规时，应停止公开与非必要访问，重新满足合规及审核要求后方可恢复。
+- 按必要性最小化收集和保存审核凭证。凭证使用 `PRIVATE_REVIEW_EVIDENCE` 私有存储，读取前校验审核权限、资源归属和地区范围。公开投影只包含经过审核且获准公开的白名单字段，严格剥离身份核验材料、账号标识、联系方式及内部审核信息。
+
+域名映射可通过部署配置提供，键为完整域名，值为城市代码。
+
+```yaml
+app:
+  default-city: cd
+  city-domains:
+    cq.example.org: cq
+```
