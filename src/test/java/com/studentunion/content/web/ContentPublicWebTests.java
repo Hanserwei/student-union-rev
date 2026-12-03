@@ -95,7 +95,7 @@ class ContentPublicWebTests {
     @Test
     @DisplayName("FAQ 检索把请求城市与关键词一并交给内容服务")
     void faqs() throws Exception {
-        when(content.faqs(new CityCode("cq"), "积分")).thenReturn(List.of(new FaqView(ID, "积分规则", "官方解答", 1, NOW)));
+        when(content.faqs(new CityCode("cq"), "积分")).thenReturn(List.of(new FaqView(ID, "积分规则", "官方解答", 1, NOW, "社区", List.of("积分"))));
 
         mvc.perform(get(BASE + "faqs").header(CITY_HEADER, "cq").param("q", "积分"))
                 .andExpect(status().isOk())
@@ -110,7 +110,7 @@ class ContentPublicWebTests {
         EntertainmentCard card = new EntertainmentCard(ID, EntertainmentCategory.PRIVATE_CINEMA,
                 "影厅精选", "摘要", null, true, NOW);
         when(content.entertainments(CD, input.equals("ALL") ? null : EntertainmentCategory.PRIVATE_CINEMA, FIRST))
-                .thenReturn(new EntertainmentChannel(List.of(card), new PageResult<>(List.of(), FIRST, 0)));
+                .thenReturn(new EntertainmentChannel(List.of(card), new PageResult<>(List.of(), FIRST, 0), List.of(card.category())));
 
         mvc.perform(get(BASE + "entertainments").param("category", input))
                 .andExpect(status().isOk())

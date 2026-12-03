@@ -15,6 +15,9 @@ import com.studentunion.incentive.application.activity.ActivityCard;
 import com.studentunion.incentive.application.activity.ActivityDetail;
 import com.studentunion.incentive.application.activity.ActivityQueries;
 import com.studentunion.incentive.application.personal.IncentiveSummary;
+import com.studentunion.incentive.application.personal.ReferralRewardSummary;
+import com.studentunion.incentive.application.ranking.SpeechRankingProperties;
+import com.studentunion.incentive.application.ranking.view.RankingRewardTier;
 import com.studentunion.incentive.application.personal.PersonalIncentiveQueries;
 import com.studentunion.incentive.application.personal.view.PointsLedgerEntry;
 import com.studentunion.incentive.application.ranking.view.DailyRankingView;
@@ -36,14 +39,16 @@ class IncentivePersonalController {
     private final SpeechRankingQueryService rankings;
     private final ActivityQueries activities;
     private final TaskService tasks;
+    private final SpeechRankingProperties rankingRules;
 
     IncentivePersonalController(CurrentUserResolver currentUser, PersonalIncentiveQueries personal,
-            SpeechRankingQueryService rankings, ActivityQueries activities, TaskService tasks) {
+            SpeechRankingQueryService rankings, ActivityQueries activities, TaskService tasks, SpeechRankingProperties rankingRules) {
         this.currentUser = currentUser;
         this.personal = personal;
         this.rankings = rankings;
         this.activities = activities;
         this.tasks = tasks;
+        this.rankingRules = rankingRules;
     }
 
     @GetMapping("/summary")
@@ -60,6 +65,16 @@ class IncentivePersonalController {
     PageResult<PointsLedgerEntry> ledger(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return personal.ledger(owner(), PageParameters.of(page, size));
+    }
+
+    @GetMapping("/referral-rewards")
+    ReferralRewardSummary referralRewards() {
+        return personal.referralRewards(owner());
+    }
+
+    @GetMapping("/ranking-rewards")
+    List<RankingRewardTier> rankingRewards() {
+        return rankingRules.tiers();
     }
 
     @GetMapping("/weekly-ranking")

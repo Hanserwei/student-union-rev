@@ -60,13 +60,16 @@ public class BulletinReader {
     /** 空白词表示全部；关键词按字面匹配，使输入的百分号和下划线仍具有普通字符语义。 */
     public List<FaqView> faqs(CityCode city, String keyword) {
         return jdbc.sql("""
-                SELECT id, question, answer, sort_order, updated_at FROM faq_item
+                SELECT id, question, answer, sort_order, updated_at, category, keywords FROM faq_item
                 WHERE publish_status = 'PUBLISHED' AND (city_code IS NULL OR city_code = :city)
-                  AND (strpos(lower(question), lower(:keyword)) > 0 OR strpos(lower(answer), lower(:keyword)) > 0)
+                  AND (strpos(lower(question), lower(:keyword)) > 0 OR strpos(lower(answer), lower(:keyword)) > 0
+                       OR strpos(lower(category), lower(:keyword)) > 0
+                       OR EXISTS (SELECT 1 FROM unnest(keywords) AS k WHERE strpos(lower(k), lower(:keyword)) > 0))
                 ORDER BY sort_order, id
                 """).param("city", city.value()).param("keyword", keyword)
                 .query((rs, row) -> new FaqView(rs.getObject("id", UUID.class), rs.getString("question"),
-                        rs.getString("answer"), rs.getInt("sort_order"), rs.getTimestamp("updated_at").toInstant()))
+                        rs.getString("answer"), rs.getInt("sort_order"), rs.getTimestamp("updated_at").toInstant(),
+                        rs.getString("category"), List.of((String[]) rs.getArray("keywords").getArray())))
                 .list();
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import com.studentunion.catalog.AvailabilityStatus;
 import com.studentunion.catalog.PublishedListingCardSummary;
+import com.studentunion.catalog.PublishedListingTag;
 import com.studentunion.catalog.application.browse.ListingCardResponse;
 import com.studentunion.catalog.application.browse.ListingFilter;
 import com.studentunion.catalog.application.browse.ListingSuggestion;
@@ -32,6 +33,7 @@ public class ListingCards {
                    l.availability_status, l.verified_badge, l.published_at,
                    (SELECT coalesce(m.thumbnail_url, m.url) FROM listing_media m
                     WHERE m.listing_id = l.id AND m.access_level = 'PUBLIC'
+                      AND (m.media_type = 'IMAGE' OR m.thumbnail_url IS NOT NULL)
                     ORDER BY m.sort_order, m.id LIMIT 1) AS cover
             """;
 
@@ -43,7 +45,7 @@ public class ListingCards {
         this.tags = tags;
     }
 
-    /** 两次集合查询取得跨城卡片与有效地名，收藏数量和涉及的城市数均不会增加查询次数。 */
+    /** 批量读取档案、地名及标签，查询次数与当前页覆盖的城市数无关。 */
     public Map<UUID, PublishedListingCardSummary> publishedByIds(Collection<UUID> listingIds, RegionQueryPort regions) {
         if (listingIds.isEmpty()) {
             return Map.of();
@@ -55,10 +57,11 @@ public class ListingCards {
                 rows.stream().map(CardRow::districtId).distinct().toList());
 
         Map<UUID, PublishedListingCardSummary> visible = new HashMap<>();
+        Map<UUID, List<PublishedListingTag>> labels = tags.publicLabels(rows.stream().map(CardRow::id).toList());
         for (CardRow row : rows) {
             String district = districts.get(row.districtId());
             if (district != null) {
-                visible.put(row.id(), row.summary(district));
+                visible.put(row.id(), row.summary(district, labels.getOrDefault(row.id(), List.of())));
             }
         }
         return Map.copyOf(visible);
@@ -114,8 +117,8 @@ public class ListingCards {
                     rs.getTimestamp("published_at").toInstant());
         }
 
-        PublishedListingCardSummary summary(String district) {
-            return new PublishedListingCardSummary(id, city, code, name, district, landmark, cover, price, status, badge);
+        PublishedListingCardSummary summary(String district, List<PublishedListingTag> labels) {
+            return new PublishedListingCardSummary(id, city, code, name, district, landmark, cover, price, status, badge, labels);
         }
 
         ListingCardResponse withTags(String district, List<TagSummary> tags) {

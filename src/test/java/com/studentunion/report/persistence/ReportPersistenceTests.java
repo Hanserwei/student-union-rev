@@ -1,5 +1,6 @@
 package com.studentunion.report.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.report.application.ReportReviews;
+import com.studentunion.report.application.ReviewReadService;
 import com.studentunion.report.application.ReportSubmissions;
 import com.studentunion.report.application.view.SubmissionReceipt;
 import com.studentunion.report.domain.form.ReportContent;
@@ -63,6 +65,7 @@ class ReportPersistenceTests {
 
     @Autowired ReportSubmissions submissions;
     @Autowired ReportReviews reviews;
+    @Autowired ReviewReadService reviewReads;
     @Autowired JdbcClient jdbc;
     @Autowired MockMvc mvc;
 
@@ -187,6 +190,26 @@ class ReportPersistenceTests {
 
         assertThatThrownBy(() -> reviews.approve(otherCityReport, CITY, REVIEWER, true, false))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("自填身高与体重、独立核验时间及授权署名经过审批后完整返回")
+    void publishesAuthorizedDisplayFields() throws Exception {
+        var content = new ReportContent("这是一则用于校验资料回显的完整报告。", 4, 5, "165左右", "25-34",
+                "体型匀称", "基本相符", List.of("现场预约"), "55公斤");
+        SubmissionReceipt receipt = submissions.submit(CITY, "A1", CurrentUser.guest(), true, content, List.of());
+        Instant checked = Instant.parse("2025-01-02T03:04:05Z");
+
+        assertThat(reviewReads.detail(receipt.reportId(), CITY, REVIEWER).content()).isEqualTo(content);
+        reviews.approve(receipt.reportId(), CITY, REVIEWER, true, false, true, checked, "核验小组");
+
+        mvc.perform(get(DETAIL, receipt.reportId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.weightLabel").value("55公斤"))
+                .andExpect(jsonPath("$.heightLabel").value("165左右"))
+                .andExpect(jsonPath("$.verification.verifiedAt").value(checked.toString()))
+                .andExpect(jsonPath("$.verification.displayLabel").value("核验小组"));
+        assertThat(jdbc.sql("SELECT authorized_media_bonus FROM report_review_event WHERE report_id=?")
+                .param(receipt.reportId()).query(Boolean.class).single()).isTrue();
     }
 
     private long publicationCount(UUID id) {

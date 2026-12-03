@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import com.studentunion.auction.application.view.AuctionWinner;
 import com.studentunion.auction.application.view.BidEligibility;
 import com.studentunion.auction.application.view.BidEntry;
+import com.studentunion.auction.application.view.BidPage;
 import com.studentunion.auction.application.view.PublicBidder;
 import com.studentunion.auction.application.view.Qualification;
 import com.studentunion.auction.domain.AuctionSession;
@@ -31,15 +32,24 @@ public class AuctionDetailReader {
         this.profiles = profiles;
     }
 
-    /** 批量加载公开资料，按积分倒序给出所有有效出价，包括后续停用账号的脱敏历史记录。 */
-    public List<BidEntry> bids(UUID auctionId) {
-        List<RawBid> rows = jdbc.sql("""
-                SELECT bidder_user_id,bid_amount,placed_at FROM auction_bid WHERE auction_id=?
-                ORDER BY bid_amount DESC,placed_at,id DESC
-                """).param(auctionId).query((rs, row) -> new RawBid(rs.getObject("bidder_user_id", UUID.class),
-                        rs.getLong("bid_amount"), rs.getTimestamp("placed_at").toInstant())).list();
-        Map<UUID, PublicAuthorSummary> people = profiles.findPublicAuthors(rows.stream().map(RawBid::userId).distinct().toList());
-        return rows.stream().map(b -> new BidEntry(publicBidder(people.get(b.userId())), b.amount(), b.at())).toList();
+    /** 按场内唯一出价金额分页，取额外一行判断是否还有下一页。 */
+    public BidPage bids(UUID auctionId, @Nullable Long beforeAmount, int limit) {
+        String query = "SELECT bidder_user_id,bid_amount,placed_at FROM auction_bid WHERE auction_id=:auctionId";
+        if (beforeAmount != null) {
+            query += " AND bid_amount < :beforeAmount";
+        }
+        JdbcClient.StatementSpec select = jdbc.sql(query + " ORDER BY bid_amount DESC LIMIT :rowLimit")
+                .param("auctionId", auctionId).param("rowLimit", limit + 1);
+        if (beforeAmount != null) {
+            select = select.param("beforeAmount", beforeAmount);
+        }
+        List<RawBid> rows = select.query((rs, row) -> new RawBid(rs.getObject("bidder_user_id", UUID.class),
+                rs.getLong("bid_amount"), rs.getTimestamp("placed_at").toInstant())).list();
+        boolean hasNext = rows.size() > limit;
+        List<RawBid> page = hasNext ? rows.subList(0, limit) : rows;
+        Map<UUID, PublicAuthorSummary> people = profiles.findPublicAuthors(page.stream().map(RawBid::userId).distinct().toList());
+        List<BidEntry> entries = page.stream().map(b -> new BidEntry(publicBidder(people.get(b.userId())), b.amount(), b.at())).toList();
+        return new BidPage(entries, hasNext ? page.getLast().amount() : null);
     }
 
     /** 已授予资格的场次返回中标人脱敏资料；空场或未结算时无结果。 */

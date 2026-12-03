@@ -1,0 +1,92 @@
+package com.studentunion.shared.web.openapi;
+
+import java.util.List;
+import java.util.Set;
+
+import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem.HttpMethod;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
+import org.springframework.http.HttpStatus;
+
+/** 公开读、登录读、带 CSRF 的写操作各有独立的客户端认证要求。 */
+final class BrowserApiDocumentation {
+    private static final String SESSION = "MemberSession";
+    private static final String CSRF = "SpaCsrf";
+    private static final Set<HttpMethod> WRITES = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
+
+    private BrowserApiDocumentation() {}
+
+    static void apply(OpenAPI api, String cookieName) {
+        // 同源部署时，导出的快照也能在另一个环境使用，不固化联调端口。
+        api.setInfo(new Info().title("Student Union C 端与配套接口").version("1.0"));
+        api.setServers(List.of(new Server().url("/")));
+        Components components = api.getComponents();
+        components.addSchemas(ApiProblemSchema.NAME, ApiProblemSchema.create());
+        components.addSecuritySchemes(SESSION, new SecurityScheme().type(SecurityScheme.Type.APIKEY)
+                .in(SecurityScheme.In.COOKIE).name(cookieName).description("登录时签发的 HttpOnly 会话 Cookie"));
+        components.addSecuritySchemes(CSRF, new SecurityScheme().type(SecurityScheme.Type.APIKEY)
+                .in(SecurityScheme.In.HEADER).name("X-XSRF-TOKEN")
+                .description("取自同源 XSRF-TOKEN Cookie；认证成功及退出后先 GET /api/v1/public/ping 重新获取"));
+        api.getPaths().forEach((path, item) -> {
+            if (path.startsWith("/api/v1/")) {
+                item.readOperationsMap().forEach((method, operation) -> document(path, method, operation));
+            }
+        });
+    }
+
+    private static void document(String path, HttpMethod method, Operation operation) {
+        operation.getResponses().forEach((status, response) -> {
+            Content content = response.getContent();
+            if (status.startsWith("2") && content != null && content.containsKey("*/*")) {
+                // 没有显式 produces 的 C 端 DTO 通过 MVC 的 JSON 转换器输出。
+                content.put("application/json", content.remove("*/*"));
+            }
+        });
+        boolean member = !path.startsWith("/api/v1/public/");
+        boolean write = WRITES.contains(method);
+        var requirement = new SecurityRequirement();
+        if (member) {
+            requirement.addList(SESSION);
+        }
+        if (write) {
+            requirement.addList(CSRF);
+        }
+        if (!requirement.isEmpty()) {
+            operation.addSecurityItem(requirement);
+        }
+
+        problem(operation, HttpStatus.BAD_REQUEST);
+        problem(operation, HttpStatus.INTERNAL_SERVER_ERROR);
+        if (member || path.endsWith("/login")) problem(operation, HttpStatus.UNAUTHORIZED);
+        if (write || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")) {
+            problem(operation, HttpStatus.FORBIDDEN);
+        }
+        if (path.contains("{") || path.startsWith("/api/v1/public/regions")
+                || path.startsWith("/api/v1/public/collections") || path.startsWith("/api/v1/public/listings")) {
+            problem(operation, HttpStatus.NOT_FOUND);
+        }
+        if (write && (path.endsWith("/claim") || path.endsWith("/bids") || path.endsWith("/bind")
+                || path.startsWith("/api/v1/review/") || path.endsWith("/register") || path.endsWith("/reports"))) {
+            problem(operation, HttpStatus.CONFLICT);
+        }
+        if (path.endsWith("/register")) problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
+        if (path.endsWith("/media/review-evidences")) problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+    }
+
+    private static void problem(Operation operation, HttpStatus status) {
+        String code = Integer.toString(status.value());
+        ApiResponse response = new ApiResponse().description(status.getReasonPhrase()).content(new Content()
+                .addMediaType("application/problem+json", new MediaType().schema(
+                        new Schema<>().$ref("#/components/schemas/" + ApiProblemSchema.NAME))));
+        operation.getResponses().putIfAbsent(code, response);
+    }
+}

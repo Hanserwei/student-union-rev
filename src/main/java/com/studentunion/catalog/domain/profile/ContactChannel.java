@@ -7,5 +7,9 @@ public enum ContactChannel {
     /** 微信公开联络入口。 */
     WECHAT,
     /** QQ 公开联络入口。 */
-    QQ
+    QQ,
+    /** 与你公开联络入口。 */
+    YUNI,
+    /** 获准公开的电话联系入口。 */
+    PHONE
 }

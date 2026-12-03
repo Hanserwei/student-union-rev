@@ -10,6 +10,9 @@ import com.studentunion.shared.error.ResourceNotFoundException;
 
 /** 供其他限界上下文确认当前仍可见的档案。调用方显式传入城市以支持非 Web 用例。 */
 public interface PublicListingLookup {
+    /** 供依赖模块联表分页的只读关系，只含已开放城市内公开且已核验的档案 id、city_code。 */
+    String VISIBLE_IDENTITIES_VIEW = "catalog_visible_listing_identity";
+
 
     /**
      * 通过当前展示编号读取跨模块可见的最小信息。

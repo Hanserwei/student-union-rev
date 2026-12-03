@@ -3,6 +3,7 @@ package com.studentunion.catalog.infrastructure;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ import com.studentunion.catalog.application.browse.TagSummary;
 import com.studentunion.catalog.application.detail.ContactResponse;
 import com.studentunion.catalog.application.detail.ListingDetailResponse;
 import com.studentunion.catalog.application.detail.ListingMediaResponse;
+import com.studentunion.catalog.application.detail.MemberMediaDescriptor;
 import com.studentunion.catalog.application.detail.OfferResponse;
 import com.studentunion.region.DistrictSummary;
 import com.studentunion.shared.domain.AccessLevel;
@@ -32,6 +34,7 @@ public class ListingDetails {
     private static final String PROFILE = """
             SELECT l.id, l.display_code, l.stage_name, l.district_id, l.landmark, l.availability_status,
                    l.verified_badge, l.profile_summary, l.age, l.service_description, l.min_price_amount, l.published_at,
+                   l.height_cm, l.weight_description, l.cup_description, l.public_verified_on,
                    (SELECT count(*) FROM listing_media m WHERE m.listing_id = l.id
                     AND m.access_level = 'MEMBER_ONLY') AS real_shot_count
             """;
@@ -79,9 +82,23 @@ public class ListingDetails {
     }
 
     /** 认证后使用规范编号重新确认档案可见性，空媒体列表表示尚无实拍。 */
-    public List<ListingMediaResponse> realShots(CityCode city, String code) {
+    public List<MemberMediaDescriptor> realShots(CityCode city, String code) {
         UUID id = reference(city, code).listingId();
-        return media(city.value(), id, AccessLevel.MEMBER_ONLY);
+        return jdbc.sql(MEMBER_COLUMNS + CHILD_SCOPE + " AND access_level='MEMBER_ONLY'" + CHILD_ORDER)
+                .param("city", city.value()).param("id", id).query(MemberMediaDescriptor.class).list();
+    }
+
+    private static final String MEMBER_COLUMNS = """
+            SELECT id,media_type,(private_thumbnail OR thumbnail_url IS NOT NULL) AS has_thumbnail,sort_order
+            FROM listing_media
+            """;
+
+    /** 单个文件读取再次确认档案及原图授权，防止图库请求后内容下架仍能使用旧地址。 */
+    public MemberMediaDescriptor requireRealShot(CityCode city, String code, UUID mediaId) {
+        return jdbc.sql(MEMBER_COLUMNS + " WHERE id=:media AND access_level='MEMBER_ONLY' AND listing_id IN ("
+                        + "SELECT l.id " + VisibleListings.FROM + " AND l.display_code=:code)")
+                .param("city", city.value()).param("code", code).param("media", mediaId)
+                .query(MemberMediaDescriptor.class).optional().orElseThrow(ListingDetails::missing);
     }
 
     private List<OfferResponse> offers(String city, UUID id) {
@@ -113,7 +130,8 @@ public class ListingDetails {
     /** 主行在单次查询中固化，随后在同一只读事务内加载已授权的子表。 */
     private record Profile(UUID id, String code, String name, DistrictSummary district, String landmark,
             AvailabilityStatus status, boolean badge, String summary, int age, String services, @Nullable Integer price,
-            Instant publishedAt, long realShotCount) {
+            Instant publishedAt, long realShotCount, @Nullable Integer heightCm, @Nullable String weightDescription,
+            @Nullable String cupDescription, @Nullable LocalDate publicVerifiedOn) {
 
         static Profile read(ResultSet rs, VisibleListings scope) throws SQLException {
             return new Profile(rs.getObject("id", UUID.class), rs.getString("display_code"), rs.getString("stage_name"),
@@ -121,13 +139,16 @@ public class ListingDetails {
                     AvailabilityStatus.valueOf(rs.getString("availability_status")), rs.getBoolean("verified_badge"),
                     rs.getString("profile_summary"), rs.getInt("age"), rs.getString("service_description"),
                     rs.getObject("min_price_amount", Integer.class), rs.getTimestamp("published_at").toInstant(),
-                    rs.getLong("real_shot_count"));
+                    rs.getLong("real_shot_count"), rs.getObject("height_cm", Integer.class),
+                    rs.getString("weight_description"), rs.getString("cup_description"),
+                    rs.getObject("public_verified_on", LocalDate.class));
         }
 
         ListingDetailResponse assemble(List<TagSummary> tags, List<OfferResponse> offers, List<ContactResponse> contacts,
                 List<ListingMediaResponse> media) {
             return new ListingDetailResponse(id, code, name, district, landmark, status, badge, summary, age, services,
-                    price, publishedAt, List.copyOf(tags), offers, contacts, media, realShotCount);
+                    price, publishedAt, List.copyOf(tags), offers, contacts, media, realShotCount,
+                    heightCm, weightDescription, cupDescription, publicVerifiedOn);
         }
     }
 }

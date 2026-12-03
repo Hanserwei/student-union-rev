@@ -44,6 +44,10 @@ public class EntertainmentReader {
     public EntertainmentChannel channel(CityCode city, Instant now, @Nullable EntertainmentCategory category,
             PageQuery page) {
         Map<String, Object> scope = new HashMap<>(Map.of("city", city.value(), "now", Timestamp.from(now)));
+        // 标签来自全城已发布内容，切换分类或翻页不会让其他分类从导航中消失。
+        List<EntertainmentCategory> categories = jdbc.sql("SELECT DISTINCT category " + VISIBLE)
+                .params(scope).query((rs, row) -> EntertainmentCategory.valueOf(rs.getString("category")))
+                .list().stream().sorted().toList();
         String from = VISIBLE;
         if (category != null) {
             from += " AND category = :category";
@@ -56,7 +60,7 @@ public class EntertainmentReader {
         List<EntertainmentCard> items = jdbc.sql(CARD + ordinary + ORDER + " LIMIT :size OFFSET :offset")
                 .params(scope).param("size", page.size()).param("offset", page.offset())
                 .query((rs, row) -> card(rs)).list();
-        return new EntertainmentChannel(featured, new PageResult<>(items, page, total));
+        return new EntertainmentChannel(featured, new PageResult<>(items, page, total), categories);
     }
 
     /** 在校验父文章可见性后读取其有序媒体和外部链接。 */

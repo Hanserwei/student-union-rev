@@ -12,13 +12,13 @@ import com.studentunion.report.domain.form.ReportContent;
 
 /** 仅接受填写页的体验及认领材料；作者、审核结论与奖励资格取自服务端。 */
 record SubmitReportRequest(@NotBlank String experienceText, @NotNull Integer valueRating, @NotNull Integer recommendationRating,
-        @Nullable String heightLabel, @NotBlank String ageBracket, @Nullable String bodyTypeLabel,
+        @Nullable String weightLabel, @Nullable String heightLabel, @NotBlank String ageBracket, @Nullable String bodyTypeLabel,
         @Nullable String photoSimilarityLabel, @Nullable List<@NotNull String> serviceItems,
         @Nullable Boolean anonymous, @Nullable List<@NotNull @Valid ReviewEvidenceClaim> evidences) {
 
     ReportContent content() {
         return new ReportContent(experienceText, valueRating, recommendationRating, heightLabel, ageBracket, bodyTypeLabel,
-                photoSimilarityLabel, serviceItems == null ? List.of() : serviceItems);
+                photoSimilarityLabel, serviceItems == null ? List.of() : serviceItems, weightLabel);
     }
 
     List<ReviewEvidenceClaim> claims() {

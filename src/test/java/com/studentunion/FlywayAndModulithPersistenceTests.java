@@ -110,10 +110,31 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V9 顺序执行并建立发布、浏览、会话、凭证与资金索引")
+    @DisplayName("OpenAPI 中会员写请求同时声明会话、CSRF 以及可恢复的冲突响应")
+    void documentsMemberWrites() {
+        String operation = "$.paths['/api/v1/auctions/{auctionId}/bids'].post";
+        client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.components.securitySchemes.MemberSession.in").isEqualTo("cookie")
+                .jsonPath("$.components.securitySchemes.SpaCsrf.name").isEqualTo("X-XSRF-TOKEN")
+                .jsonPath(operation + ".security[0].MemberSession").isArray()
+                .jsonPath(operation + ".security[0].SpaCsrf").isArray()
+                .jsonPath(operation + ".responses['409'].content['application/problem+json'].schema['$ref']")
+                .isEqualTo("#/components/schemas/ApiProblem");
+    }
+
+    @Test
+    @DisplayName("空的最高出价与公开封面通过 OpenAPI 3.1 null 联合类型表示")
+    void documentsNullableProperties() {
+        client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.components.schemas.AuctionCard.properties.highestBidAmount.anyOf[1].type").isEqualTo("null")
+                .jsonPath("$.components.schemas.AuctionCard.properties.coverUrl.anyOf[1].type").isEqualTo("null");
+    }
+
+    @Test
+    @DisplayName("V1 至 V12 顺序执行并建立发布、浏览、会话、凭证与资金索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",

@@ -8,7 +8,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import com.studentunion.identity.application.session.ClientContext;
 import com.studentunion.identity.application.telegram.TelegramBindings;
 import com.studentunion.identity.application.telegram.TelegramProofs;
 import com.studentunion.identity.domain.account.UserAccount;
@@ -28,28 +27,25 @@ final class AccountRegistration {
     private final UserCredentialRepository credentials;
     private final UserReferralRepository referrals;
     private final PasswordEncoder passwords;
-    private final HumanVerificationPort captcha;
     private final TelegramBindings bindings;
     private final TelegramProofs proofs;
     private final Clock clock;
 
     AccountRegistration(JdbcClient jdbc, UserAccountRepository accounts, UserCredentialRepository credentials,
-            UserReferralRepository referrals, PasswordEncoder passwords, HumanVerificationPort captcha,
+            UserReferralRepository referrals, PasswordEncoder passwords,
             TelegramBindings bindings, TelegramProofs proofs, Clock clock) {
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.credentials = credentials;
         this.referrals = referrals;
         this.passwords = passwords;
-        this.captcha = captcha;
         this.bindings = bindings;
         this.proofs = proofs;
         this.clock = clock;
     }
 
     /** 任一凭据或邀请码无效时，注册事务会回滚所有写入。 */
-    UUID create(Registration registration, ClientContext client) {
-        captcha.verifyRegistration(registration.captchaToken(), client.clientIp());
+    UUID create(Registration registration) {
         UserAccount account = UserAccount.register(registration.username());
         UUID userId = account.id();
         try {

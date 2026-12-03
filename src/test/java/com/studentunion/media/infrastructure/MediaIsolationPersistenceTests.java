@@ -30,17 +30,21 @@ import com.studentunion.media.ReviewEvidencePort;
 import com.studentunion.media.ReviewEvidenceSummary;
 import com.studentunion.media.application.ReviewEvidenceUpload;
 import com.studentunion.media.application.ReviewEvidenceUploads;
+import com.studentunion.media.domain.BinaryObjectStorage;
+import com.studentunion.media.processing.EvidenceLifecycle;
+import com.studentunion.media.processing.ReviewPreviewReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ForbiddenException;
+import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.OpaqueTokens;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest
+@SpringBootTest(properties = "app.media.lifecycle.enabled=false")
 @ActiveProfiles({"dev", "test"})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("私有审核凭证存储、归属与访问审计")
@@ -60,6 +64,8 @@ class MediaIsolationPersistenceTests {
 
     @Autowired ReviewEvidenceUploads uploads;
     @Autowired ReviewEvidencePort evidences;
+    @Autowired EvidenceLifecycle lifecycle;
+    @Autowired ReviewPreviewReader previews;
     @Autowired JdbcClient jdbc;
     @Autowired TransactionTemplate transactions;
 
@@ -188,6 +194,33 @@ class MediaIsolationPersistenceTests {
         assertThat(evidences.listReportEvidencesForReviewer(UUID.randomUUID(), reviewer, CD)).isEmpty();
         assertThatThrownBy(() -> evidences.listReportEvidencesForReviewer(report, reviewer, new CityCode("cq")))
                 .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("就绪的审核预览按报告归属及城市读取，过期后销毁原件和预览")
+    void previewLifecycle() throws Exception {
+        CurrentUser reviewer = new CurrentUser(REVIEWER_ID.toString(), Set.of(ActorRole.REVIEWER));
+        UUID report = UUID.randomUUID();
+        ReviewEvidenceUpload image = upload(CurrentUser.guest());
+        evidences.bindToReport(report, List.of(claim(image)), null, CD);
+        while (lifecycle.processNext()) {
+            // 队列还可能包含本测试类其他场景的已提交资产。
+        }
+
+        assertThat(previews.read(report, image.assetId(), CD, reviewer)).startsWith((byte) 0x89, (byte) 'P');
+        assertThatThrownBy(() -> previews.read(UUID.randomUUID(), image.assetId(), CD, reviewer))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> previews.read(report, image.assetId(), new CityCode("cq"), reviewer))
+                .isInstanceOf(ForbiddenException.class);
+
+        String key = objectKey(image);
+        jdbc.sql("UPDATE media_asset SET retention_expires_at=now()-interval '1 minute' WHERE id=?")
+                .param(image.assetId()).update();
+        assertThatThrownBy(() -> previews.read(report, image.assetId(), CD, reviewer))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(lifecycle.purgeNext()).isTrue();
+        assertThat(temp.resolve("private").resolve(key)).doesNotExist();
+        assertThat(temp.resolve("private").resolve(BinaryObjectStorage.previewKey(key))).doesNotExist();
     }
 
     private ReviewEvidenceUpload upload(CurrentUser actor) throws IOException {

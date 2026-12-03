@@ -1,11 +1,13 @@
 package com.studentunion.content.domain.faq;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.content.domain.EditorialText;
@@ -19,6 +21,8 @@ public final class FaqItem extends AuditedAggregate {
     @Id private final UUID id;
     private final @Nullable CityCode cityCode;
     private final String question;
+    private final String category;
+    private final String[] keywords;
     private String answer;
     private final int sortOrder;
     private PublishStatus publishStatus;
@@ -27,6 +31,15 @@ public final class FaqItem extends AuditedAggregate {
     /** 问题和解答必须可展示，未公开的修订不会进入关键词检索结果。 */
     public FaqItem(UUID id, @Nullable CityCode cityCode, String question, String answer, int sortOrder,
             PublishStatus publishStatus, Instant updatedAt) {
+        this(id, cityCode, question, answer, sortOrder, publishStatus, updatedAt, "", new String[0]);
+    }
+
+    /** 分类和关键词用于折叠标题与搜索。旧条目保留空分类。 */
+    @PersistenceCreator
+    public FaqItem(UUID id, @Nullable CityCode cityCode, String question, String answer, int sortOrder,
+            PublishStatus publishStatus, Instant updatedAt, String category, String[] keywords) {
+        this.category = category.strip();
+        this.keywords = Arrays.stream(keywords).map(EditorialText::required).distinct().toArray(String[]::new);
         this.id = Objects.requireNonNull(id, "缺少问答标识");
         this.cityCode = cityCode;
         this.question = EditorialText.required(question);

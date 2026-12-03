@@ -45,7 +45,7 @@ class RewardEventListener {
         ledger.save(account);
     }
 
-    /** 游客只登记消费；有效作者的基础、核验与篇数里程碑奖励共用同一账户行锁。 */
+    /** 游客只登记消费；有效作者的积分、信誉与里程碑奖励共用同一账户行锁。 */
     @ApplicationModuleListener(id = REPORT_CONSUMER)
     public void onApproval(ReportApprovedEvent event) {
         if (!journal.consume(REPORT_CONSUMER, event.eventId(), event.reportId(), clock.instant())) {
@@ -56,27 +56,23 @@ class RewardEventListener {
             return;
         }
         IncentiveAccount account = ledger.lock(author);
-        grantReportComponent(account, event, "report-base:", PointsEntryType.REPORT_BASE, rules.reportBasePoints(),
-                ReputationEventType.REPORT_APPROVED, rules.reportBaseReputation());
-        if (event.hasVerifiedEvidence()) {
-            grantReportComponent(account, event, "report-evidence:", PointsEntryType.REPORT_EVIDENCE_BONUS,
-                    rules.evidencePoints(), ReputationEventType.REPORT_EVIDENCE_VERIFIED, rules.evidenceReputation());
-        }
-
-        int count = account.countApprovedReport();
-        long bonus = rules.milestones().getOrDefault(count, 0L);
+        long bonus = rules.reputationBonus(account.standing().reputationScore());
+        ledger.postPoints(account, PointsEntryType.REPORT_BASE, rules.reportBasePoints(), ref("report-base:", event));
         if (bonus > 0) {
-            var milestone = new PostingReference("report-milestone:" + author + ":" + count, event.reportId(), event.occurredAt());
-            ledger.postPoints(account, PointsEntryType.REPORT_MILESTONE_BONUS, bonus, milestone);
+            ledger.postPoints(account, PointsEntryType.REPORT_REPUTATION_BONUS, bonus, ref("report-reputation-bonus:", event));
         }
+        if (event.authorizedMediaBonus()) {
+            ledger.postPoints(account, PointsEntryType.REPORT_MEDIA_BONUS, rules.authorizedMediaPoints(), ref("report-media:", event));
+        }
+        if (event.hasVerifiedEvidence()) {
+            ledger.postReputation(account, ReputationEventType.REPORT_EVIDENCE_VERIFIED,
+                    rules.verifiedReportReputation(), ref("reputation:report-evidence:", event));
+        }
+        account.countApprovedReport();
         ledger.save(account);
     }
 
-    private void grantReportComponent(IncentiveAccount account, ReportApprovedEvent event, String prefix,
-            PointsEntryType pointType, long points, ReputationEventType reputationType, long reputation) {
-        String key = prefix + event.reportId();
-        ledger.postPoints(account, pointType, points, new PostingReference(key, event.reportId(), event.occurredAt()));
-        ledger.postReputation(account, reputationType, reputation,
-                new PostingReference("reputation:" + key, event.reportId(), event.occurredAt()));
+    private static PostingReference ref(String prefix, ReportApprovedEvent event) {
+        return new PostingReference(prefix + event.reportId(), event.reportId(), event.occurredAt());
     }
 }

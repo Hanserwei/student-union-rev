@@ -25,11 +25,11 @@ class ReportReviewJournal {
     void append(ReportReviewEvent event) {
         jdbc.sql("""
                 INSERT INTO report_review_event
-                    (id, report_id, reviewer_user_id, decision, compliance_verified, evidence_verified, reason, occurred_at)
-                VALUES (:id, :report, :actor, :decision, :compliance, :evidence, :reason, :occurred)
+                    (id, report_id, reviewer_user_id, decision, compliance_verified, evidence_verified, reason, occurred_at, authorized_media_bonus)
+                VALUES (:id, :report, :actor, :decision, :compliance, :evidence, :reason, :occurred, :mediaBonus)
                 """).param("id", event.id()).param("report", event.reportId()).param("actor", event.reviewerUserId())
                 .param("decision", event.decision().name()).param("compliance", event.complianceVerified())
                 .param("evidence", event.evidenceVerified()).param("reason", event.reason(), Types.VARCHAR)
-                .param("occurred", Timestamp.from(event.occurredAt())).update();
+                .param("mediaBonus", event.authorizedMediaBonus()).param("occurred", Timestamp.from(event.occurredAt())).update();
     }
 }

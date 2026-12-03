@@ -9,3 +9,12 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+# 生产单体自行驱动到期结算。使用外部调度的部署可显式关闭相应开关。
+app:
+  auction:
+    settlement:
+      scheduler-enabled: true
+  incentive:
+    ranking:
+      scheduler-enabled: true

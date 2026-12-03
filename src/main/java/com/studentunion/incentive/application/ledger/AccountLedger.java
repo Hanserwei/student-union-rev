@@ -70,8 +70,18 @@ public class AccountLedger {
         if (amount == 0 || !journal.lockUnpostedKey(ref.key())) {
             return;
         }
+        long before = account.standing().reputationScore();
         account.rewardReputation(amount);
-        journal.appendReputation(account.standing(), type, amount, ref);
+        PointsStanding after = account.standing();
+        journal.appendReputation(after, type, amount, ref);
+        // 跨过多个门槛时逐档入账，既有账户只领取本次新跨过的门槛。
+        for (int threshold = 10; threshold <= 100 && threshold <= after.reputationScore(); threshold += 10) {
+            if (before < threshold) {
+                String key = "reputation-milestone:" + after.userId() + ":" + threshold;
+                postPoints(account, PointsEntryType.REPUTATION_MILESTONE, threshold * 100L,
+                        new PostingReference(key, after.userId(), ref.occurredAt()));
+            }
+        }
     }
 
     private void appendPoints(IncentiveAccount account, PointsEntryType type, long amount, PostingReference ref) {

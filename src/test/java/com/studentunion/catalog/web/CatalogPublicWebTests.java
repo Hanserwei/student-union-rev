@@ -79,7 +79,7 @@ class CatalogPublicWebTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"sort,RANDOM", "availability,UNKNOWN"})
+    @CsvSource({"sort,RANDOM", "availability,UNRECOGNIZED"})
     @DisplayName("未知枚举值返回 HTTP 400")
     void rejectsUnknownEnum(String parameter, String value) throws Exception {
         expectProblem(mvc, get(BASE).param(parameter, value), HttpStatus.BAD_REQUEST, ErrorCode.REQUEST_REJECTED);
@@ -169,6 +169,6 @@ class CatalogPublicWebTests {
 
     private static ListingDetailResponse profile() {
         return new ListingDetailResponse(UUID.randomUUID(), "A01", "春", DISTRICT, "广场", AvailabilityStatus.OPEN,
-                true, "简介", 30, "导览", null, NOW, List.of(), List.of(), List.of(), List.of(), 3);
+                true, "简介", 30, "导览", null, NOW, List.of(), List.of(), List.of(), List.of(), 3, null, null, null, null);
     }
 }

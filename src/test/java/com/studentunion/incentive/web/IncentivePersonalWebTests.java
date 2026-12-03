@@ -24,6 +24,7 @@ import com.studentunion.incentive.application.personal.PersonalIncentiveQueries;
 import com.studentunion.incentive.application.ranking.view.DailyRankingView;
 import com.studentunion.incentive.application.ranking.view.LeaderboardView;
 import com.studentunion.incentive.application.ranking.SpeechRankingQueryService;
+import com.studentunion.incentive.application.ranking.SpeechRankingProperties;
 import com.studentunion.incentive.application.task.TaskService;
 import com.studentunion.incentive.application.task.view.TaskView;
 import com.studentunion.incentive.domain.badge.BadgeProgress;
@@ -59,9 +60,10 @@ class IncentivePersonalWebTests {
     @MockitoBean ActivityQueries activities;
     @MockitoBean SpeechRankingQueryService rankings;
     @MockitoBean TaskService tasks;
+    @MockitoBean SpeechRankingProperties rankingRules;
 
     @ParameterizedTest
-    @ValueSource(strings = {"summary", "badges", "points-ledger", "weekly-ranking", "leaderboard",
+    @ValueSource(strings = {"summary", "badges", "points-ledger", "weekly-ranking", "leaderboard", "referral-rewards", "ranking-rewards",
             "activities", "activities/00000000-0000-0000-0000-000000000001", "tasks"})
     @DisplayName("激励查询均拒绝游客")
     void requiresAuthentication(String path) throws Exception {

@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.studentunion.report.application.ReportQueries;
 import com.studentunion.report.application.ReportSubmissions;
 import com.studentunion.report.application.view.PublicReportDetail;
+import com.studentunion.report.application.view.PublicVerification;
 import com.studentunion.report.application.view.PublicReportSummary;
 import com.studentunion.report.application.view.ReportAuthor;
 import com.studentunion.report.application.view.ReportListing;
@@ -76,6 +77,9 @@ class ReportPublicAndSubmissionWebTests {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.ageBrackets", contains("18-24", "25-34", "35-44", "45+")))
                     .andExpect(jsonPath("$.maxEvidenceCount").value(9))
+                    .andExpect(jsonPath("$.fields[0].required").value(true))
+                    .andExpect(jsonPath("$.fields[0].minLength").value(10))
+                    .andExpect(jsonPath("$.fields[3].name").value("weightLabel"))
                     .andExpect(jsonPath("$.valueRatingLabels", hasSize(5)))
                     .andExpect(jsonPath("$.recommendationRatingLabels", hasSize(5)));
         }
@@ -97,8 +101,8 @@ class ReportPublicAndSubmissionWebTests {
         @DisplayName("公开详情按匿名设置省略或白名单展示作者")
         void publicDetail(boolean anonymous) throws Exception {
             ReportAuthor author = anonymous ? null : new ReportAuthor("青松", "https://images.example.org/a");
-            PublicReportDetail detail = new PublicReportDetail(ID, new ReportListing("cd", "A1", "示例"), true, true,
-                    NOW, 3, 4, EXPERIENCE, null, "25-34", null, null, List.of(), anonymous, author);
+            PublicReportDetail detail = new PublicReportDetail(ID, new ReportListing("cd", "A1", "示例", null), true, true,
+                    NOW, 3, 4, EXPERIENCE, null, "25-34", null, null, List.of(), anonymous, author, null, new PublicVerification(NOW, "平台审核"));
             given(browse.detail(CD, ID)).willReturn(detail);
 
             mvc.perform(get("/api/v1/public/reports/{id}", ID)).andExpect(status().isOk())

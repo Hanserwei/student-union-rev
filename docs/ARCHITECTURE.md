@@ -119,19 +119,22 @@ app:
 | 业务事实 | 默认积分 | 默认信誉 | 入账条件 |
 | --- | ---: | ---: | --- |
 | 邀请生效 | 100 | 0 | 归属邀请人，每个邀请关系一次 |
-| 报告通过 | 50 | 1 | 作者有站内账号，每篇一次 |
-| 报告凭证通过核验 | 30 | 1 | 在该篇报告基础奖励上追加 |
-| 累计通过第 5、10、20 篇 | 100、250、500 | 0 | 每位会员的每一档一次 |
+| 报告通过 | 200 + 信誉加成 | 0 | 作者有站内账号，每篇一次 |
+| 报告凭证通过核验 | 0 | 1 | 审核员确认私有体验证明有效 |
+| 获准实拍奖励 | 200 | 0 | 审核员单独确认符合素材奖励条件 |
+| 信誉里程碑 | 门槛值 × 100 | 0 | 首次跨过 10、20…100 各档，历史余额不触发追溯重算 |
 
-`app.incentive.rewards` 配置邀请、报告、凭证和里程碑规则。`@ApplicationModuleListener` 在同一事务内先登记消费者及事件标识，再依据邀请或报告编号认领首次业务事实。游客报告仅登记消费。账户锁串行化同一作者的计数更新，因此不同报告并发通过也只能命中一次同一里程碑。事务任一步失败时，消费回执、流水与账户更新一起回滚。
+基础分按记账前的信誉每点加成 2%，最高 100%，四舍五入取整。凭证核验与授权素材奖励是两个独立事实。`app.incentive.rewards` 支持配置 `referral-points`、`report-base-points`、`authorized-media-points`、`verified-report-reputation`。原有篇数里程碑及凭证积分配置在升级后由上述规则取代，部署方应核对自定义配置。原有分录保留不动。升级前尚未入账的事件在首次成功处理时使用新规则，旧版本发出的事件缺少素材奖励标志时按 false 读取。
+
+事件消费者在同一事务内认领事件与业务事实、锁定账户并写入流水。重复投递沿用原有幂等记录。邀请收益页面使用已提交的 `REFERRAL_REWARD` 流水合计。
 
 个人任务的进度由服务端累计观测值驱动。领取时锁定任务规则和本人进度，以当前目标核验资格并提交两本流水。未完成返回 400，重复领取返回 409。活动列表和详情均使用已发布且位于 UTC 半开区间 `[starts_at, ends_at)` 的记录。
 
 ### 小时统计与日榜
 
-可信的同步方调用 `SpeechRankingService.syncHourly(statDate, userId, messageCount, sampledAt)` 提交累计数。服务经 `UserProfileLookup` 校验有效账号和 Telegram 绑定，较旧或重复的采样不会覆盖新值。同一日期的不同会员使用共享日期锁并行同步。结算调用 `settleDailyRanking(statDate)`，限已结束的 UTC 自然日。结算持有日期级排他事务锁，重新核验参榜资格，按发言数降序、UUID 升序排定唯一名次。第一名默认 100 积分，第二至三名 50，第四至十名 20，其他名次保留成绩、奖励为零。可用 `app.incentive.ranking.rewards` 配置「名次上界 → 积分」映射。
+可信的同步方调用 `SpeechRankingService.syncHourly(statDate, userId, messageCount, sampledAt)` 提交累计数。服务经 `UserProfileLookup` 校验有效账号和 Telegram 绑定，较旧或重复的采样不会覆盖新值。同一日期的不同会员使用共享日期锁并行同步。结算调用 `settleDailyRanking(statDate)`，限已结束的 UTC 自然日。结算持有日期级排他事务锁，重新核验参榜资格，按发言数降序、UUID 升序排定唯一名次。第一至三名依次获得 100、80、65 积分，第 4–10 名 50，第 11–50 名 25，第 51–100 名 15，其余有发言的参榜者 5。可用 `app.incentive.ranking.rewards` 配置「名次上界 → 积分」映射。
 
-榜单、`speech-rank:<日期>:<会员>` 流水与整日完成标记同事务提交。空榜也会关闭，迟到的小时数据无法改写已结算成绩。会员七日窗口按 UTC 日期倒序填满七项，今日显示实时名次与 `UNSETTLED`，历史成绩使用已到账奖励，缺席时名次为空。大厅优先展示当天统计，尚无数据时回退至最近统计日。展示名仅保留首个 Unicode 字符与 `***`，头像来自身份公开白名单。
+榜单、`speech-rank:<日期>:<会员>` 流水与整日完成标记同事务提交。空榜也会关闭，迟到的小时数据无法改写已结算成绩。会员七日窗口按 UTC 日期倒序填满七项，今日显示实时名次与 `UNSETTLED`，历史日期以日结标志判断是否已结算，已关闭日显示已到账奖励，缺席时名次为空。大厅优先展示当天统计，尚无数据时回退至最近统计日。展示名仅保留首个 Unicode 字符与 `***`，头像来自身份公开白名单。
 
 ### 竞拍与到期结算
 
@@ -146,7 +149,7 @@ app:
 | `app.incentive.ranking.scheduler-enabled=true` | UTC 每天 00:05 结算前一日，同时补结已有统计的历史日 |
 | `app.auction.settlement.scheduler-enabled=true` | 默认每 30 秒扫描到期场次，间隔可用 `app.auction.settlement.scan-delay` 调整 |
 
-两个开关默认关闭。测试通过注入的时钟直接驱动结算。会员查询与出价、任务领取沿用现有会话与 SPA CSRF 机制，账户归属始终取自当前认证主体。
+生产 Profile 显式启用两个开关，开发及测试默认关闭。测试通过注入的时钟直接驱动结算。会员查询与出价、任务领取沿用现有会话与 SPA CSRF 机制，账户归属始终取自当前认证主体。
 
 ### 新增会员 API
 
@@ -155,6 +158,8 @@ app:
 | GET | `/api/v1/me/incentives/summary` | 双余额、信誉与下一枚徽章进度 |
 | GET | `/api/v1/me/incentives/badges` | 启用徽章与本人解锁状态 |
 | GET | `/api/v1/me/incentives/points-ledger` | 本人积分流水分页 |
+| GET | `/api/v1/me/incentives/referral-rewards` | 本人邀请流水已入账总额 |
+| GET | `/api/v1/me/incentives/ranking-rewards` | 日榜实际生效的有序积分分档 |
 | GET | `/api/v1/me/incentives/weekly-ranking` | 含今天的近七日成绩 |
 | GET | `/api/v1/me/incentives/leaderboard` | 前十、榜单日期、本人绑定状态与名次 |
 | GET | `/api/v1/me/incentives/activities` | 有效活动分页 |
@@ -163,5 +168,13 @@ app:
 | POST | `/api/v1/me/incentives/tasks/{taskId}/claim` | 领取成功返回 200 和已领取任务 |
 | GET | `/api/v1/auctions` | 大厅分页，支持 ACTIVE（默认）、ENDED、ALL |
 | GET | `/api/v1/auctions/{auctionId}` | 场次、出价榜、本人资格与结算结果 |
+| GET | `/api/v1/auctions/{auctionId}/bids` | 按出价金额游标分页的场内明细 |
 | POST | `/api/v1/auctions/{auctionId}/bids` | 返回 201 和本次冻结差额、实际延时及最新截止时间 |
 | GET | `/api/v1/me/auctions` | 本人参拍记录，支持 ALL（默认）、BIDDING、WON、LOST |
+
+### 联调扩展和迁移
+
+- V10 为档案增加可公开的身高、体重、罩杯和认证日期，扩展状态与渠道，补充 FAQ 元数据。收藏表使用同城复合外键，计数与分页使用 catalog 公开可见性投影。会员实拍由受保护文件接口交付。升级时需迁移旧文件和关闭原公网源站。
+- V11 补充报告体重、授权媒体奖励与公开核验信息，并通过复合外键约束凭证实际归属。已发布前端只读取经审核的公开属性。授权范围内的审核员通过独立端点读取去除元数据的预览，后台按保留期销毁文件。
+- V12 保留历史奖励分类，扩展账本新业务类型。发言和任务采集由管理接口接收可信输入；会员端只读本人进度或领取已达标奖励。拍卖详情只取 Top 10，分页明细使用场内唯一出价金额作游标。
+- V10 会纠正能定位到档案的错城收藏。升级前应核查孤立收藏和凭证绑定错配，按实际归属修复；新增约束会阻止仍有错配的数据库启动。

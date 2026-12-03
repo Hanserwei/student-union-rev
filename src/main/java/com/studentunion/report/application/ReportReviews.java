@@ -1,13 +1,16 @@
 package com.studentunion.report.application;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.media.ReviewEvidencePort;
 import com.studentunion.report.domain.Report;
 import com.studentunion.report.domain.ReportRepository;
 import com.studentunion.shared.domain.CityCode;
@@ -25,7 +28,10 @@ public class ReportReviews {
     private final Clock clock;
     private final ReviewCityAuthorization authorization;
 
-    ReportReviews(ReportRepository reports, Clock clock, ReviewCityAuthorization authorization) {
+    private final ReviewEvidencePort evidence;
+
+    ReportReviews(ReportRepository reports, Clock clock, ReviewCityAuthorization authorization, ReviewEvidencePort evidence) {
+        this.evidence = evidence;
         this.reports = reports;
         this.clock = clock;
         this.authorization = authorization;
@@ -34,8 +40,26 @@ public class ReportReviews {
     /** 仅合规核验成功的待审记录可发布，同事务写入流水并发布 ReportApprovedEvent。 */
     public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
             boolean evidenceVerified) {
+        approve(reportId, authorizedCity, actor, complianceVerified, evidenceVerified, false);
+    }
+
+    /** 在报告审批事务内记录媒体授权判定并发出奖励事实。 */
+    public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
+            boolean evidenceVerified, boolean authorizedMediaBonus) {
+        approve(reportId, authorizedCity, actor, complianceVerified, evidenceVerified, authorizedMediaBonus, null, null);
+    }
+
+    /** 核验时间缺省采用服务端时钟，公开署名与后台账号隔离。 */
+    public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
+            boolean evidenceVerified, boolean authorizedMediaBonus, @Nullable Instant verifiedAt, @Nullable String label) {
         Report report = requireReviewable(reportId, authorizedCity, actor);
-        report.approve(reviewer(actor), complianceVerified, evidenceVerified, clock.instant());
+        if (evidenceVerified && evidence.listReportEvidencesForReviewer(reportId, actor, authorizedCity).stream()
+                .noneMatch(item -> item.processingStatus().equals("READY"))) {
+            throw new ConflictException("没有处理完成且在保留期内的核验凭证");
+        }
+        Instant now = clock.instant();
+        report.approve(reviewer(actor), complianceVerified, evidenceVerified, authorizedMediaBonus,
+                verifiedAt == null ? now : verifiedAt, label, now);
         save(report);
     }
 

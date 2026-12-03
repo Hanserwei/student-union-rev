@@ -10,5 +10,5 @@ import org.jspecify.annotations.Nullable;
 public record PublicReportDetail(UUID id, ReportListing listing, boolean pinned, boolean verifiedEvidence, Instant publishedAt,
         int valueRating, int recommendationRating, String experienceText, @Nullable String heightLabel, String ageBracket,
         @Nullable String bodyTypeLabel, @Nullable String photoSimilarityLabel, List<String> serviceItems,
-        boolean anonymous, @Nullable ReportAuthor author) {
+        boolean anonymous, @Nullable ReportAuthor author, @Nullable String weightLabel, PublicVerification verification) {
 }

@@ -32,6 +32,7 @@ import com.studentunion.shared.error.DomainException;
 import com.studentunion.shared.error.ErrorCode;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.error.ServiceUnavailableException;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
 @RestControllerAdvice
@@ -52,7 +53,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case ResourceNotFoundException ignored -> HttpStatus.NOT_FOUND;
             case ForbiddenException ignored -> HttpStatus.FORBIDDEN;
             case ConflictException ignored -> HttpStatus.CONFLICT;
+            case ServiceUnavailableException ignored -> HttpStatus.SERVICE_UNAVAILABLE;
         };
+        if (status.is5xxServerError()) {
+            log.error("请求 {} 的依赖服务暂不可用", RequestIdFilter.getOrCreate(request), exception);
+        }
         String detail = Objects.requireNonNullElse(exception.getMessage(), "The request could not be processed.");
         return response(problems.create(request, status, exception.code(), detail));
     }

@@ -44,7 +44,7 @@ public class AccountQueries {
                         rs.getString(3), rs.getTimestamp(4).toInstant())).optional()
                 .orElse(new TelegramBindingView(false, null, null, null, null));
         return new MyAccount(userId, user.username(), user.displayName(), user.avatarUrl(), roles, inviteCode(userId),
-                telegram, favorites.list(userId, PageQuery.of(0, 1)).totalElements());
+                telegram, favorites.count(userId));
     }
 
     /** 返回同一数据库快照内的生效数、待绑定数及当前页。 */

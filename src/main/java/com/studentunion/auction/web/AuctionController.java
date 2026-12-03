@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +24,7 @@ import com.studentunion.auction.application.browse.MyAuction;
 import com.studentunion.auction.application.browse.MyAuctionTab;
 import com.studentunion.auction.application.view.AuctionDetail;
 import com.studentunion.auction.application.view.BidReceipt;
+import com.studentunion.auction.application.view.BidPage;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;
@@ -48,6 +51,12 @@ class AuctionController {
     @GetMapping("/auctions/{auctionId}")
     AuctionDetail detail(@PathVariable UUID auctionId) {
         return queries.detail(auctionId, userId());
+    }
+
+    @GetMapping("/auctions/{auctionId}/bids")
+    BidPage history(@PathVariable UUID auctionId, @RequestParam(required = false) @Positive @Nullable Long beforeAmount,
+            @RequestParam(defaultValue = "20") int size) {
+        return queries.bidHistory(auctionId, beforeAmount, PageParameters.of(0, size));
     }
 
     @PostMapping("/auctions/{auctionId}/bids")

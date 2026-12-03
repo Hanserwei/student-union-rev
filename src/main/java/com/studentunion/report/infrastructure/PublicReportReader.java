@@ -41,7 +41,8 @@ public class PublicReportReader {
     /** 仅对同城已通过且合规有效的报告返回详情候选，包含用于核验的内部档案标识。 */
     public Optional<PublicDetailRow> detail(CityCode city, UUID reportId) {
         return jdbc.sql(COLUMNS + """
-                    , experience_text AS excerpt, height_label, age_bracket, body_type_label, photo_similarity_label, service_items
+                    , experience_text AS excerpt, height_label, age_bracket, body_type_label, photo_similarity_label, service_items, weight_label,
+                    verified_at, public_verifier_label
                     """ + VISIBLE + " AND city_code = :city AND id = :id")
                 .param("city", city.value()).param("id", reportId).query((rs, n) -> PublicDetailRow.read(rs))
                 .optional();

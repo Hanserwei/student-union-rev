@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V9 的表结构，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V12 的表结构，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -23,6 +23,8 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 ```
 
 成都种子含 3 份公开档案和 7 个专区。旧编号 `101` 指向 `CD-101`，该详情包含两档报价、一项禁用联系方式、两项公开媒体和 1 项会员实拍的计数。`CD-PENDING` 与 `CD-OFF` 返回 404。重庆有 1 份公开档案，专区和娱乐栏目为空。使用会员会话可读取实拍。
+
+前端可直接使用仓库中的 [OpenAPI 3.1 契约](docs/openapi-v1.json)。快照使用同源服务地址；开发模式下也可从运行实例的 `/v3/api-docs` 获取。写请求遵循下文的 Cookie 与 CSRF 流程。
 
 ## 浏览 API
 
@@ -38,14 +40,14 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 | 生效通知、公告流与详情 | `/notices/active`、`/announcements`、`/announcements/{id}` |
 | 常见问题、娱乐频道与详情 | `/faqs?q=...`、`/entertainments?category=ALL`、`/entertainments/{id}` |
 
-会员实拍使用独立的认证路由 `GET /api/v1/listings/{displayCode}/real-shots`。公开卡片和详情仅投影 PUBLIC 媒体 URL。详情中的联系入口限于经审核可公开的渠道链接。
+会员实拍使用独立的认证路由 `GET /api/v1/listings/{displayCode}/real-shots`。列表给出同源的原图和缩略图路径。文件 GET 每次按会话和当前档案可见性鉴权。生产将已授权文件存为 `app.catalog.member-media-root/<媒体 UUID>/original.<扩展名>` 或 `thumbnail.<图片扩展名>`，将该目录置于服务端私有存储。迁移已有媒体时一并撤销旧公网链接。公开卡片和详情仅投影 PUBLIC 媒体 URL。详情中的联系入口限于经审核可公开的渠道链接。
 
 - 分页从 0 开始，默认 20 条，最大 100 条，允许的最大偏移为 10,000。页结构含 `items`、`query` 和 `totalElements`。
 - 车库接受 `districtId`、`tagIds`（重复参数或逗号分隔）、`quickTagCode`、`availability`、`sort`、`page` 和 `size`。同组标签取 OR，跨组取 AND。跨城或已停用行政区返回 400。已发布档案仍可展示原行政区名称。
 - 默认排序为 `TIME_DESC`，另支持 `TIME_ASC`、`PRICE_ASC` 和 `PRICE_DESC`。同值按 `id DESC` 排序。卡片起步价取人民币档位中的最低整数金额，仅有外币或暂无报价时两种价格排序均排在末尾。
 - 搜索对编号、花名、地标和行政区做大小写不敏感的字面匹配。首尾空白会去除，关键词须有 1 至 80 个 Unicode 码点。精确编号优先，候选最多 10 条。搜索结果的 `results.totalElements` 是完整命中数。
 - 规则专区要求档案命中全部已配置的启用标签，空规则匹配零份档案。混合专区合并并去重，手工选入的档案优先按编辑顺序展示。
-- 通知采用左闭右开时间窗。公告先按置顶与置顶序号，再按发布时间、ID 倒序。发布满 72 小时移除 `isNew`。FAQ 搜索问题和解答。娱乐频道的 `featured` 与普通分页 `posts` 分别返回，分类参数缺省或为 `ALL` 时查询全部。
+- 通知采用左闭右开时间窗。公告先按置顶与置顶序号，再按发布时间、ID 倒序。发布满 72 小时移除 `isNew`。FAQ 返回分类和关键词。娱乐频道的 `featured` 与普通分页 `posts` 分别返回，`categories` 提供当前城市可展示的分类，分类参数缺省或为 `ALL` 时查询全部。
 
 ## 账号、收藏、凭证与报告 API
 
@@ -53,6 +55,7 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 
 | 方法 | 路径 | 访问及用途 |
 | --- | --- | --- |
+| GET | `/public/auth/registration-challenge` | 注册页读取验证码开关、公开站点键及动作 |
 | POST | `/public/auth/register` | 公开，注册并签发会话，支持邀请码及 Telegram 回流令牌 |
 | POST | `/public/auth/login` | 公开，用户名与密码登录 |
 | POST | `/public/auth/telegram/login` | 公开，提交 Widget 原始字段，返回登录结果或一次性注册令牌 |
@@ -91,9 +94,30 @@ curl --fail -sS -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -X POST "$api/aut
 rm -f "$jar"
 ```
 
-会话默认保存 7 天，Cookie 名为 `SU_SESSION`，使用 `HttpOnly`、`SameSite=Lax` 和 `Path=/`。生产默认要求 HTTPS。登录和注销都会清理原有 CSRF Cookie，之后的写请求应先 GET 公开探针取得新值。Telegram 通过 `app.identity.telegram.bot-token` 注入 Bot 密钥。需要人机验证的部署启用 `app.identity.captcha.enabled=true` 并提供 `HumanVerificationPort` 实现；缺少供应商时注册会返回业务错误。
+会话默认保存 7 天，Cookie 名为 `SU_SESSION`，使用 `HttpOnly`、`SameSite=Lax` 和 `Path=/`。生产默认要求 HTTPS。登录和注销都会清理原有 CSRF Cookie，之后的写请求应先 GET 公开探针取得新值。Telegram 通过 `app.identity.telegram.bot-token` 注入 Bot 密钥。注册页先 GET `/api/v1/public/auth/registration-challenge`。开启 Turnstile 时用返回的 `siteKey` 和 `action` 渲染挑战，取得的令牌随注册请求以 `captchaToken` 提交。后端通过 `app.identity.captcha.enabled=true`、`site-key` 与 `secret-key` 配置（后两者使用同一前缀）。中国域名组件可配 `app.identity.captcha.china-endpoint=true`。校验失败时重新获取挑战；服务暂不可用时客户端收到 503。 [Turnstile 官方接入说明](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
 
 私有凭证根目录由 `app.media.private-evidence-root` 指定，需要独立于静态资源及反向代理的公开目录。预建目录应由服务账号拥有，权限为 `0700`。默认保留期 30 天，单文件上限 10 MB，每篇报告最多认领 9 张。种子的历史凭证已过保留期，联调库只保存核验记录。
+
+## 会员页和审核联调
+
+| 页面 / 操作 | 联调契约 |
+| --- | --- |
+| 档案、收藏 | 详情返回可空的 `heightCm`、`weightDescription`、`cupDescription`、`publicVerifiedOn`，卡片允许 UNKNOWN 状态。收藏卡自带 `tags`。 |
+| 提交报告 | 使用 `form-options.fields` 读取字段名、输入类型、必填、限长和预设值。身高、体重（`weightLabel`）、体型、照片相似度及服务项支持手填；`ageBracket` 使用服务端给出的成年区间。每张凭证先单独上传，再随报告提交一次性认领信息。 |
+| 我的邀请 | 同时读取 `GET /api/v1/me/invites` 和 `GET /api/v1/me/incentives/referral-rewards`。后者的 `earnedPoints` 是本人已入账的邀请积分。 |
+| 个人周榜 | `weekly-ranking` 提供按 UTC 日期排列的近七日数据，`ranking-rewards` 提供日结采用的名次区间和积分，均位于 `/api/v1/me/incentives` 下。 |
+| 拍卖详情 | 详情展示最高的十笔出价。历史明细通过 `GET /api/v1/auctions/{auctionId}/bids?size=20` 获取，使用响应的 `nextBeforeAmount` 作为下一页的 `beforeAmount`。中标后人工联系、领取时限按场次的规则文案展示。 |
+| 审核报告 | 审核员在授权城市使用 `GET /api/v1/review/reports` 获取待审队列，按 ID 获取详情，并用 POST 提交 `approve`、`reject` 或 `revoke`。批准时分别确认成年、内容合法与发布授权，区分私有凭证核验和获准实拍奖励。报告详情的 `verification` 包含独立核验时间及获授权的公开署名。 |
+| 审核预览 | 已就绪且属于本报告的凭证通过 `GET /api/v1/review/reports/{reportId}/evidences/{assetId}/content` 读取 PNG。私有文件处理默认每 10 秒扫描，可配置 `app.media.lifecycle.enabled` 与 `scan-delay`。 |
+| 可信数据同步 | 管理员使用 `PUT /api/v1/admin/incentives/speech-samples` 接收已绑定 Telegram 身份的日累计采样，通过 `PUT /api/v1/admin/incentives/tasks/{taskId}/members/{userId}/progress` 写入任务累计进度。两个写入口均验证管理员会话与 CSRF，部署的采集服务负责提供实际数据。 |
+
+本地启动后重新导出接口契约可执行以下命令。快照同时包含审核和数据同步路由，普通会员的可访问范围由各操作的权限要求和服务端角色校验决定。
+
+```sh
+curl -fsS http://localhost:8080/v3/api-docs | python -m json.tool --sort-keys --no-ensure-ascii --indent 2 > docs/openapi-v1.json
+```
+
+生产使用 `prod` 时启用拍卖到期扫描和 UTC 日榜结算。多城市域名在 `app.city-domains` 中配置。数据库中的历史积分流水保留原金额，新报告按现行规则记账，具体口径见 [奖励规则](docs/ARCHITECTURE.md#奖励入账与徽章)。
 
 ## 验证
 

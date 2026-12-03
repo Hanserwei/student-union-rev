@@ -11,6 +11,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.studentunion.catalog.PublishedListingTag;
+import com.studentunion.catalog.PublicListingLookup;
 import com.studentunion.catalog.application.browse.ListingFiltersResponse;
 import com.studentunion.catalog.application.browse.TagGroupResponse;
 import com.studentunion.catalog.application.browse.TagSummary;
@@ -66,6 +68,25 @@ public class CatalogTags {
                             .add(tag(rs));
                 });
         return byListing;
+    }
+
+    /** 跨城收藏只联已公开档案的启用标签；排序与车库卡片保持一致。 */
+    Map<UUID, List<PublishedListingTag>> publicLabels(List<UUID> ids) {
+        Map<UUID, List<PublishedListingTag>> result = new LinkedHashMap<>();
+        jdbc.sql("""
+                SELECT lt.listing_id,t.id,t.code,t.name FROM listing_tag lt
+                JOIN tag t ON t.id=lt.tag_id JOIN tag_group g ON g.id=t.group_id
+                JOIN %s v ON v.id=lt.listing_id
+                WHERE t.enabled AND g.enabled AND lt.listing_id=ANY(:ids)
+                ORDER BY g.sort_order,g.id,t.sort_order,t.id
+                """.formatted(PublicListingLookup.VISIBLE_IDENTITIES_VIEW)).param("ids", ids.toArray(UUID[]::new))
+                .query((ResultSet rs) -> {
+                    UUID listingId = rs.getObject("listing_id", UUID.class);
+                    result.computeIfAbsent(listingId, ignored -> new ArrayList<>())
+                            .add(new PublishedListingTag(rs.getObject("id", UUID.class),
+                                    rs.getString("code"), rs.getString("name")));
+                });
+        return result;
     }
 
     private static TagSummary tag(ResultSet rs) throws SQLException {

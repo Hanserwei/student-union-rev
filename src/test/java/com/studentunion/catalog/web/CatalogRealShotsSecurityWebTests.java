@@ -13,7 +13,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.studentunion.catalog.application.CatalogQueries;
-import com.studentunion.catalog.application.detail.ListingMediaResponse;
+import com.studentunion.catalog.application.detail.MemberMediaDescriptor;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ErrorCode;
@@ -47,12 +47,12 @@ class CatalogRealShotsSecurityWebTests {
     @Test
     @DisplayName("已认证会员可读取档案实拍地址")
     void member() throws Exception {
-        String url = "https://example.org/shot.jpg";
+        UUID id = UUID.randomUUID();
         given(catalog.realShots(CD, "A01")).willReturn(List.of(
-                new ListingMediaResponse(UUID.randomUUID(), "IMAGE", url, null, 0)));
+                new MemberMediaDescriptor(id, "IMAGE", false, 0)));
 
         mvc.perform(get(SHOTS).with(user("test").roles(ActorRole.MEMBER.roleName()))).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].url").value(url));
+                .andExpect(jsonPath("$[0].url").value("/api/v1/cities/cd/listings/A01/real-shots/" + id + "/original"));
     }
 
     @Test

@@ -2,7 +2,6 @@ package com.studentunion.identity.application.favorite;
 
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -54,30 +53,27 @@ public class FavoriteService {
         }
     }
 
-    /** 批量补全收藏，过滤失效档案后再计算偏移及总数，保证被下架记录不会挤占当前页。 */
+    private static final String VISIBLE_FAVORITES = " FROM user_favorite f JOIN "
+            + PublicListingLookup.VISIBLE_IDENTITIES_VIEW
+            + " v ON v.id=f.listing_id AND v.city_code=f.city_code WHERE f.user_id=? ";
+
+    /** 个人中心只需要可见收藏总数，读取计数不会物化全部档案。 */
+    public long count(UUID owner) {
+        return jdbc.sql("SELECT count(*)" + VISIBLE_FAVORITES).param(owner).query(Long.class).single();
+    }
+
+    /** 在同一快照内先对可见收藏分页，再批量补全当前页卡片。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<PublishedListingCardSummary> list(UUID owner, PageQuery page) {
-        List<UUID> ids = jdbc.sql("""
-                SELECT listing_id FROM user_favorite WHERE user_id=? ORDER BY created_at DESC,listing_id DESC
-                """).param(owner).query(UUID.class).list();
-        List<PublishedListingCardSummary> items = new ArrayList<>(page.size());
-        long visible = 0;
-        // 分块控制 IN 参数与卡片驻留内存；先按收藏顺序过滤再分页，计数遍历同一数据库快照。
-        for (int start = 0; start < ids.size(); start += 1000) {
-            List<UUID> batch = ids.subList(start, Math.min(start + 1000, ids.size()));
-            Map<UUID, PublishedListingCardSummary> cards = listings.findPublishedCardsByIds(batch);
-            for (UUID id : batch) {
-                PublishedListingCardSummary card = cards.get(id);
-                if (card == null) {
-                    continue;
-                }
-                if (visible >= page.offset() && items.size() < page.size()) {
-                    items.add(card);
-                }
-                visible++;
-            }
+        long total = count(owner);
+        if (page.offset() >= total) {
+            return new PageResult<>(List.of(), page, total);
         }
-        return new PageResult<>(items, page, visible);
+        List<UUID> ids = jdbc.sql("SELECT f.listing_id" + VISIBLE_FAVORITES
+                        + "ORDER BY f.created_at DESC,f.listing_id DESC LIMIT ? OFFSET ?")
+                .params(owner, page.size(), page.offset()).query(UUID.class).list();
+        Map<UUID, PublishedListingCardSummary> cards = listings.findPublishedCardsByIds(ids);
+        return new PageResult<>(ids.stream().map(cards::get).toList(), page, total);
     }
 
     /** 限制请求基数，身份始终来自服务端会话。 */

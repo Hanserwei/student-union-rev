@@ -1,11 +1,13 @@
 package com.studentunion.identity.application.auth;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.studentunion.identity.application.profile.AccountQueries;
 import com.studentunion.identity.application.session.ClientContext;
@@ -17,6 +19,8 @@ import com.studentunion.identity.application.telegram.TelegramProofs;
 /** 编排注册与不同认证方式的会话签发。外部授权证明先独立核销，再执行登录或绑定操作。 */
 @Service
 public class AuthService {
+    private final TransactionTemplate transactions;
+    private final HumanVerificationPort challenge;
     private final AccountRegistration registrations;
     private final PasswordAuthenticator passwords;
     private final TelegramBindings bindings;
@@ -25,7 +29,10 @@ public class AuthService {
     private final AccountQueries profiles;
 
     AuthService(AccountRegistration registrations, PasswordAuthenticator passwords, TelegramBindings bindings,
-            TelegramProofs proofs, SessionService sessions, AccountQueries profiles) {
+            TelegramProofs proofs, SessionService sessions, AccountQueries profiles, TransactionTemplate transactions,
+            HumanVerificationPort challenge) {
+        this.transactions = transactions;
+        this.challenge = challenge;
         this.registrations = registrations;
         this.passwords = passwords;
         this.bindings = bindings;
@@ -35,10 +42,10 @@ public class AuthService {
     }
 
     /** 绑定令牌、验证服务或邀请码无效时整个注册回滚，大小写用户名竞争映射为冲突。 */
-    @Transactional
     public SignedIn register(Registration registration, ClientContext client) {
-        UUID userId = registrations.create(registration, client);
-        return signIn(userId, client);
+        // 外部验证的网络等待不占用数据库连接。账号、邀请及首个会话仍在同一事务提交。
+        challenge.verifyRegistration(registration.captchaToken(), client.clientIp());
+        return Objects.requireNonNull(transactions.execute(status -> signIn(registrations.create(registration), client)));
     }
 
     /** 不存在、口令错误或停用都以相同的认证错误结束。 */

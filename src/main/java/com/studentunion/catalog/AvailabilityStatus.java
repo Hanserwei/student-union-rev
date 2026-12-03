@@ -5,5 +5,7 @@ public enum AvailabilityStatus {
     /** 当前开放。 */
     OPEN,
     /** 暂时休息。 */
-    RESTING
+    RESTING,
+    /** 当前状态尚未确认，不应显示为营业或休息。 */
+    UNKNOWN
 }

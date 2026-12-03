@@ -42,6 +42,11 @@ public class PersonalIncentiveQueries {
         return reader.badges().stream().map(badge -> badge.progressAt(balance.reputationScore())).toList();
     }
 
+    /** 返回目前已实际入账的邀请积分，等待事件投递的邀请不计入。 */
+    public ReferralRewardSummary referralRewards(UUID owner) {
+        return new ReferralRewardSummary(reader.referralPoints(owner));
+    }
+
     /** 查询认证会员的积分流水，空账户返回标准空分页。 */
     public PageResult<PointsLedgerEntry> ledger(UUID owner, PageQuery page) {
         return reader.ledger(owner, page);

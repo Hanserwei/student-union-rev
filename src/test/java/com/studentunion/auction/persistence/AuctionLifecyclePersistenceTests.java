@@ -32,6 +32,8 @@ import com.studentunion.auction.application.AuctionBiddingService;
 import com.studentunion.auction.application.AuctionQueries;
 import com.studentunion.auction.application.AuctionSettlementService;
 import com.studentunion.auction.application.view.BidReceipt;
+import com.studentunion.auction.application.view.BidPage;
+import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.AuctionSession;
 import com.studentunion.auction.domain.AuctionSessions;
@@ -114,6 +116,24 @@ class AuctionLifecyclePersistenceTests {
         assertThat(points.getStanding(second)).isEqualTo(new PointsStanding(second, 700, 300, 1));
         assertThat(queries.detail(auction, first).bids()).extracting("bidAmount").containsExactly(400L,300L,200L);
         assertThat(queries.detail(auction, first).bids().getFirst().bidder().displayName()).isEqualTo("测***");
+    }
+
+    @Test
+    @DisplayName("详情最多十笔，插入更高的新出价后游标仍从原页末尾继续")
+    void paginatesBidHistory() {
+        UUID user = member(5000, 1, true);
+        for (long amount = 200; amount <= 1200; amount += 100) {
+            bids.placeBid(auction, user, amount);
+        }
+        assertThat(queries.detail(auction, user).bids()).hasSize(10);
+        BidPage first = queries.bidHistory(auction, null, PageQuery.of(0, 10));
+        assertThat(first.nextBeforeAmount()).isEqualTo(300);
+
+        bids.placeBid(auction, user, 1300);
+        BidPage rest = queries.bidHistory(auction, first.nextBeforeAmount(), PageQuery.of(0, 10));
+
+        assertThat(rest.items()).extracting("bidAmount").containsExactly(200L);
+        assertThat(rest.nextBeforeAmount()).isNull();
     }
 
     @Test

@@ -40,6 +40,9 @@ public final class Report extends AuditedAggregate {
     @Embedded.Empty private final ReportContent content;
     private final int evidenceCount;
     private boolean hasVerifiedEvidence;
+    private boolean authorizedMediaBonus;
+    private @Nullable Instant verifiedAt;
+    private @Nullable String publicVerifierLabel;
     private ReviewStatus reviewStatus = ReviewStatus.PENDING_REVIEW;
     private ComplianceStatus complianceStatus = ComplianceStatus.PENDING;
     private @Nullable String rejectionReason;
@@ -73,6 +76,16 @@ public final class Report extends AuditedAggregate {
         return id;
     }
 
+    /** 返回报告关联的档案标识，供审核员定位原档案。 */
+    public UUID listingId() {
+        return listing.value();
+    }
+
+    /** 返回待审核内容；调用方负责校验读取者的对象权限。 */
+    public ReportContent content() {
+        return content;
+    }
+
     /** 返回审核阶段，撤销合规后仍保留历史通过的事实。 */
     public ReviewStatus reviewStatus() {
         return reviewStatus;
@@ -88,10 +101,30 @@ public final class Report extends AuditedAggregate {
      * @throws ConflictException 报告非待审、合规未确认或无凭证却试图标记已核验
      */
     public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified, Instant now) {
+        return approve(reviewerId, complianceVerified, evidenceVerified, false, now);
+    }
+
+    /** 审核员独立确认自愿授权的奖励素材，私有证明图片本身不能触发实拍奖。 */
+    public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified,
+            boolean authorizedMediaBonus, Instant now) {
+        return approve(reviewerId, complianceVerified, evidenceVerified, authorizedMediaBonus, now, null, now);
+    }
+
+    /** 核验发生时间由审核员确认；展示署名仅能由已获授权的独立文案赋值。 */
+    public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified,
+            boolean authorizedMediaBonus, Instant verifiedAt, @Nullable String displayLabel, Instant now) {
         requirePending();
+        if (verifiedAt.isAfter(now) || displayLabel != null && (displayLabel.isBlank()
+                || displayLabel.codePointCount(0, displayLabel.length()) > 80
+                || displayLabel.codePoints().anyMatch(Character::isISOControl))) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "核验时间或公开署名无效");
+        }
         if (!complianceVerified || evidenceVerified && evidenceCount == 0) {
             throw new ConflictException("审核通过需要完整的成年合规确认与相符的凭证结论");
         }
+        this.verifiedAt = verifiedAt;
+        this.publicVerifierLabel = displayLabel == null ? null : displayLabel.strip();
+        this.authorizedMediaBonus = authorizedMediaBonus;
         ReportReviewEvent decision = decision(reviewerId, ReviewDecision.APPROVE, true, evidenceVerified, null, now);
         reviewStatus = ReviewStatus.APPROVED;
         complianceStatus = ComplianceStatus.VERIFIED;
@@ -99,7 +132,7 @@ public final class Report extends AuditedAggregate {
         hasVerifiedEvidence = evidenceVerified;
         events.add(decision);
         events.add(new ReportApprovedEvent(UUID.randomUUID(), now, id, cityCode, listing.value(),
-                author == null ? null : author.value(), evidenceVerified, now));
+                author == null ? null : author.value(), evidenceVerified, now, authorizedMediaBonus));
         return decision;
     }
 
@@ -149,7 +182,7 @@ public final class Report extends AuditedAggregate {
     private ReportReviewEvent decision(UUID reviewerId, ReviewDecision decision, boolean compliance, boolean verified,
             @Nullable String reason, Instant now) {
         return new ReportReviewEvent(UUID.randomUUID(), id, Objects.requireNonNull(reviewerId, "审核人"), decision,
-                compliance, verified, reason, Objects.requireNonNull(now, "审核时间"));
+                compliance, verified, reason, Objects.requireNonNull(now, "审核时间"), decision == ReviewDecision.APPROVE && authorizedMediaBonus);
     }
 
     private void requirePending() {

@@ -1,11 +1,13 @@
 package com.studentunion.media.infrastructure.storage;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Set;
@@ -20,7 +22,7 @@ import com.studentunion.media.domain.BinaryObjectStorage;
 @Component
 final class LocalFileObjectStorage implements BinaryObjectStorage {
 
-    private static final Pattern KEY = Pattern.compile("[0-9]{4}/(?:0[1-9]|1[0-2])/[a-f0-9-]{36}\\.(jpg|png|webp)");
+    private static final Pattern KEY = Pattern.compile("[0-9]{4}/(?:0[1-9]|1[0-2])/[a-f0-9-]{36}\\.(jpg|png|webp)(?:\\.preview\\.png)?");
     private static final Set<PosixFilePermission> PRIVATE_DIRECTORY = PosixFilePermissions.fromString("rwx------");
     private final Path root;
 
@@ -41,6 +43,36 @@ final class LocalFileObjectStorage implements BinaryObjectStorage {
             }
         } catch (IOException exception) {
             throw new UncheckedIOException("私有凭证存储失败", exception);
+        }
+    }
+
+    @Override
+    public byte[] read(String objectKey, int maxBytes) {
+        try (InputStream input = Files.newInputStream(resolve(objectKey), LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes(Math.addExact(maxBytes, 1));
+            if (bytes.length > maxBytes) {
+                throw new IOException("对象超过读取上限");
+            }
+            return bytes;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("私有对象读取失败", failure);
+        }
+    }
+
+    @Override
+    public void savePreview(String originalKey, byte[] png) {
+        try {
+            Path destination = resolve(BinaryObjectStorage.previewKey(originalKey));
+            Path temporary = Files.createTempFile(destination.getParent(), ".review-", ".tmp",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            try {
+                Files.write(temporary, png, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException("审核预览写入失败", failure);
         }
     }
 

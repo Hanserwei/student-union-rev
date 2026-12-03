@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -49,11 +50,17 @@ public class SpeechRankingQueryService {
         List<DailyRankingView> week = new ArrayList<>();
         week.add(new DailyRankingView(today, current == null ? null : current.rankPosition(),
                 current == null ? 0 : current.messageCount(), 0, "UNSETTLED"));
+        Map<LocalDate, Integer> sampled = store.sampledCounts(userId, today.minusDays(6), today);
+        Set<LocalDate> closed = store.closedDays(today.minusDays(6), today);
         for (int age = 1; age <= 6; age++) {
             LocalDate date = today.minusDays(age);
             SpeechRank rank = history.get(date);
-            week.add(new DailyRankingView(date, rank == null ? null : rank.rankPosition(),
-                    rank == null ? 0 : rank.messageCount(), rank == null ? 0 : rank.rewardPoints(), "SETTLED"));
+            if (closed.contains(date)) {
+                week.add(new DailyRankingView(date, rank == null ? null : rank.rankPosition(),
+                        rank == null ? 0 : rank.messageCount(), rank == null ? 0 : rank.rewardPoints(), "SETTLED"));
+            } else {
+                week.add(new DailyRankingView(date, null, sampled.getOrDefault(date, 0), 0, "UNSETTLED"));
+            }
         }
         return List.copyOf(week);
     }

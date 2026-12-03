@@ -66,11 +66,13 @@ public class ReportQueries {
      */
     public PublicReportDetail detail(CityCode city, UUID reportId) {
         PublicDetailRow row = reports.detail(city, reportId).orElseThrow(ReportQueries::missing);
-        PublishedListingRef listing = listings.findPublishedById(row.listingId())
-                .filter(ref -> ref.cityCode().equals(city)).orElseThrow(ReportQueries::missing);
+        PublishedListingCardSummary listing = listings.findPublishedCardsByIds(List.of(row.listingId())).get(row.listingId());
+        if (listing == null || !listing.cityCode().equals(city.value())) {
+            throw missing();
+        }
         @Nullable UUID authorId = row.report().visibleAuthor();
         @Nullable ReportAuthor author = authorId == null ? null : publicAuthor(profiles.findPublicAuthor(authorId).orElse(null));
-        return row.detail(new ReportListing(city.value(), listing.displayCode(), listing.stageName()), author);
+        return row.detail(new ReportListing(city.value(), listing.displayCode(), listing.stageName(), listing.coverThumbnailUrl()), author);
     }
 
     /** 当前账号跨城市查看本人提交，档案下架后仍保留历史报告。 */

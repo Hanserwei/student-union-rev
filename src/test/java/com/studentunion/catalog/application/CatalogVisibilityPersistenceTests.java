@@ -28,6 +28,7 @@ import com.studentunion.catalog.application.collection.CollectionDetail;
 import com.studentunion.catalog.application.detail.LegacyListingResponse;
 import com.studentunion.catalog.application.detail.ListingDetailResponse;
 import com.studentunion.catalog.application.detail.ListingMediaResponse;
+import com.studentunion.catalog.application.detail.MemberMediaDescriptor;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -75,6 +76,7 @@ class CatalogVisibilityPersistenceTests {
                 assertThat(card.districtName()).isEqualTo("锦江区");
                 assertThat(card.coverThumbnailUrl()).isEqualTo("https://media.example.org/public");
                 assertThat(card.minPriceAmount()).isEqualTo(120);
+                assertThat(card.tags()).isNotEmpty();
             });
             assertThat(lookup.findPublishedCardsByIds(List.of(visible, visible))).containsOnlyKeys(visible);
         }
@@ -139,11 +141,38 @@ class CatalogVisibilityPersistenceTests {
         }
 
         @Test
+        @DisplayName("无缩略图的视频不得替代图片封面")
+        void skipVideoAsImage() {
+            UUID id = lookup.requirePublished(CD, "A1").listingId();
+            jdbc.sql("UPDATE listing_media SET sort_order=1 WHERE listing_id=?").param(id).update();
+            jdbc.sql("""
+                    INSERT INTO listing_media(listing_id,access_level,media_type,url,sort_order)
+                    VALUES(?,'PUBLIC','VIDEO','https://media.example.org/movie.mp4',0)
+                    """).param(id).update();
+
+            assertThat(lookup.findPublishedCardsByIds(List.of(id)).get(id).coverThumbnailUrl())
+                    .isEqualTo("https://media.example.org/public");
+        }
+
+        @Test
+        @DisplayName("会员文件查询在同一合法地址因下架再次访问时拒绝交付")
+        void recheckAfterWithdrawal() {
+            MemberMediaDescriptor item = queries.realShots(CD, "A1").getFirst();
+            assertThat(queries.requireMemberMedia(CD, "A1", item.id())).isEqualTo(item);
+
+            jdbc.sql("UPDATE listing SET publish_status='UNPUBLISHED' WHERE city_code='cd' AND display_code='A1'")
+                    .update();
+
+            assertThatThrownBy(() -> queries.requireMemberMedia(CD, "A1", item.id()))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
         @DisplayName("会员实拍列表单独筛选会员媒体")
         void memberGallery() {
-            List<ListingMediaResponse> gallery = queries.realShots(CD, "A1");
+            List<MemberMediaDescriptor> gallery = queries.realShots(CD, "A1");
 
-            assertThat(gallery).extracting(ListingMediaResponse::url).containsExactly("https://media.example.org/member");
+            assertThat(gallery).extracting(MemberMediaDescriptor::mediaType).containsExactly("IMAGE");
         }
 
         @Test

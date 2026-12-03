@@ -28,6 +28,12 @@ public class PersonalIncentiveReader {
                 """).query(BadgeDefinition.class).list();
     }
 
+    /** 汇总实际到账的邀请奖励，保持异步到账与历史规则变更后展示一致。 */
+    public long referralPoints(UUID owner) {
+        return jdbc.sql("SELECT COALESCE(sum(available_delta),0) FROM points_ledger WHERE user_id=? AND entry_type='REFERRAL_REWARD'")
+                .param(owner).query(Long.class).single();
+    }
+
     /** 仅查询本人的变动，发生时间相同时用主键确定翻页顺序。 */
     public PageResult<PointsLedgerEntry> ledger(UUID owner, PageQuery page) {
         long total = jdbc.sql("SELECT count(*) FROM points_ledger WHERE user_id = ?")

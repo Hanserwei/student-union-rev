@@ -27,6 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.incentive.PointsAccountPort;
+import com.studentunion.incentive.application.IncentiveSyncService;
 import com.studentunion.incentive.application.ranking.view.DailyRankingView;
 import com.studentunion.incentive.application.ranking.view.LeaderboardView;
 import com.studentunion.incentive.application.ranking.SpeechRankingQueryService;
@@ -49,6 +50,7 @@ class SpeechRankingPersistenceTests {
     private static final Instant NOW = Instant.parse("2026-01-10T10:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2026, 1, 10);
     @Autowired SpeechRankingService ranking;
+    @Autowired IncentiveSyncService sync;
     @Autowired SpeechRankingQueryService queries;
     @Autowired PointsAccountPort accounts;
     @Autowired JdbcClient jdbc;
@@ -82,6 +84,33 @@ class SpeechRankingPersistenceTests {
     }
 
     @Test
+    @DisplayName("可信统计接受已绑定的外部标识并忽略未绑定访客")
+    void resolvesTelegramIdentityForCollector() {
+        UUID owner = member(true);
+        long telegramId = jdbc.sql("SELECT external_user_id FROM external_identity WHERE user_id=?")
+                .param(owner).query(Long.class).single();
+
+        sync.speech(telegramId, TODAY, 9, NOW);
+        sync.speech(Long.MAX_VALUE, TODAY, 99, NOW);
+
+        assertThat(queries.weekly(owner).getFirst().messageCount()).isEqualTo(9);
+        assertThat(jdbc.sql("SELECT count(*) FROM speech_daily_stat").query(Long.class).single()).isOne();
+    }
+
+    @Test
+    @DisplayName("同步零条发言不会让会员获得当日名次或奖励")
+    void skipsZeroCount() {
+        UUID owner = member(true);
+        LocalDate yesterday = TODAY.minusDays(1);
+        ranking.syncHourly(yesterday, owner, 0, NOW.minusSeconds(86400));
+
+        ranking.settleDailyRanking(yesterday);
+
+        assertThat(queries.weekly(owner).get(1)).isEqualTo(new DailyRankingView(yesterday, null, 0, 0, "SETTLED"));
+        assertThat(accounts.getStanding(owner).availablePoints()).isZero();
+    }
+
+    @Test
     @DisplayName("并发日结固化同分名次，迟到的同步和重新结算都不会改变奖励")
     void settlesTiesAndPaysExactlyOnce() throws Exception {
         LocalDate yesterday = TODAY.minusDays(1);
@@ -104,7 +133,7 @@ class SpeechRankingPersistenceTests {
         ranking.settleDailyRanking(yesterday);
 
         assertThat(accounts.getStanding(users.getFirst()).availablePoints()).isEqualTo(100);
-        assertThat(accounts.getStanding(users.getLast()).availablePoints()).isEqualTo(50);
+        assertThat(accounts.getStanding(users.getLast()).availablePoints()).isEqualTo(80);
         assertThat(accounts.getStanding(suspended).availablePoints()).isZero();
         String key = "speech-rank:" + yesterday + ":" + users.getFirst();
         assertThat(jdbc.sql("SELECT count(*) FROM points_ledger WHERE idempotency_key=?")
@@ -122,12 +151,13 @@ class SpeechRankingPersistenceTests {
         LocalDate historical = TODAY.minusDays(2);
         ranking.syncHourly(historical, member, 12, NOW.minusSeconds(172800));
         ranking.settleDailyRanking(historical);
+        ranking.syncHourly(TODAY.minusDays(1), member, 5, NOW.minusSeconds(86400));
         ranking.syncHourly(TODAY, member, 2, NOW);
 
         List<DailyRankingView> week = queries.weekly(member);
         assertThat(week).hasSize(7);
         assertThat(week.getFirst()).isEqualTo(new DailyRankingView(TODAY, 1, 2, 0, "UNSETTLED"));
-        assertThat(week.get(1)).isEqualTo(new DailyRankingView(TODAY.minusDays(1), null, 0, 0, "SETTLED"));
+        assertThat(week.get(1)).isEqualTo(new DailyRankingView(TODAY.minusDays(1), null, 5, 0, "UNSETTLED"));
         assertThat(week.get(2)).isEqualTo(new DailyRankingView(historical, 1, 12, 100, "SETTLED"));
         assertThat(week.getLast().statDate()).isEqualTo(TODAY.minusDays(6));
         assertThatThrownBy(() -> ranking.settleDailyRanking(TODAY)).isInstanceOf(BusinessException.class);
@@ -146,6 +176,7 @@ class SpeechRankingPersistenceTests {
         assertThat(jdbc.sql("SELECT count(*) FROM speech_daily_stat WHERE stat_date=?")
                 .param(yesterday).query(Long.class).single()).isZero();
         assertThat(accounts.getStanding(member).availablePoints()).isZero();
+        assertThat(queries.weekly(member).get(1).settlementStatus()).isEqualTo("SETTLED");
     }
 
     @Test

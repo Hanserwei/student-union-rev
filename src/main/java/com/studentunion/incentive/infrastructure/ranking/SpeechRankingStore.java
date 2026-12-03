@@ -3,8 +3,11 @@ package com.studentunion.incentive.infrastructure.ranking;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -39,6 +42,24 @@ public class SpeechRankingStore {
                 .param(date).query(Boolean.class).single();
     }
 
+    /** 按一个 SQL 快照取窗口内确已完成的结算日，空榜也可以已结算。 */
+    public Set<LocalDate> closedDays(LocalDate start, LocalDate endExclusive) {
+        return Set.copyOf(jdbc.sql("SELECT stat_date FROM speech_settlement_day WHERE stat_date >= ? AND stat_date < ?")
+                .params(start, endExclusive).query(LocalDate.class).list());
+    }
+
+    /** 未完成日结时仍可展示已采集发言数，不提前发放或估算奖励。 */
+    public Map<LocalDate, Integer> sampledCounts(UUID owner, LocalDate start, LocalDate endExclusive) {
+        return jdbc.sql("SELECT stat_date,message_count FROM speech_daily_stat WHERE user_id=? AND stat_date>=? AND stat_date<?")
+                .params(owner, start, endExclusive).query(rs -> {
+                    Map<LocalDate, Integer> counts = new HashMap<>();
+                    while (rs.next()) {
+                        counts.put(rs.getObject("stat_date", LocalDate.class), rs.getInt("message_count"));
+                    }
+                    return counts;
+                });
+    }
+
     /** 小时数据是来源系统的日累计快照，迟到或重复的旧快照不能覆盖新值。 */
     public void sync(LocalDate date, UUID user, int count, Instant sampledAt) {
         jdbc.sql("""
@@ -62,7 +83,7 @@ public class SpeechRankingStore {
     public List<SpeechCount> candidates(LocalDate date, @Nullable SpeechCount after, int limit) {
         if (after == null) {
             return jdbc.sql("""
-                    SELECT user_id, message_count FROM speech_daily_stat WHERE stat_date = ?
+                    SELECT user_id, message_count FROM speech_daily_stat WHERE stat_date = ? AND message_count > 0
                     ORDER BY message_count DESC, user_id LIMIT ?
                     """).params(date, limit).query(SpeechCount.class).list();
         }
@@ -72,7 +93,7 @@ public class SpeechRankingStore {
                  ORDER BY user_id LIMIT :limit)
                 UNION ALL
                 (SELECT user_id, message_count FROM speech_daily_stat
-                 WHERE stat_date = :day AND message_count < :count
+                 WHERE stat_date = :day AND message_count > 0 AND message_count < :count
                  ORDER BY message_count DESC, user_id LIMIT :limit)
                 ORDER BY message_count DESC, user_id LIMIT :limit
                 """).param("day", date).param("count", after.messageCount()).param("user", after.userId())

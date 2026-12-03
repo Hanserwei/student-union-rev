@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +15,7 @@ import com.studentunion.auction.application.browse.LobbyTab;
 import com.studentunion.auction.application.browse.MyAuction;
 import com.studentunion.auction.application.browse.MyAuctionTab;
 import com.studentunion.auction.application.view.AuctionDetail;
+import com.studentunion.auction.application.view.BidPage;
 import com.studentunion.auction.domain.AuctionSession;
 import com.studentunion.auction.domain.AuctionSessions;
 import com.studentunion.auction.infrastructure.AuctionBrowseReader;
@@ -59,7 +62,18 @@ public class AuctionQueries {
         Instant now = clock.instant();
         return new AuctionDetail(browse.card(auctionId, now), session.itemDescription(), session.rulesText(),
                 session.noticeText(), session.rules(), session.scheduledEndsAt(), session.totalExtendedSeconds(),
-                session.rules().maxTotalExtensionSeconds() - session.totalExtendedSeconds(), details.bids(auctionId),
+                session.rules().maxTotalExtensionSeconds() - session.totalExtendedSeconds(), details.bids(auctionId, null, 10).items(),
                 details.winner(auctionId, session.highestBidderUserId()), details.eligibility(session, points.getStanding(userId), now));
+    }
+
+    /**
+     * 从给定金额之后继续读取出价榜。场内金额唯一，可在有新出价时稳定翻页。
+     * @throws ResourceNotFoundException 场次不存在
+     */
+    public BidPage bidHistory(UUID auctionId, @Nullable Long beforeAmount, PageQuery limit) {
+        if (!sessions.existsById(auctionId)) {
+            throw new ResourceNotFoundException("找不到拍卖场次");
+        }
+        return details.bids(auctionId, beforeAmount, limit.size());
     }
 }

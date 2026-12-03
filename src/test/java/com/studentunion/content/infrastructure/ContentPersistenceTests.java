@@ -157,6 +157,19 @@ class ContentPersistenceTests {
     }
 
     @Test
+    @DisplayName("分类和独立关键词可用于检索且随问答返回")
+    void faqMetadata() {
+        faqWrites.save(new FaqItem(UUID.randomUUID(), CD, "如何登录", "官方解答", 1,
+                PublishStatus.PUBLISHED, NOW, "账户问题", new String[]{"绑定", "验证"}));
+
+        assertThat(content.faqs(CD, "验证")).singleElement().satisfies(item -> {
+            assertThat(item.category()).isEqualTo("账户问题");
+            assertThat(item.keywords()).containsExactly("绑定", "验证");
+        });
+        assertThat(content.faqs(CD, "账户")).hasSize(1);
+    }
+
+    @Test
     @DisplayName("精选与普通结果在同城同分类中互斥，详情媒体有序，异地无数据返回空页")
     void entertainmentSelection() {
         UUID id = entertainment(EntertainmentCategory.PRIVATE_CINEMA, true, Publication.startingAt(NOW));
@@ -167,6 +180,7 @@ class ContentPersistenceTests {
         EntertainmentChannel channel = content.entertainments(CD, EntertainmentCategory.PRIVATE_CINEMA, PageQuery.of(0));
         EntertainmentDetail detail = content.entertainment(CD, id);
 
+        assertThat(channel.categories()).containsExactly(EntertainmentCategory.PRIVATE_CINEMA, EntertainmentCategory.VPN);
         assertThat(channel.featured()).extracting("id").containsExactly(id);
         assertThat(channel.posts().totalElements()).isOne();
         assertThat(channel.posts().items()).extracting("id").doesNotContain(id);

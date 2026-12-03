@@ -22,7 +22,7 @@ import com.studentunion.catalog.application.collection.CollectionCard;
 import com.studentunion.catalog.application.collection.CollectionDetail;
 import com.studentunion.catalog.application.detail.LegacyListingResponse;
 import com.studentunion.catalog.application.detail.ListingDetailResponse;
-import com.studentunion.catalog.application.detail.ListingMediaResponse;
+import com.studentunion.catalog.application.detail.MemberMediaDescriptor;
 import com.studentunion.catalog.infrastructure.CatalogTags;
 import com.studentunion.catalog.infrastructure.CollectionReader;
 import com.studentunion.catalog.infrastructure.ListingCards;
@@ -118,9 +118,18 @@ public class CatalogQueries implements PublicListingLookup {
      * 会员请求读取公开档案下的实拍；认证由受保护路由在调用前完成。
      * @throws ResourceNotFoundException 城市未启用或档案不可见
      */
-    public List<ListingMediaResponse> realShots(CityCode city, String code) {
+    public List<MemberMediaDescriptor> realShots(CityCode city, String code) {
         regions.requireEnabledCity(city);
         return details.realShots(city, code);
+    }
+
+    /**
+     * 在交付字节前重新核验地区、档案及访问级别。
+     * @throws ResourceNotFoundException 地区未开放、档案被撤下或媒体不在会员图集内
+     */
+    public MemberMediaDescriptor requireMemberMedia(CityCode city, String code, UUID mediaId) {
+        regions.requireEnabledCity(city);
+        return details.requireRealShot(city, code, mediaId);
     }
 
     /** 返回当前已启用城市发布的所有专区及各自的可见档案数。 */
