@@ -1,6 +1,6 @@
 # Student Union 后端
 
-Java 25、Spring Boot 4.2.0、Spring Data JDBC 与 Spring Modulith 2.2.0 后端。支持地区与档案浏览、会员会话、Telegram 绑定、邀请和收藏，以及带私有审核凭证的报告提交与公开阅读。
+Java 25、Spring Boot 4.2.0、Spring Data JDBC 与 Spring Modulith 2.2.0 后端。支持地区与档案浏览、会员会话、Telegram 绑定、邀请和收藏，带私有审核凭证的报告提交与公开阅读，以及会员积分、信誉、发言排行和积分竞拍。
 
 ## 本地启动
 
@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V7 的表结构，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V9 的表结构，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -72,7 +72,7 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 
 ### Cookie 与 SPA CSRF 联调
 
-启用 `dev,seed` 后，`demo_river` 与 `demo_pine` 均可用本地密码 `LocalDemo2026!` 登录。两者均为普通会员。`demo_river` 的邀请码为 `RIVER2026`，受邀账号 `demo_pine` 已完成示例 Telegram 绑定。成都 `CD-101` 可用于对照公开报告和作者本人可见的待审、驳回记录。
+启用 `dev,seed` 后，`demo_river` 与 `demo_pine` 均可用本地密码 `LocalDemo2026!` 登录。两者均为普通会员。`demo_river` 的邀请码为 `RIVER2026`，两人均已完成示例 Telegram 绑定，各有 2,300 可用积分和 5 信誉，可在进行中的工兵资格场次直接测试出价。成都 `CD-101` 可用于对照公开报告和作者本人可见的待审、驳回记录。
 
 ```sh
 api=http://localhost:8080/api/v1

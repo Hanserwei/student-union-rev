@@ -238,3 +238,117 @@ FROM (VALUES
 ) AS sample(id, report_id)
 JOIN report r ON r.id = sample.report_id::uuid
 ON CONFLICT DO NOTHING;
+
+-- 两位演示会员均可在大厅出价；历史场次的截止日作为整组样例的固定时间锚点，重复执行保留原快照。
+INSERT INTO external_identity(id, user_id, provider, external_user_id, external_display_name, verified_at)
+VALUES ('51000000-0000-0000-0000-000000000002', '50000000-0000-0000-0000-000000000001',
+        'TELEGRAM', '900000000000000002', '河畔读者', now() - interval '10 days')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO auction_session(id, title, item_description, rules_text, notice_text, starts_at, scheduled_ends_at,
+                            effective_ends_at, status, highest_bid_amount, highest_bidder_user_id, bid_count, settled_at)
+VALUES ('91000000-0000-0000-0000-000000000001', '往期工兵资格竞拍', '一期工兵资格', '最高有效出价中标。',
+        '结算后授予中标会员资格。', now() - interval '9 days', now() - interval '8 days', now() - interval '8 days',
+        'SETTLED', 300, '50000000-0000-0000-0000-000000000002', 2, now() - interval '8 days'),
+       ('91000000-0000-0000-0000-000000000002', '本期工兵资格竞拍', '一期工兵资格', '起拍 200 分，每次至少加价 100 分。',
+        '出价时冻结差额，未中标积分在结算后返还。', now() - interval '1 hour', now() + interval '7 days',
+        now() + interval '7 days', 'ACTIVE', NULL, NULL, 0, NULL)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO auction_bid(id, auction_id, bidder_user_id, bid_amount, incremental_freeze_amount,
+                        triggered_extension_seconds, placed_at)
+SELECT b.bid_id::uuid, s.id, a.id, b.amount, b.amount, 0, s.settled_at - b.minutes * interval '1 minute'
+FROM (VALUES ('92000000-0000-0000-0000-000000000001', 'demo_river', 200, 20),
+             ('92000000-0000-0000-0000-000000000002', 'demo_pine', 300, 10)) AS b(bid_id, username, amount, minutes)
+JOIN user_account a ON a.username=b.username
+CROSS JOIN auction_session s WHERE s.id='91000000-0000-0000-0000-000000000001'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO auction_participant_hold(auction_id, user_id, highest_bid_amount, frozen_points, settlement_state, settled_at)
+SELECT s.id, b.bidder_user_id, b.bid_amount, 0,
+       CASE WHEN s.highest_bidder_user_id=b.bidder_user_id THEN 'SETTLED_WINNER' ELSE 'REFUNDED' END, s.settled_at
+FROM auction_session s JOIN auction_bid b ON s.id=b.auction_id
+WHERE s.id='91000000-0000-0000-0000-000000000001'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO auction_qualification(id, auction_id, user_id, qualification_code, qualification_name, granted_at)
+SELECT '93000000-0000-0000-0000-000000000001', id, highest_bidder_user_id,
+       reward_qualification_code, reward_qualification_name, settled_at
+FROM auction_session WHERE id='91000000-0000-0000-0000-000000000001'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO speech_daily_stat(stat_date, user_id, message_count, synced_at)
+SELECT (s.settled_at AT TIME ZONE 'UTC')::date + days.n, a.id,
+       CASE WHEN a.username='demo_pine' THEN 35 ELSE 20 END + days.n, s.settled_at + days.n * interval '1 day'
+FROM auction_session s CROSS JOIN generate_series(2, 8) AS days(n)
+CROSS JOIN user_account a WHERE s.id='91000000-0000-0000-0000-000000000001' AND a.username IN ('demo_pine','demo_river')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO speech_daily_ranking(stat_date, user_id, rank_position, message_count, reward_points, settlement_status, settled_at)
+SELECT t.stat_date, t.user_id, CASE WHEN a.username='demo_pine' THEN 1 ELSE 2 END, t.message_count,
+       CASE WHEN t.stat_date=days.today THEN 0 WHEN a.username='demo_pine' THEN 100 ELSE 50 END,
+       CASE WHEN t.stat_date=days.today THEN 'UNSETTLED' ELSE 'SETTLED' END,
+       CASE WHEN t.stat_date<days.today THEN (t.stat_date + 1)::timestamp AT TIME ZONE 'UTC' END
+FROM speech_daily_stat t JOIN user_account a ON a.id=t.user_id
+CROSS JOIN (SELECT (settled_at AT TIME ZONE 'UTC')::date + 8 AS today FROM auction_session
+            WHERE id='91000000-0000-0000-0000-000000000001') days
+WHERE a.username IN ('demo_pine','demo_river') AND t.stat_date BETWEEN days.today-6 AND days.today
+ON CONFLICT DO NOTHING;
+
+INSERT INTO speech_settlement_day(stat_date, settled_at)
+SELECT DISTINCT r.stat_date, r.settled_at FROM speech_daily_ranking r
+JOIN auction_session s ON s.id='91000000-0000-0000-0000-000000000001'
+WHERE r.stat_date BETWEEN (s.settled_at AT TIME ZONE 'UTC')::date+2 AND (s.settled_at AT TIME ZONE 'UTC')::date+7
+AND r.settlement_status='SETTLED'
+ON CONFLICT DO NOTHING;
+
+-- 每人完成一次历史任务，再经历各自的竞拍与六日奖励。逐笔余额由窗口和计算，与账户终值可对账。
+INSERT INTO incentive_task(id, code, title, description, target_value, reward_points, reward_reputation, enabled)
+VALUES ('81000000-0000-0000-0000-000000000001', 'DEMO_WELCOME', '会员参与体验', '本地演示任务', 1, 2000, 5, true)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_task_progress(user_id, task_id, current_value, status, claimed_at)
+SELECT a.id, '81000000-0000-0000-0000-000000000001', 1, 'CLAIMED', s.starts_at - interval '1 day'
+FROM user_account a CROSS JOIN auction_session s
+WHERE a.username IN ('demo_river','demo_pine') AND s.id='91000000-0000-0000-0000-000000000001'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO incentive_account(user_id, available_points, frozen_points, reputation_score)
+SELECT id, 2300, 0, 5 FROM user_account WHERE username IN ('demo_river','demo_pine')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO reputation_event(id, user_id, event_type, delta, balance_after, idempotency_key, reference_type,
+                             reference_id, description, occurred_at)
+SELECT gen_random_uuid(), user_id, 'TASK_REWARD', 5, 5, 'reputation:task:' || task_id || ':' || user_id,
+       'TASK', task_id, '会员体验任务信誉奖励', claimed_at
+FROM user_task_progress WHERE task_id='81000000-0000-0000-0000-000000000001'
+ON CONFLICT DO NOTHING;
+
+WITH entries(user_id, entry_type, available_delta, frozen_delta, key, ref_type, ref_id, description, occurred_at) AS (
+    SELECT p.user_id, 'TASK_REWARD', 2000, 0, 'task:' || p.task_id || ':' || p.user_id, 'TASK', p.task_id,
+           '会员体验任务积分', p.claimed_at
+    FROM user_task_progress p WHERE p.task_id='81000000-0000-0000-0000-000000000001'
+    UNION ALL
+    SELECT b.bidder_user_id, 'AUCTION_FREEZE', -b.bid_amount, b.bid_amount, 'auction-freeze:' || b.id,
+           'AUCTION', b.auction_id, '出价冻结', b.placed_at
+    FROM auction_bid b WHERE b.auction_id='91000000-0000-0000-0000-000000000001'
+    UNION ALL
+    SELECT h.user_id, CASE WHEN h.settlement_state='REFUNDED' THEN 'AUCTION_REFUND' ELSE 'AUCTION_SETTLE_DEDUCT' END,
+           CASE WHEN h.settlement_state='REFUNDED' THEN h.highest_bid_amount ELSE 0 END, -h.highest_bid_amount,
+           CASE WHEN h.settlement_state='REFUNDED' THEN 'auction-refund:' ELSE 'auction-win:' END || h.auction_id || ':' || h.user_id,
+           'AUCTION', h.auction_id, '往期场次结算', h.settled_at
+    FROM auction_participant_hold h WHERE h.auction_id='91000000-0000-0000-0000-000000000001'
+    UNION ALL
+    SELECT r.user_id, 'SPEECH_RANKING_REWARD', r.reward_points, 0, 'speech-rank:' || r.stat_date || ':' || r.user_id,
+           'SPEECH_RANKING', r.user_id, '每日发言排行奖励', r.settled_at
+    FROM speech_daily_ranking r JOIN auction_session s ON s.id='91000000-0000-0000-0000-000000000001'
+    JOIN user_account a ON a.id=r.user_id AND a.username IN ('demo_river','demo_pine')
+    WHERE r.stat_date BETWEEN (s.settled_at AT TIME ZONE 'UTC')::date+2 AND (s.settled_at AT TIME ZONE 'UTC')::date+7
+      AND r.settlement_status='SETTLED'
+)
+INSERT INTO points_ledger(id, user_id, entry_type, available_delta, frozen_delta, available_balance_after,
+                          frozen_balance_after, idempotency_key, reference_type, reference_id, description, occurred_at)
+SELECT gen_random_uuid(), user_id, entry_type, available_delta, frozen_delta, sum(available_delta) OVER history,
+       sum(frozen_delta) OVER history, key, ref_type, ref_id, description, occurred_at
+FROM entries WINDOW history AS (PARTITION BY user_id ORDER BY occurred_at, key ROWS UNBOUNDED PRECEDING)
+ON CONFLICT DO NOTHING;

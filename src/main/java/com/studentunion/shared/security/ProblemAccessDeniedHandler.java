@@ -5,16 +5,27 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import com.studentunion.shared.web.problem.ProblemResponses;
 
 final class ProblemAccessDeniedHandler implements AccessDeniedHandler {
 
+    private static final RequestMatcher MEMBER_WRITES = new OrRequestMatcher(
+            PathPatternRequestMatcher.pathPattern("/api/v1/me/incentives/**"),
+            PathPatternRequestMatcher.pathPattern("/api/v1/auctions/**"));
     private final ProblemResponses problems;
+    private final AuthenticationTrustResolver trustResolver;
 
-    ProblemAccessDeniedHandler(ProblemResponses problems) {
+    ProblemAccessDeniedHandler(ProblemResponses problems, AuthenticationTrustResolver trustResolver) {
         this.problems = problems;
+        this.trustResolver = trustResolver;
     }
 
     /**
@@ -28,6 +39,12 @@ final class ProblemAccessDeniedHandler implements AccessDeniedHandler {
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException exception)
             throws IOException {
-        problems.write(response, problems.accessDenied(request));
+        // CSRF 可能先于路由授权拒绝写请求。会员专属操作对尚未登录者统一要求认证。
+        boolean guest = !trustResolver.isAuthenticated(SecurityContextHolder.getContext().getAuthentication());
+        if (guest && exception instanceof CsrfException && MEMBER_WRITES.matches(request)) {
+            problems.write(response, problems.authenticationRequired(request));
+        } else {
+            problems.write(response, problems.accessDenied(request));
+        }
     }
 }

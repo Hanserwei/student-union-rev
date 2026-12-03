@@ -108,4 +108,60 @@ app:
 - 上传审核凭证会登记私有资产、待处理任务及访问审计。存储键由服务端生成。报告提交与凭证归属绑定共享数据库事务，绑定须核对访问级别、城市、上传者及一次性认领令牌。审核元数据读取还须匹配报告归属和审核授权，拒绝访问的审计记录独立提交。
 - 报告聚合的初始状态为待审，成年区间来自服务端表单字典。审核通过时必须确认成年资格、合法内容及授权，单独记录凭证核验结果。公开列表与详情要求报告和档案同时公开且合规。匿名及游客的公开投影剥离作者字段，实名展示仅使用公开昵称与头像，驳回原因限作者本人及授权审核用例。
 - 报告审核和私有凭证读取共用服务端城市授权。`app.review.reviewer-cities[审核员UUID][0]=cd` 将该审核员授权到成都。管理员可跨城处理，读取具体对象时仍按城市及报告标识收窄范围。
-- 邀请首次生效及报告首次通过分别发布 `ReferralQualifiedEvent` 和 `ReportApprovedEvent`。Spring Modulith 按事务监听器登记投递记录，持久化测试用测试订阅者检验业务写入与发布记录的事务边界。第四阶段的奖励消费者需按事件 ID 去重，金额规则归属 `incentive`。
+- 邀请首次生效及报告首次通过分别发布 `ReferralQualifiedEvent` 和 `ReportApprovedEvent`。Spring Modulith 在生产者事务内登记投递记录，提交后交由 `incentive` 的异步监听器发奖。身份与审核的持久化测试使用实际订阅者验证发布与业务写入的事务边界。
+
+## 第四阶段会员激励与积分竞拍
+
+### 奖励入账与徽章
+
+`incentive` 按会员锁定账户，分别向 `points_ledger` 和 `reputation_event` 追加分录，再以聚合版本更新余额。流水记录增减额、变动后余额、发生时间和业务幂等键。两本流水共用全局幂等键登记表 `incentive_journal_key`。只有成功插入的分录才登记键，数据库拒绝修改或删除已有分录。首次读取无账户会员时返回零余额。汇总中的总积分等于可用加冻结，徽章页与头部进度共用信誉阈值 0、5、50、100，满级时 `nextBadge` 为空。
+
+| 业务事实 | 默认积分 | 默认信誉 | 入账条件 |
+| --- | ---: | ---: | --- |
+| 邀请生效 | 100 | 0 | 归属邀请人，每个邀请关系一次 |
+| 报告通过 | 50 | 1 | 作者有站内账号，每篇一次 |
+| 报告凭证通过核验 | 30 | 1 | 在该篇报告基础奖励上追加 |
+| 累计通过第 5、10、20 篇 | 100、250、500 | 0 | 每位会员的每一档一次 |
+
+`app.incentive.rewards` 配置邀请、报告、凭证和里程碑规则。`@ApplicationModuleListener` 在同一事务内先登记消费者及事件标识，再依据邀请或报告编号认领首次业务事实。游客报告仅登记消费。账户锁串行化同一作者的计数更新，因此不同报告并发通过也只能命中一次同一里程碑。事务任一步失败时，消费回执、流水与账户更新一起回滚。
+
+个人任务的进度由服务端累计观测值驱动。领取时锁定任务规则和本人进度，以当前目标核验资格并提交两本流水。未完成返回 400，重复领取返回 409。活动列表和详情均使用已发布且位于 UTC 半开区间 `[starts_at, ends_at)` 的记录。
+
+### 小时统计与日榜
+
+可信的同步方调用 `SpeechRankingService.syncHourly(statDate, userId, messageCount, sampledAt)` 提交累计数。服务经 `UserProfileLookup` 校验有效账号和 Telegram 绑定，较旧或重复的采样不会覆盖新值。同一日期的不同会员使用共享日期锁并行同步。结算调用 `settleDailyRanking(statDate)`，限已结束的 UTC 自然日。结算持有日期级排他事务锁，重新核验参榜资格，按发言数降序、UUID 升序排定唯一名次。第一名默认 100 积分，第二至三名 50，第四至十名 20，其他名次保留成绩、奖励为零。可用 `app.incentive.ranking.rewards` 配置「名次上界 → 积分」映射。
+
+榜单、`speech-rank:<日期>:<会员>` 流水与整日完成标记同事务提交。空榜也会关闭，迟到的小时数据无法改写已结算成绩。会员七日窗口按 UTC 日期倒序填满七项，今日显示实时名次与 `UNSETTLED`，历史成绩使用已到账奖励，缺席时名次为空。大厅优先展示当天统计，尚无数据时回退至最近统计日。展示名仅保留首个 Unicode 字符与 `***`，头像来自身份公开白名单。
+
+### 竞拍与到期结算
+
+`auction` 通过 `UserProfileLookup` 核验绑定，通过 `PointsAccountPort` 核验信誉并操作担保积分。`ACTIVE` 场次在 `[starts_at, effective_ends_at)` 接受出价。应用先锁场次，再读取 UTC 时钟核验截止点，以场内个人冻结额计算差额，并在同一事务内冻结余额、登记出价、更新个人持仓和最高价。领先者可以继续加价，仍须达到当前最高价加最小步长。默认起拍 200、步长 100。
+
+距离实际截止点恰好 60 秒时进入默认延时窗，有效出价延长 30 秒，累计最多 300 秒。最后一次延时按剩余额度截断。截止瞬间拒绝新出价，尚待结算的到期场次已归入大厅 `ENDED`。
+
+`AuctionSettlementService.settle(auctionId)` 重新锁定场次。到期后按 UUID 顺序处理所有持仓，以 `auction-win:<场次>:<会员>` 核销中标者的冻结积分，以 `auction-refund:<场次>:<会员>` 全额退回其余担保。中标资格按场次唯一，资金分录、资格、持仓终态与场次关闭一并提交。空场正常关闭，重复执行安全返回。
+
+| 定时任务开关 | 开启后的执行方式 |
+| --- | --- |
+| `app.incentive.ranking.scheduler-enabled=true` | UTC 每天 00:05 结算前一日，同时补结已有统计的历史日 |
+| `app.auction.settlement.scheduler-enabled=true` | 默认每 30 秒扫描到期场次，间隔可用 `app.auction.settlement.scan-delay` 调整 |
+
+两个开关默认关闭。测试通过注入的时钟直接驱动结算。会员查询与出价、任务领取沿用现有会话与 SPA CSRF 机制，账户归属始终取自当前认证主体。
+
+### 新增会员 API
+
+| 方法 | 路径 | 返回内容 |
+| --- | --- | --- |
+| GET | `/api/v1/me/incentives/summary` | 双余额、信誉与下一枚徽章进度 |
+| GET | `/api/v1/me/incentives/badges` | 启用徽章与本人解锁状态 |
+| GET | `/api/v1/me/incentives/points-ledger` | 本人积分流水分页 |
+| GET | `/api/v1/me/incentives/weekly-ranking` | 含今天的近七日成绩 |
+| GET | `/api/v1/me/incentives/leaderboard` | 前十、榜单日期、本人绑定状态与名次 |
+| GET | `/api/v1/me/incentives/activities` | 有效活动分页 |
+| GET | `/api/v1/me/incentives/activities/{activityId}` | 有效活动详情 |
+| GET | `/api/v1/me/incentives/tasks` | 启用任务与本人进度 |
+| POST | `/api/v1/me/incentives/tasks/{taskId}/claim` | 领取成功返回 200 和已领取任务 |
+| GET | `/api/v1/auctions` | 大厅分页，支持 ACTIVE（默认）、ENDED、ALL |
+| GET | `/api/v1/auctions/{auctionId}` | 场次、出价榜、本人资格与结算结果 |
+| POST | `/api/v1/auctions/{auctionId}/bids` | 返回 201 和本次冻结差额、实际延时及最新截止时间 |
+| GET | `/api/v1/me/auctions` | 本人参拍记录，支持 ALL（默认）、BIDDING、WON、LOST |

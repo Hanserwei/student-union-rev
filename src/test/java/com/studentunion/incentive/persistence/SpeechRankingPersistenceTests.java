@@ -1,0 +1,172 @@
+package com.studentunion.incentive.persistence;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.studentunion.incentive.PointsAccountPort;
+import com.studentunion.incentive.application.ranking.view.DailyRankingView;
+import com.studentunion.incentive.application.ranking.view.LeaderboardView;
+import com.studentunion.incentive.application.ranking.SpeechRankingQueryService;
+import com.studentunion.incentive.application.ranking.SpeechRankingService;
+import com.studentunion.shared.error.BusinessException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
+
+@Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext
+@SpringBootTest
+@ActiveProfiles({"dev", "test"})
+@DisplayName("发言统计、榜单及积分流水的一致性")
+class SpeechRankingPersistenceTests {
+
+    @Container @ServiceConnection
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    private static final Instant NOW = Instant.parse("2026-01-10T10:00:00Z");
+    private static final LocalDate TODAY = LocalDate.of(2026, 1, 10);
+    @Autowired SpeechRankingService ranking;
+    @Autowired SpeechRankingQueryService queries;
+    @Autowired PointsAccountPort accounts;
+    @Autowired JdbcClient jdbc;
+    @MockitoBean Clock clock;
+
+    @BeforeEach
+    void resetCalendar() {
+        when(clock.instant()).thenReturn(NOW);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        jdbc.sql("TRUNCATE speech_daily_stat, speech_daily_ranking, speech_settlement_day").update();
+    }
+
+    @Test
+    @DisplayName("小时快照拒绝未绑定会员，乱序同步保留较新的累计值")
+    void acceptsOnlyEligibleFreshCounts() {
+        UUID member = member(true);
+        UUID unbound = member(false);
+        ranking.syncHourly(TODAY, member, 40, NOW);
+        ranking.syncHourly(TODAY, member, 5, NOW.minusSeconds(3600));
+        ranking.syncHourly(TODAY, unbound, 120, NOW);
+
+        LeaderboardView board = queries.leaderboard(member);
+        assertThat(board.telegramBound()).isTrue();
+        assertThat(board.myRankPosition()).isOne();
+        assertThat(board.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.displayName()).isEqualTo("🌲***");
+            assertThat(entry.messageCount()).isEqualTo(40);
+        });
+        assertThat(queries.leaderboard(unbound).telegramBound()).isFalse();
+        assertThat(queries.leaderboard(unbound).myRankPosition()).isNull();
+    }
+
+    @Test
+    @DisplayName("并发日结固化同分名次，迟到的同步和重新结算都不会改变奖励")
+    void settlesTiesAndPaysExactlyOnce() throws Exception {
+        LocalDate yesterday = TODAY.minusDays(1);
+        List<UUID> users = List.of(member(true), member(true)).stream()
+                .sorted(Comparator.comparing(UUID::toString)).toList();
+        for (UUID user : users) {
+            ranking.syncHourly(yesterday, user, 7, NOW.minusSeconds(86400));
+        }
+        UUID suspended = member(true);
+        ranking.syncHourly(yesterday, suspended, 99, NOW.minusSeconds(86400));
+        jdbc.sql("UPDATE user_account SET status='SUSPENDED' WHERE id=?").param(suspended).update();
+
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            Future<?> first = workers.submit(() -> ranking.settleDailyRanking(yesterday));
+            Future<?> second = workers.submit(() -> ranking.settleDailyRanking(yesterday));
+            first.get();
+            second.get();
+        }
+        ranking.syncHourly(yesterday, users.getLast(), 100, NOW);
+        ranking.settleDailyRanking(yesterday);
+
+        assertThat(accounts.getStanding(users.getFirst()).availablePoints()).isEqualTo(100);
+        assertThat(accounts.getStanding(users.getLast()).availablePoints()).isEqualTo(50);
+        assertThat(accounts.getStanding(suspended).availablePoints()).isZero();
+        String key = "speech-rank:" + yesterday + ":" + users.getFirst();
+        assertThat(jdbc.sql("SELECT count(*) FROM points_ledger WHERE idempotency_key=?")
+                .param(key).query(Long.class).single()).isOne();
+        LeaderboardView fallback = queries.leaderboard(users.getLast());
+        assertThat(fallback.statDate()).isEqualTo(yesterday);
+        assertThat(fallback.myRankPosition()).isEqualTo(2);
+        assertThat(fallback.entries()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("七日窗口包含今日实时排名、已到账奖励和缺席空态")
+    void readsSevenDays() {
+        UUID member = member(true);
+        LocalDate historical = TODAY.minusDays(2);
+        ranking.syncHourly(historical, member, 12, NOW.minusSeconds(172800));
+        ranking.settleDailyRanking(historical);
+        ranking.syncHourly(TODAY, member, 2, NOW);
+
+        List<DailyRankingView> week = queries.weekly(member);
+        assertThat(week).hasSize(7);
+        assertThat(week.getFirst()).isEqualTo(new DailyRankingView(TODAY, 1, 2, 0, "UNSETTLED"));
+        assertThat(week.get(1)).isEqualTo(new DailyRankingView(TODAY.minusDays(1), null, 0, 0, "SETTLED"));
+        assertThat(week.get(2)).isEqualTo(new DailyRankingView(historical, 1, 12, 100, "SETTLED"));
+        assertThat(week.getLast().statDate()).isEqualTo(TODAY.minusDays(6));
+        assertThatThrownBy(() -> ranking.settleDailyRanking(TODAY)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("空榜结算后收到迟到统计也不会重开该日期")
+    void closesEmptyDay() {
+        UUID member = member(true);
+        LocalDate yesterday = TODAY.minusDays(1);
+        ranking.settleDailyRanking(yesterday);
+
+        ranking.syncHourly(yesterday, member, 30, NOW);
+        ranking.settleDailyRanking(yesterday);
+
+        assertThat(jdbc.sql("SELECT count(*) FROM speech_daily_stat WHERE stat_date=?")
+                .param(yesterday).query(Long.class).single()).isZero();
+        assertThat(accounts.getStanding(member).availablePoints()).isZero();
+    }
+
+    @Test
+    @DisplayName("上个统计日的采样不能计入今日")
+    void rejectsEarlySample() {
+        UUID user = member(true);
+        assertThatThrownBy(() -> ranking.syncHourly(TODAY, user, 10, NOW.minusSeconds(86400)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    private UUID member(boolean bound) {
+        UUID id = UUID.randomUUID();
+        String identifier = id.toString().replace("-", "");
+        jdbc.sql("INSERT INTO user_account(id, username, display_name, invite_code, status) VALUES (?, ?, '🌲会员', ?, 'ACTIVE')")
+                .params(id, identifier, identifier.toUpperCase(Locale.ROOT)).update();
+        if (bound) {
+            jdbc.sql("""
+                    INSERT INTO external_identity(id,user_id,provider,external_user_id,external_display_name,verified_at)
+                    VALUES (?, ?, 'TELEGRAM', ?, '虚构昵称', now())
+                    """).params(UUID.randomUUID(), id, Long.toString(1 + (id.getMostSignificantBits() & Long.MAX_VALUE) / 2)).update();
+        }
+        return id;
+    }
+}

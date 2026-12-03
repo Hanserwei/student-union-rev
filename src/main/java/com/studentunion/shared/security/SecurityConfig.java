@@ -15,7 +15,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.web.problem.ProblemResponses;
@@ -33,7 +33,7 @@ public class SecurityConfig {
             ObjectProvider<AuthPlaceholderSeam> authentication, AuthenticationTrustResolver trustResolver)
             throws Exception {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(problems);
-        ProblemAccessDeniedHandler deniedHandler = new ProblemAccessDeniedHandler(problems);
+        ProblemAccessDeniedHandler deniedHandler = new ProblemAccessDeniedHandler(problems, trustResolver);
         // 生产 Profile 与开发 Profile 同时启用时仍须屏蔽 API 文档。
         boolean dev = environment.matchesProfiles("dev & !prod");
 
@@ -53,9 +53,9 @@ public class SecurityConfig {
 
         @Nullable AuthPlaceholderSeam authenticator = authentication.getIfAvailable();
         if (authenticator != null) {
-            // 在匿名主体建立前接入已验证的身份，同时保持 SecurityContextHolderFilter 管理的请求生命周期。
+            // 在 CSRF 校验前恢复真实会话，会员写接口才能区分游客（401）与已认证主体缺少 Token（403）。
             http.addFilterBefore(new AuthPlaceholderFilter(authenticator, entryPoint, trustResolver),
-                    AnonymousAuthenticationFilter.class);
+                    CsrfFilter.class);
         }
         return http.build();
     }

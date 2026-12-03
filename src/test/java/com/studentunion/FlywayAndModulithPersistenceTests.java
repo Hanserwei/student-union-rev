@@ -110,10 +110,10 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V7 顺序执行并建立发布、浏览、会话和凭证隔离索引")
+    @DisplayName("V1 至 V9 顺序执行并建立发布、浏览、会话、凭证与资金索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7");
+                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",
@@ -122,7 +122,10 @@ class FlywayAndModulithPersistenceTests {
                         "site_notice_active_idx", "announcement_feed_idx", "faq_public_idx", "entertainment_channel_idx",
                         "user_account_username_lower_idx", "user_session_validity_idx", "user_favorite_recent_idx",
                         "user_referral_status_idx", "media_asset_owner_idx", "media_asset_processing_idx",
-                        "media_asset_orphan_idx", "report_public_listing_idx", "report_author_idx");
+                        "media_asset_orphan_idx", "report_public_listing_idx", "report_author_idx",
+                        "points_ledger_user_time_idx", "reputation_event_user_time_idx", "speech_daily_stat_order_idx",
+                        "speech_daily_ranking_user_idx", "auction_session_due_idx", "auction_bid_board_idx",
+                        "auction_participant_state_idx");
     }
 
     @Test
@@ -132,6 +135,10 @@ class FlywayAndModulithPersistenceTests {
         assertThat(jdbc.sql("SELECT count(*) FROM listing").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM user_account").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM report").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM incentive_account").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM auction_session").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT required_reputation FROM badge_definition ORDER BY tier_level")
+                .query(Long.class).list()).containsExactly(0L, 5L, 50L, 100L);
     }
 
     @Test
