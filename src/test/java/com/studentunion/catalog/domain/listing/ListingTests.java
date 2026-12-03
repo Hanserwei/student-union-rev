@@ -1,0 +1,171 @@
+package com.studentunion.catalog.domain.listing;
+
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import com.studentunion.catalog.domain.PublishStatus;
+import com.studentunion.catalog.domain.profile.ListingMedia;
+import com.studentunion.catalog.domain.profile.ListingOffer;
+import com.studentunion.catalog.domain.profile.ListingProfile;
+import com.studentunion.catalog.domain.profile.MediaType;
+import com.studentunion.shared.domain.AccessLevel;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ForbiddenException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DisplayName("档案发布和成年主体合规约束")
+class ListingTests {
+
+    private static final ReviewFindings CONFIRMED = new ReviewFindings(true, true, true);
+    private static final CurrentUser REVIEWER = new CurrentUser("reviewer", Set.of(ActorRole.REVIEWER));
+    private static final Instant NOW = Instant.parse("2026-01-02T03:00:00Z");
+    private static final DistrictId DISTRICT = new DistrictId(UUID.randomUUID());
+
+    @Test
+    @DisplayName("待核验资料无法直接发布")
+    void rejectsPendingPublication() {
+        Listing listing = draft(21);
+
+        assertThatThrownBy(() -> listing.publish(NOW)).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("人工确认三项材料后可以发布当前版本")
+    void publishesConfirmedProfile() {
+        Listing listing = draft(18);
+        listing.verifyCompliance(REVIEWER, CONFIRMED, NOW);
+
+        listing.publish(NOW);
+
+        assertThat(listing.publishStatus()).isEqualTo(PublishStatus.PUBLISHED);
+    }
+
+    @Test
+    @DisplayName("撤销核验同步撤下已发布档案")
+    void revocationUnpublishes() {
+        Listing listing = published();
+
+        listing.revokeCompliance();
+
+        assertThat(listing.publishStatus()).isEqualTo(PublishStatus.UNPUBLISHED);
+        assertThat(listing.complianceStatus()).isEqualTo(ComplianceStatus.REVOKED);
+        assertThatThrownBy(() -> listing.publish(NOW)).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("公开资料编辑后必须重新获得核验")
+    void editingInvalidatesApproval() {
+        Listing listing = published();
+
+        listing.reviseProfile(DISTRICT, profile(25));
+
+        assertThat(listing.publishStatus()).isEqualTo(PublishStatus.UNPUBLISHED);
+        assertThat(listing.complianceStatus()).isEqualTo(ComplianceStatus.PENDING);
+        assertThatThrownBy(() -> listing.publish(NOW)).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("资料拒绝未成年年龄")
+    void rejectsMinor() {
+        assertThatThrownBy(() -> draft(17)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("草稿未填年龄时不得核验")
+    void rejectsUnknownAge() {
+        Listing listing = draft(null);
+
+        assertThatThrownBy(() -> listing.verifyCompliance(REVIEWER, CONFIRMED, NOW))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,true,true", "true,false,true", "true,true,false"})
+    @DisplayName("成年资格、内容合法性或授权证实任一缺失即拒绝核验")
+    void requiresAllFindings(boolean adult, boolean lawful, boolean consent) {
+        Listing listing = draft(30);
+        var findings = new ReviewFindings(adult, lawful, consent);
+
+        assertThatThrownBy(() -> listing.verifyCompliance(REVIEWER, findings, NOW))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("会员不能签发合规结论")
+    void requiresReviewerRole() {
+        Listing listing = draft(23);
+        var member = new CurrentUser("member", Set.of(ActorRole.MEMBER));
+
+        assertThatThrownBy(() -> listing.verifyCompliance(member, CONFIRMED, NOW))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("私有审核凭证不能加入档案媒体")
+    void rejectsReviewEvidence() {
+        assertThatThrownBy(() -> new ListingMedia(UUID.randomUUID(), AccessLevel.PRIVATE_REVIEW_EVIDENCE,
+                MediaType.IMAGE, "https://example.org/review", null, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("起步价随档位重新计算，移除最后一个档位后置空")
+    void derivesMinPrice() {
+        Listing listing = draft(23);
+
+        listing.replaceOffers(Set.of(offer(150), offer(120)));
+
+        assertThat(listing.minPriceAmount()).isEqualTo(120);
+        listing.replaceOffers(Set.of());
+        assertThat(listing.minPriceAmount()).isNull();
+    }
+
+    @Test
+    @DisplayName("只有外币档位时人民币起步价保持为空")
+    void excludesForeignCurrencyFromIndexedPrice() {
+        Listing listing = draft(21);
+        var offer = new ListingOffer(UUID.randomUUID(), "海外体验", 15, "USD", 1, null, 0);
+
+        listing.replaceOffers(Set.of(offer));
+
+        assertThat(listing.minPriceAmount()).isNull();
+    }
+
+    @Test
+    @DisplayName("未定义的 ISO 4217 币种不能用于报价")
+    void rejectsUnknownCurrency() {
+        assertThatThrownBy(() -> new ListingOffer(UUID.randomUUID(), "一般体验", 10, "ZZZ", 1, null, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static Listing published() {
+        Listing listing = draft(21);
+        listing.verifyCompliance(REVIEWER, CONFIRMED, NOW);
+        listing.publish(NOW);
+        return listing;
+    }
+
+    private static Listing draft(@Nullable Integer age) {
+        return Listing.draft(new CityCode("cd"), "A01", DISTRICT, profile(age));
+    }
+
+    private static ListingProfile profile(@Nullable Integer age) {
+        return new ListingProfile("示例", "文化中心", "公开资料", age, "服务说明", true);
+    }
+
+    private static ListingOffer offer(int amount) {
+        return new ListingOffer(UUID.randomUUID(), "标准", amount, 1, null, 0);
+    }
+}

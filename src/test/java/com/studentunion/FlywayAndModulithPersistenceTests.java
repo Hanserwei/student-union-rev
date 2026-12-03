@@ -24,6 +24,7 @@ import org.springframework.modulith.events.core.TargetEventPublication;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,10 +38,12 @@ import com.studentunion.shared.domain.CityCode;
 import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
 import static org.assertj.core.api.Assertions.assertThat;
 
+// 先注册容器扩展，让 Spring 在数据库仍在线时完成 Modulith 的关闭查询。
+@Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles({"dev", "test"})
-@Testcontainers(disabledWithoutDocker = true)
-@DisplayName("PostgreSQL 与第一阶段持久化基础设施")
+@DisplayName("PostgreSQL、Flyway 与 Modulith 持久化基础设施")
 class FlywayAndModulithPersistenceTests {
 
     @Container
@@ -102,18 +105,28 @@ class FlywayAndModulithPersistenceTests {
         client().get().uri("/v3/api-docs").exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.paths['/api/v1/public/ping']").exists();
+                .jsonPath("$.paths['/api/v1/public/ping']").exists()
+                .jsonPath("$.paths['/api/v1/public/listings'].parameters[0].name").isEqualTo(CITY_HEADER);
     }
 
     @Test
-    @DisplayName("Flyway V1 成功建立事件发布表及索引")
+    @DisplayName("V1 至 V4 迁移覆盖事件发布和浏览索引")
     void migratesEventPublicationSchema() {
-        assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success")
-                .query(String.class).list()).contains("1");
+        assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
+                .query(String.class).list()).containsExactly("1", "2", "3", "4");
 
-        assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'event_publication'")
+        assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",
-                        "event_publication_by_completion_date_idx");
+                        "event_publication_by_completion_date_idx", "district_city_enabled_order_idx",
+                        "listing_city_district_time_idx", "listing_city_price_idx", "listing_tag_reverse_idx",
+                        "site_notice_active_idx", "announcement_feed_idx", "faq_public_idx", "entertainment_channel_idx");
+    }
+
+    @Test
+    @DisplayName("开发与测试组合 Profile 不加载演示城市或档案")
+    void keepsSeedOutOfNormalMigrations() {
+        assertThat(jdbc.sql("SELECT count(*) FROM city").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM listing").query(Long.class).single()).isZero();
     }
 
     @Test

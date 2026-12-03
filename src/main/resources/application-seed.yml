@@ -1,0 +1,9 @@
+spring:
+  config:
+    activate:
+      # 即使误将 seed 与生产或测试 Profile 同时启用，也只加载版本化的表结构。
+      on-profile: "seed & !prod & !test"
+  flyway:
+    locations:
+      - classpath:db/migration
+      - classpath:db/seed
