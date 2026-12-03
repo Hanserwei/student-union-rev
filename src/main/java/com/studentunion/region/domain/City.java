@@ -1,6 +1,7 @@
 package com.studentunion.region.domain;
 
 import java.net.URI;
+import java.util.Locale;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
@@ -47,8 +48,15 @@ public final class City extends AuditedAggregate {
         }
         @Nullable String safeContact = supportContactUrl == null ? null : new ExternalUrl(supportContactUrl).value();
         this.name = name;
-        this.siteDomain = siteDomain;
+        // 主机名按请求路由的规则归一化，数据库唯一键才能裁决不同拼写的并发创建。
+        String host = siteDomain.toLowerCase(Locale.ROOT);
+        this.siteDomain = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
         this.supportContactUrl = safeContact;
+    }
+
+    /** 返回可与历史站点及数据库唯一键比较的规范主机名。 */
+    public String siteDomain() {
+        return siteDomain;
     }
 
     /** 更新站点对公众的可见性。 */

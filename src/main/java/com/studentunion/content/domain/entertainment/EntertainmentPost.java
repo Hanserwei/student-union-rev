@@ -64,4 +64,9 @@ public final class EntertainmentPost extends AuditedAggregate {
     public void withdraw() {
         publication = publication.withdrawn();
     }
+
+    /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */
+    public CityCode cityCode() {
+        return cityCode;
+    }
 }

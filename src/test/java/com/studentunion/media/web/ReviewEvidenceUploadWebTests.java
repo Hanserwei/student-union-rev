@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
@@ -18,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
+import com.studentunion.media.application.MediaProperties;
 import com.studentunion.media.application.ReviewEvidenceUpload;
 import com.studentunion.media.application.ReviewEvidenceUploads;
 import com.studentunion.shared.domain.ActorRole;
@@ -40,7 +42,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(ReviewEvidenceController.class)
+@WebMvcTest(value = ReviewEvidenceController.class, properties = "app.media.max-file-size=4KB")
+@EnableConfigurationProperties(MediaProperties.class)
 @Import({WebSliceTestConfig.class, CurrentUserResolver.class, TestEndpointsController.class})
 @DisplayName("审核凭证上传 HTTP 契约")
 class ReviewEvidenceUploadWebTests {
@@ -84,6 +87,16 @@ class ReviewEvidenceUploadWebTests {
     @DisplayName("即使上传路由公开，缺少 CSRF 时仍返回 403")
     void requiresCsrf() throws Exception {
         mvc.perform(multipart(ROUTE).file("file", new byte[]{1})).andExpect(status().isForbidden());
+        verifyNoInteractions(uploads);
+    }
+
+    @Test
+    @DisplayName("放宽会员视频的上传总限额后，超出独立凭证限额仍返回 413")
+    void evidenceLimit() throws Exception {
+        Cookie csrf = CsrfTestTokens.issue(mvc);
+        mvc.perform(multipart(ROUTE).file("file", new byte[4097]).cookie(csrf)
+                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()))
+                .andExpect(status().isContentTooLarge()).andExpect(jsonPath("$.code").value("CONTENT_TOO_LARGE"));
         verifyNoInteractions(uploads);
     }
 

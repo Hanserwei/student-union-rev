@@ -27,7 +27,7 @@ final class BrowserApiDocumentation {
 
     static void apply(OpenAPI api, String cookieName) {
         // 同源部署时，导出的快照也能在另一个环境使用，不固化联调端口。
-        api.setInfo(new Info().title("Student Union C 端与配套接口").version("1.0"));
+        api.setInfo(new Info().title("Student Union 浏览、运营与审核接口").version("1.0"));
         api.setServers(List.of(new Server().url("/")));
         Components components = api.getComponents();
         components.addSchemas(ApiProblemSchema.NAME, ApiProblemSchema.create());
@@ -75,11 +75,15 @@ final class BrowserApiDocumentation {
             problem(operation, HttpStatus.NOT_FOUND);
         }
         if (write && (path.endsWith("/claim") || path.endsWith("/bids") || path.endsWith("/bind")
-                || path.startsWith("/api/v1/review/") || path.endsWith("/register") || path.endsWith("/reports"))) {
+                || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")
+                || path.endsWith("/register") || path.endsWith("/reports"))) {
             problem(operation, HttpStatus.CONFLICT);
         }
         if (path.endsWith("/register")) problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
-        if (path.endsWith("/media/review-evidences")) problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+        if (method == HttpMethod.POST && (path.endsWith("/media/review-evidences")
+                || path.equals("/api/v1/admin/listings/{listingId}/real-shots"))) {
+            problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+        }
     }
 
     private static void problem(Operation operation, HttpStatus status) {

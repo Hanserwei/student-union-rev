@@ -1,0 +1,77 @@
+package com.studentunion.content.application.admin;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.studentunion.content.application.admin.draft.AnnouncementDraft;
+import com.studentunion.content.application.admin.view.ContentRevision;
+import com.studentunion.content.domain.Publication;
+import com.studentunion.content.domain.announcement.Announcement;
+import com.studentunion.content.domain.announcement.AnnouncementRepository;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.AggregateVersions;
+
+/** 公告的运营写事务，与内容版本及后台审计记录一并提交。 */
+@Service
+@Transactional
+public class AnnouncementEditor {
+    private final AnnouncementRepository items;
+    private final ContentEditContext context;
+
+    AnnouncementEditor(AnnouncementRepository items, ContentEditContext context) {
+        this.items = items;
+        this.context = context;
+    }
+
+    /** 按请求中的城市创建公告，首次保存由仓储分配初始版本。 */
+    public ContentRevision create(AnnouncementDraft draft) {
+        AggregateVersions.requireNew(draft.expectedVersion());
+        UUID id = UUID.randomUUID();
+        @Nullable CityCode city = context.city(draft.cityCode());
+        Announcement item = new Announcement(id, city, draft.category(), draft.article(), draft.thumbnailUrl(),
+                draft.sourceName(), draft.sourceAvatarUrl(), draft.topics().toArray(String[]::new),
+                draft.referencedListingCodes().toArray(String[]::new), draft.externalLinks(), draft.pinned(),
+                draft.pinOrder(), Publication.draft());
+        return save(id, item, "ANNOUNCEMENT_CREATED");
+    }
+
+    /** 核对原稿所属范围及编辑版本，再替换内容并回到草稿状态。 */
+    public ContentRevision edit(UUID id, AnnouncementDraft draft) {
+        Announcement item = find(id);
+        context.editing(item, item.cityCode(), draft.cityCode(), draft.expectedVersion());
+        item.reviseArticle(draft.article(), draft.topics().toArray(String[]::new),
+                draft.referencedListingCodes().toArray(String[]::new), draft.externalLinks());
+        item.configureCard(draft.category(), draft.thumbnailUrl(), draft.sourceName(), draft.sourceAvatarUrl(),
+                draft.pinned(), draft.pinOrder());
+        return save(id, item, "ANNOUNCEMENT_UPDATED");
+    }
+
+    /** 开放当前修订稿，保留发布者和生效版本的审计记录。 */
+    public ContentRevision publish(UUID id, @Nullable String cityCode, long version, @Nullable Instant publishedAt) {
+        Announcement item = find(id);
+        context.changing(item, item.cityCode(), cityCode, version);
+        item.publish(publishedAt == null ? context.now() : publishedAt);
+        return save(id, item, "ANNOUNCEMENT_PUBLISHED");
+    }
+
+    /** 下架后公众无法读取该条目，编辑可继续查阅旧稿。 */
+    public ContentRevision unpublish(UUID id, @Nullable String cityCode, long version) {
+        Announcement item = find(id);
+        context.changing(item, item.cityCode(), cityCode, version);
+        item.withdraw();
+        return save(id, item, "ANNOUNCEMENT_UNPUBLISHED");
+    }
+
+    private Announcement find(UUID id) {
+        return items.findById(id).orElseThrow(() -> new ResourceNotFoundException("公告不存在"));
+    }
+
+    private ContentRevision save(UUID id, Announcement item, String action) {
+        return context.recorded(id, item.cityCode(), "ANNOUNCEMENT", action, items.save(item));
+    }
+}

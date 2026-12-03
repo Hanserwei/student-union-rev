@@ -1,0 +1,130 @@
+package com.studentunion.content.web.admin;
+
+import java.util.UUID;
+
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.studentunion.content.application.admin.AnnouncementEditor;
+import com.studentunion.content.application.admin.ContentEditContext;
+import com.studentunion.content.application.admin.EntertainmentEditor;
+import com.studentunion.content.application.admin.FaqEditor;
+import com.studentunion.content.application.admin.NoticeEditor;
+import com.studentunion.content.domain.announcement.AnnouncementRepository;
+import com.studentunion.content.domain.entertainment.EntertainmentPostRepository;
+import com.studentunion.content.domain.faq.FaqItemRepository;
+import com.studentunion.content.domain.notice.SiteNoticeRepository;
+import com.studentunion.content.infrastructure.admin.AdminAnnouncementReader;
+import com.studentunion.content.infrastructure.admin.AdminBulletinReader;
+import com.studentunion.content.infrastructure.admin.AdminEntertainmentReader;
+import com.studentunion.region.RegionQueryPort;
+import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.security.CurrentUserResolver;
+import com.studentunion.shared.web.testsupport.CsrfTestTokens;
+import com.studentunion.shared.web.testsupport.TestEndpointsController;
+import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest({AdminNoticeController.class, AdminFaqController.class, AdminAnnouncementController.class, AdminEntertainmentController.class})
+@Import({WebSliceTestConfig.class, TestEndpointsController.class, CurrentUserResolver.class, ContentEditContext.class,
+        AnnouncementEditor.class, EntertainmentEditor.class, FaqEditor.class, NoticeEditor.class})
+@DisplayName("CMS 管理员内容编辑与访问约束")
+class ContentAdminWebTests {
+    private static final String ROOT = "/api/v1/admin/content/";
+    private static final String ADMIN = "00000000-0000-0000-0000-000000000001";
+
+    @Autowired MockMvc mvc;
+    @MockitoBean AdminAnnouncementReader announcements;
+    @MockitoBean AdminEntertainmentReader entertainments;
+    @MockitoBean AdminBulletinReader bulletins;
+    @MockitoBean AnnouncementRepository announcementWrites;
+    @MockitoBean EntertainmentPostRepository entertainmentWrites;
+    @MockitoBean SiteNoticeRepository noticeWrites;
+    @MockitoBean FaqItemRepository faqWrites;
+    @MockitoBean RegionQueryPort regions;
+    @MockitoBean AdminAuditRecorder audit;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"notices", "announcements", "faqs", "entertainments"})
+    @DisplayName("游客访问任一 CMS 类别均须先登录")
+    void guest(String path) throws Exception {
+        mvc.perform(get(ROOT + path)).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"notices,MEMBER", "announcements,MEMBER", "faqs,MEMBER", "entertainments,MEMBER",
+            "notices,REVIEWER", "announcements,REVIEWER", "faqs,REVIEWER", "entertainments,REVIEWER"})
+    @DisplayName("会员与审核员均无法编辑 CMS，即使持有效 SPA 令牌")
+    void restrictsWrites(String path, ActorRole role) throws Exception {
+        mvc.perform(write(post(ROOT + path), role)).andExpect(status().isForbidden());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"notices", "announcements", "faqs", "entertainments"})
+    @DisplayName("管理员可读取尚未发布的内容目录")
+    void adminReads(String path) throws Exception {
+        mvc.perform(get(ROOT + path).with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("FAQ 正文中的原生 HTML 在保存前被 CommonMark 校验拒绝")
+    void rejectsUnsafeMarkdown() throws Exception {
+        mvc.perform(write(post(ROOT + "faqs"), ActorRole.ADMIN).contentType("application/json")
+                        .content("""
+                                {"question":"问题","answer":"<b>正文</b>","sortOrder":0}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    @DisplayName("公告封面必须经过 HTTPS 外链校验")
+    void rejectsUnsafeCover() throws Exception {
+        mvc.perform(write(post(ROOT + "announcements"), ActorRole.ADMIN).contentType("application/json")
+                        .content("""
+                                {"title":"标题","summary":"摘要","body":"正文","category":"OFFICIAL","sourceName":"编辑",
+                                 "coverUrl":"http://example.org/cover","pinned":false,"pinOrder":0}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    @DisplayName("发布操作须提交已读版本")
+    void requiresVersionOnPublish() throws Exception {
+        mvc.perform(write(post(ROOT + "announcements/{id}/publish", UUID.randomUUID()), ActorRole.ADMIN)
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("合法的管理员会话也必须提交 CSRF")
+    void rejectsMissingCsrf() throws Exception {
+        mvc.perform(put(ROOT + "faqs/{id}", UUID.randomUUID()).with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isForbidden());
+    }
+
+    private MockHttpServletRequestBuilder write(MockHttpServletRequestBuilder request, ActorRole role) throws Exception {
+        Cookie csrf = CsrfTestTokens.issue(mvc);
+        return request.cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
+                .with(user(ADMIN).roles(role.roleName()));
+    }
+}

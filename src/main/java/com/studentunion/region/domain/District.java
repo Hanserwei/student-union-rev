@@ -33,6 +33,11 @@ public final class District extends AuditedAggregate {
         this.sortOrder = RegionFields.order(sortOrder);
     }
 
+    /** 同城运营用例以聚合持久化归属校验路径，防止通过其他城市改写行政区。 */
+    public CityCode cityCode() {
+        return cityCode;
+    }
+
     /** 行政区改名继续沿用稳定标识，已关联的档案随之显示新名称。 */
     public void rename(String name) {
         this.name = RegionFields.required(name);

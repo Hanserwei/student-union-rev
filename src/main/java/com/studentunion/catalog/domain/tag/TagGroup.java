@@ -14,7 +14,7 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 public final class TagGroup extends AuditedAggregate {
 
     @Id private final UUID id;
-    private final String code;
+    private String code;
     private String name;
     private boolean multiSelect;
     private int sortOrder;
@@ -25,6 +25,11 @@ public final class TagGroup extends AuditedAggregate {
         this.id = Objects.requireNonNull(id, "分组标识");
         this.code = CatalogValues.required(code, "分组编码");
         configure(name, multiSelect, sortOrder, enabled);
+    }
+
+    /** 更新公开筛选编码，关联的标签继续按分组 UUID 定位。 */
+    public void recode(String code) {
+        this.code = CatalogValues.required(code, "分组编码");
     }
 
     /** 维护筛选面板的名称、选择方式、顺序与启用状态。 */

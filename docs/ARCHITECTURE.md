@@ -178,3 +178,45 @@ app:
 - V11 补充报告体重、授权媒体奖励与公开核验信息，并通过复合外键约束凭证实际归属。已发布前端只读取经审核的公开属性。授权范围内的审核员通过独立端点读取去除元数据的预览，后台按保留期销毁文件。
 - V12 保留历史奖励分类，扩展账本新业务类型。发言和任务采集由管理接口接收可信输入；会员端只读本人进度或领取已达标奖励。拍卖详情只取 Top 10，分页明细使用场内唯一出价金额作游标。
 - V10 会纠正能定位到档案的错城收藏。升级前应核查孤立收藏和凭证绑定错配，按实际归属修复；新增约束会阻止仍有错配的数据库启动。
+
+## 管理端第一阶段（Phase B1）
+
+### 城市范围与版本
+
+管理端沿用会话 Cookie 与 SPA CSRF。管理员在地区、车库和 CMS 列表中使用显式查询参数 `cityCode`，省略时查询全站。创建站点、档案、专区及分城稿件时，城市由路径或请求体指定。全站内容以空城市表示。管理端过滤器跳过城市头解析，因此浏览器上一次访问 C 端时留下的 `X-City-Code` 无法改变写入目标。针对既有资源的快捷操作由路径中的唯一标识定位，审计城市取自该对象。档案快捷操作可同时提交显式城市，查询参数和请求体同时提供时须一致，否则返回 400。指定的城市与对象归属不符时返回 404。专区发布与报告置顶也可在请求体中声明目标城市。
+
+审核端通过城市上下文选择工作站点。每次访问队列、数量、详情、决策或文件时，`ReviewCityAuthorizer` 根据当前角色与已启用站点判断权限。管理员的范围是所有启用站点。审核员的范围是 `app.review.reviewer-cities` 和可选 `ReviewerCityGrantLookup` 的并集，再与启用站点取交集。动态分配启用后可逐步移除静态分配。无城市授权返回 403，已获准进入站点但对象或媒体不属于该范围返回 404。地区模块实现共享的站点目录端口，授权决策经同一套策略服务于档案、报告及私有审核凭证。
+
+列表、详情及新写入结果提供 `version`。客户端更新、删除或转换状态时提交 `expectedVersion`。预检过时或仓储保存时遇到并发更新均返回 409 `CONFLICT`。创建请求可省略版本或传零，重复唯一键由数据库拒绝。旧版报告的通过、驳回和撤销请求仍可省略版本，服务端保存时执行乐观锁检查。新版工作台应回传审核时读到的版本，防止操作针对已变化的材料。
+
+### 审计与私有素材
+
+V13 建立 `admin_audit_log`。应用服务在业务事务内追加操作者 UUID、当时角色、目标、城市、原因、UTC 时间与服务端请求标识。可使用响应头 `X-Request-Id` 对照审计的 `traceId`。结构化详情仅接纳已定义的版本、状态、审核标志和 UUID。报告审核决策流水与通用审计在同一事务提交，失败或回滚的操作不会产生成功记录。PostgreSQL 触发器对历史行的 UPDATE 和 DELETE 返回 SQLSTATE `23514`。全站、目标及操作者时间线分别使用独立索引，检索按发生时间和 UUID 倒序分页，时间边界为 `[from, to)`。
+
+会员实拍原件位于 `app.catalog.member-media-root` 下的服务端 UUID 目录。签名检测允许 JPEG、PNG、WebP、GIF 图片和 MP4、WebM 视频，缩略图只接受图片。默认图片上限为 10 MB、视频为 50 MB，应用配置分别为 `app.catalog.member-image-limit` 和 `app.catalog.member-video-limit`。Servlet 单文件及请求总上限可通过 `APP_MULTIPART_MAX_FILE_SIZE` 和 `APP_MEDIA_MAX_REQUEST_SIZE` 调整。上传使用临时文件与原子移动，数据库回滚后清理新文件。删除操作在数据库提交后清理原件和缩略图。
+
+审核员可在发布前预览所属城市档案的会员实拍，响应带 `Cache-Control: no-store`。增删实拍、整包修订及改号均使原核验结论失效。核验需要成年、合法及发布授权三项人工确认，发布仍需单独提交。营业状态可独立修改。撤销核验立即撤下公开档案，已发布报告则从 C 端公开报告查询中消失。标签运营在写入编码、名称和说明时检查低龄语义。专区手工选入在保存前逐项验证档案的所属城市。
+
+### HTTP 接口清单
+
+以下路径相对 `/api/v1`。表内同一行的多个动作均为独立 HTTP 操作。可从版本化 OpenAPI 快照读取完整请求与响应字段。[OpenAPI 契约](openapi-v1.json)
+
+| 资源 | 路径与方法 |
+| --- | --- |
+| 操作审计 | `GET /admin/audit-logs`，按操作者、模块、动作、目标类型、目标 ID、城市、起止时间分页 |
+| 城市站点 | `GET`、`POST /admin/regions/cities`，`PUT /admin/regions/cities/{cityCode}`，`PATCH /admin/regions/cities/{cityCode}/status` |
+| 行政区 | `GET`、`POST /admin/regions/cities/{cityCode}/districts`，`PUT /admin/regions/cities/{cityCode}/districts/{districtId}` |
+| 档案资料 | `GET`、`POST /admin/listings`，`GET`、`PUT /admin/listings/{listingId}` |
+| 档案运营 | 在 `/admin/listings/{listingId}` 下使用 `PATCH /availability`，`POST /rename`、`/aliases`、`/publish`、`/unpublish`，以及 `DELETE /aliases/{aliasCode}` |
+| 会员实拍 | `POST /admin/listings/{listingId}/real-shots` 使用 multipart，`DELETE /admin/listings/{listingId}/real-shots/{mediaId}` 以查询参数传版本 |
+| 标签字典 | `GET`、`POST /admin/tag-groups`，`PUT /admin/tag-groups/{groupId}`，`POST /admin/tags`，`PUT /admin/tags/{tagId}` |
+| 专区 | `GET`、`POST /admin/collections`，`GET`、`PUT /admin/collections/{collectionId}`，`POST /admin/collections/{collectionId}/publish` 或 `/unpublish` |
+| 档案审核 | `GET /review/listings`、`/review/listings/stats`、`/review/listings/{listingId}`，`POST /review/listings/{listingId}/verify` 或 `/revoke` |
+| 审核素材预览 | `GET /review/listings/{listingId}/real-shots/{mediaId}/{variant}`，变体为 `original` 或 `thumbnail` |
+| 通知条 | `GET`、`POST /admin/content/notices`，`PUT /admin/content/notices/{id}`，`PATCH /admin/content/notices/{id}/status` |
+| 公告与娱乐文章 | 在 `/admin/content/announcements` 和 `/admin/content/entertainments` 下分别提供集合 `GET`、`POST`，详情 `GET`、`PUT /{id}`，以及 `POST /{id}/publish`、`/{id}/unpublish` |
+| FAQ | `GET`、`POST /admin/content/faqs`，`PUT /admin/content/faqs/{id}`，`POST /admin/content/faqs/{id}/publish` 或 `/unpublish` |
+| 报告工作台 | `GET /review/reports`、`/review/reports/stats`、`/review/reports/{id}`、`/review/reports/{id}/events`，`POST /review/reports/{id}/approve`、`/reject`、`/revoke` |
+| 报告置顶 | `PATCH /admin/reports/{id}/pin`，仅已通过且合规有效的报告可变更置顶状态 |
+
+档案队列默认待核验，报告队列默认待审核。报告队列可按审核状态（含 `ALL`）、合规状态、档案、凭证及置顶标志筛选。当日通过量按 UTC 自然日内的通过决策计数，历史事件按发生时间正序返回。CMS 沿用 CommonMark 正文和 HTTPS 外链校验。公告、娱乐文章的未来发布时间是公开读取的生效起点，FAQ 编辑时间由服务端时钟给出。

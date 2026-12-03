@@ -104,4 +104,9 @@ public final class Announcement extends AuditedAggregate {
     public void withdraw() {
         publication = publication.withdrawn();
     }
+
+    /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */
+    public @Nullable CityCode cityCode() {
+        return cityCode;
+    }
 }

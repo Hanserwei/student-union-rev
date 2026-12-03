@@ -20,11 +20,11 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 public final class FaqItem extends AuditedAggregate {
     @Id private final UUID id;
     private final @Nullable CityCode cityCode;
-    private final String question;
-    private final String category;
-    private final String[] keywords;
+    private String question;
+    private String category;
+    private String[] keywords;
     private String answer;
-    private final int sortOrder;
+    private int sortOrder;
     private PublishStatus publishStatus;
     private Instant updatedAt;
 
@@ -57,6 +57,19 @@ public final class FaqItem extends AuditedAggregate {
         publishStatus = PublishStatus.DRAFT;
     }
 
+    /** 整包修订分类、检索词及官方解答，沿用同一稿件的标识并刷新业务更新时间。 */
+    public void revise(String question, String answer, String category, String[] keywords, int sortOrder, Instant at) {
+        String checkedQuestion = EditorialText.required(question);
+        String checkedCategory = category.strip();
+        String[] checkedKeywords = Arrays.stream(keywords).map(EditorialText::required).distinct().toArray(String[]::new);
+        int checkedOrder = EditorialText.order(sortOrder);
+        reviseAnswer(answer, at);
+        this.question = checkedQuestion;
+        this.category = checkedCategory;
+        this.keywords = checkedKeywords;
+        this.sortOrder = checkedOrder;
+    }
+
     /** 开放当前修订版的官方解答。 */
     public void publish() {
         publishStatus = PublishStatus.PUBLISHED;
@@ -65,5 +78,10 @@ public final class FaqItem extends AuditedAggregate {
     /** 将问答退出公开列表及搜索结果。 */
     public void withdraw() {
         publishStatus = PublishStatus.UNPUBLISHED;
+    }
+
+    /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */
+    public @Nullable CityCode cityCode() {
+        return cityCode;
     }
 }

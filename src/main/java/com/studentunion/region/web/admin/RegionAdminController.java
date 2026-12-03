@@ -1,0 +1,79 @@
+package com.studentunion.region.web.admin;
+
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.studentunion.region.application.admin.RegionAdminService;
+import com.studentunion.region.application.admin.view.AdminCity;
+import com.studentunion.region.application.admin.view.AdminDistrict;
+import com.studentunion.region.infrastructure.AdminRegionReader;
+import com.studentunion.shared.domain.CityCode;
+
+/** 站点运营由管理员完成，操作归属只取显式编码。 */
+@RestController
+@RequestMapping("/api/v1/admin/regions/cities")
+class RegionAdminController {
+    private final AdminRegionReader reads;
+    private final RegionAdminService writes;
+
+    RegionAdminController(AdminRegionReader reads, RegionAdminService writes) {
+        this.reads = reads;
+        this.writes = writes;
+    }
+
+    @GetMapping
+    List<AdminCity> cities(@RequestParam(required = false) @Nullable String cityCode) {
+        return reads.cities(cityCode == null ? null : new CityCode(cityCode));
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    AdminCity create(@Valid @RequestBody CityCreation request) {
+        return writes.createCity(new CityCode(request.code()), request.name(), request.siteDomain(),
+                request.supportContactUrl(), request.enabled(), request.sortOrder(), request.expectedVersion());
+    }
+
+    @PutMapping("/{cityCode}")
+    AdminCity edit(@PathVariable String cityCode, @Valid @RequestBody CityRevision request) {
+        return writes.editCity(new CityCode(cityCode), request.name(), request.siteDomain(),
+                request.supportContactUrl(), request.sortOrder(), request.expectedVersion());
+    }
+
+    @PatchMapping("/{cityCode}/status")
+    AdminCity changeCityStatus(@PathVariable String cityCode, @Valid @RequestBody CityStatusChange request) {
+        return writes.status(new CityCode(cityCode), request.enabled(), request.expectedVersion(), request.reason());
+    }
+
+    @GetMapping("/{cityCode}/districts")
+    List<AdminDistrict> adminDistricts(@PathVariable String cityCode) {
+        return reads.districts(new CityCode(cityCode));
+    }
+
+    @PostMapping("/{cityCode}/districts")
+    @ResponseStatus(HttpStatus.CREATED)
+    AdminDistrict createDistrict(@PathVariable String cityCode, @Valid @RequestBody DistrictCreation request) {
+        return writes.createDistrict(new CityCode(cityCode), request.code(), request.name(),
+                request.enabled(), request.sortOrder(), request.expectedVersion());
+    }
+
+    @PutMapping("/{cityCode}/districts/{districtId}")
+    AdminDistrict editDistrict(@PathVariable String cityCode, @PathVariable UUID districtId,
+            @Valid @RequestBody DistrictRevision request) {
+        return writes.editDistrict(new CityCode(cityCode), districtId, request.name(), request.enabled(),
+                request.sortOrder(), request.expectedVersion());
+    }
+}

@@ -18,6 +18,7 @@ class ApiDocumentationConfig {
         return api -> {
             BrowserApiDocumentation.apply(api, sessionCookie);
             RecordNullability.apply(api, routes.getHandlerMethods().values());
+            AdminWriteDocumentation.apply(api);
         };
     }
 }

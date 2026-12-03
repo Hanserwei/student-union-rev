@@ -15,7 +15,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
-import com.studentunion.shared.security.ReviewCityAuthorization;
+import com.studentunion.shared.security.ReviewCityAuthorizer;
 
 /** 授权到城市及报告的审核员只能读取有效、就绪的预览，成功和拒绝均记录审计。 */
 @Service
@@ -23,11 +23,11 @@ public class ReviewPreviewReader {
     private final JdbcClient jdbc;
     private final BinaryObjectStorage objects;
     private final EvidenceAuditLog audit;
-    private final ReviewCityAuthorization authorization;
+    private final ReviewCityAuthorizer authorization;
     private final Clock clock;
 
     ReviewPreviewReader(JdbcClient jdbc, BinaryObjectStorage objects, EvidenceAuditLog audit,
-            ReviewCityAuthorization authorization, Clock clock) {
+            ReviewCityAuthorizer authorization, Clock clock) {
         this.jdbc = jdbc;
         this.objects = objects;
         this.audit = audit;

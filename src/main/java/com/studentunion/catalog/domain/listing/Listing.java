@@ -22,11 +22,13 @@ import com.studentunion.catalog.domain.profile.ListingContact;
 import com.studentunion.catalog.domain.profile.ListingMedia;
 import com.studentunion.catalog.domain.profile.ListingOffer;
 import com.studentunion.catalog.domain.profile.ListingProfile;
+import com.studentunion.shared.domain.AccessLevel;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
+import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 人物档案是资料、报价、联系方式、媒体及审核结论的并发边界。公开资料变更后必须重新核验。 */
@@ -199,6 +201,110 @@ public final class Listing extends AuditedAggregate {
     /** 主动下架时保留当前资料的核验结论，以支持重新发布。 */
     public void unpublish() {
         publishStatus = PublishStatus.UNPUBLISHED;
+    }
+
+
+    /** 对象级授权和操作审计使用聚合本身的城市。 */
+    public CityCode cityCode() {
+        return cityCode;
+    }
+
+    /** 返回当前对外使用的编号。 */
+    public String displayCode() {
+        return displayCode;
+    }
+
+    /** 返回当前资料所属行政区。 */
+    public UUID districtId() {
+        return district.value();
+    }
+
+    /** 返回本版资料的不可变快照。 */
+    public ListingProfile profile() {
+        return profile;
+    }
+
+    /** 营业状态独立于审核与发布。 */
+    public AvailabilityStatus availabilityStatus() {
+        return availabilityStatus;
+    }
+
+    /** 返回最近一次有效或已撤销核验的时间。 */
+    public @Nullable Instant complianceVerifiedAt() {
+        return complianceVerifiedAt;
+    }
+
+    /** 核验人仅供后台工作台显示。 */
+    public @Nullable String complianceVerifiedBy() {
+        return complianceVerifiedBy;
+    }
+
+    /** 返回最后一次进入公开状态的时间。 */
+    public @Nullable Instant publishedAt() {
+        return publishedAt;
+    }
+
+    /** 报价快照不可通过集合引用修改。 */
+    public Set<ListingOffer> offers() {
+        return Set.copyOf(offers);
+    }
+
+    /** 后台读取已提交审核的联系入口。 */
+    public Set<ListingContact> contacts() {
+        return Set.copyOf(contacts);
+    }
+
+    /** 区分访问级别后交付对应媒体投影。 */
+    public Set<ListingMedia> media() {
+        return Set.copyOf(media);
+    }
+
+    /** 仅暴露关联字典标识。 */
+    public Set<UUID> tagIds() {
+        return tags.stream().map(tag -> tag.tagId().getId()).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** 仅返回本档案的历史别名。 */
+    public Set<String> aliasCodes() {
+        return aliases.stream().map(ListingCodeAlias::aliasCode).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** 运营整包提交只覆盖公开封面，私有实拍有独立的文件生命周期。 */
+    public void replacePublicMedia(Set<ListingMedia> publicMedia) {
+        if (publicMedia.stream().anyMatch(item -> item.accessLevel() != AccessLevel.PUBLIC)) {
+            throw new IllegalArgumentException("公开媒体集合仅接受公开封面");
+        }
+        Set<ListingMedia> updated = new HashSet<>(publicMedia);
+        media.stream().filter(item -> item.accessLevel() == AccessLevel.MEMBER_ONLY).forEach(updated::add);
+        replaceMedia(updated);
+    }
+
+    /** 新素材必须重新核验被摄主体和授权。 */
+    public void addMemberMedia(ListingMedia item) {
+        if (item.accessLevel() != AccessLevel.MEMBER_ONLY || media.stream().anyMatch(m -> m.id().equals(item.id()))) {
+            throw new IllegalArgumentException("需要独立的会员素材标识");
+        }
+        Set<ListingMedia> updated = new HashSet<>(media);
+        updated.add(item);
+        replaceMedia(updated);
+    }
+
+    /** 移除本档案拥有的会员实拍，公开封面和其他档案的媒体均按不存在处理。 */
+    public void removeMemberMedia(UUID mediaId) {
+        Set<ListingMedia> updated = new HashSet<>(media);
+        if (!updated.removeIf(item -> item.accessLevel() == AccessLevel.MEMBER_ONLY && item.id().equals(mediaId))) {
+            throw new ResourceNotFoundException("档案实拍不存在");
+        }
+        replaceMedia(updated);
+    }
+
+    /** 删除旧链接映射；当前编号不属于别名集合。 */
+    public void forgetLegacyCode(String code) {
+        Set<ListingCodeAlias> updated = new HashSet<>(aliases);
+        if (!updated.remove(new ListingCodeAlias(cityCode, code))) {
+            throw new ResourceNotFoundException("历史编号不存在");
+        }
+        aliases = Set.copyOf(updated);
     }
 
     private void requireNewReview() {

@@ -1,0 +1,60 @@
+package com.studentunion.catalog.infrastructure.gallery;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.Set;
+
+import com.studentunion.shared.error.BusinessException;
+
+/** 根据容器签名选择服务端扩展名，文件名和上传方提供的 MIME 不参与判定。 */
+final class GalleryFileFormat {
+    private static final byte[] PNG = HexFormat.of().parseHex("89504e470d0a1a0a");
+    private static final byte[] JPEG = HexFormat.of().parseHex("ffd8ff");
+    private static final byte[] EBML = HexFormat.of().parseHex("1a45dfa3");
+    private static final byte[] WEBM_TYPE = HexFormat.of().parseHex("4282847765626d");
+    private static final Set<String> MP4_BRANDS = Set.of("isom", "iso2", "iso3", "iso4", "iso5", "iso6",
+            "mp41", "mp42", "avc1", "dash", "M4V ", "MSNV");
+
+    private GalleryFileFormat() {
+    }
+
+    static String extension(byte[] data, String mediaType) {
+        return switch (mediaType) {
+            case "IMAGE" -> image(data);
+            case "VIDEO" -> video(data);
+            default -> throw new BusinessException("实拍类型仅支持 IMAGE 或 VIDEO");
+        };
+    }
+
+    private static String image(byte[] data) {
+        if (matches(data, 0, JPEG)) return "jpg";
+        if (matches(data, 0, PNG)) return "png";
+        if (ascii(data, 0, "GIF87a") || ascii(data, 0, "GIF89a")) return "gif";
+        if (ascii(data, 0, "RIFF") && ascii(data, 8, "WEBP")) return "webp";
+        throw new BusinessException("实拍或缩略图缺少受支持的图像格式签名");
+    }
+
+    private static String video(byte[] data) {
+        if (data.length >= 16 && ascii(data, 4, "ftyp")
+                && MP4_BRANDS.contains(new String(data, 8, 4, StandardCharsets.US_ASCII))) {
+            return "mp4";
+        }
+        // EBML 也用于 Matroska，继续核对头部的 DocType 元素以区分 WebM。
+        if (matches(data, 0, EBML)) {
+            for (int i = 4; i < Math.min(4096, data.length); i++) {
+                if (matches(data, i, WEBM_TYPE)) return "webm";
+            }
+        }
+        throw new BusinessException("实拍缺少受支持的视频容器签名");
+    }
+
+    private static boolean ascii(byte[] data, int offset, String signature) {
+        return matches(data, offset, signature.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static boolean matches(byte[] data, int offset, byte[] signature) {
+        return offset + signature.length <= data.length
+                && Arrays.equals(data, offset, offset + signature.length, signature, 0, signature.length);
+    }
+}

@@ -3,15 +3,20 @@ package com.studentunion.catalog.domain.profile;
 import java.time.LocalDate;
 import java.util.Objects;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.PersistenceCreator;
 
 import com.studentunion.catalog.domain.CatalogValues;
 
 /** 一次核验覆盖的公开资料快照。年龄可在草稿中暂缺，负面核验和年龄未知都不能通过发布守卫。 */
-public record ListingProfile(String stageName, String landmark, String profileSummary, @Nullable Integer age,
-        String serviceDescription, boolean verifiedBadge, @Nullable Integer heightCm, @Nullable String weightDescription,
-        @Nullable String cupDescription, @Nullable LocalDate publicVerifiedOn) {
+public record ListingProfile(@NotBlank String stageName, @NotNull String landmark, @NotNull String profileSummary,
+        @Min(18) @Nullable Integer age, @NotNull String serviceDescription, boolean verifiedBadge,
+        @Positive @Nullable Integer heightCm, @Nullable String weightDescription, @Nullable String cupDescription,
+        @Nullable LocalDate publicVerifiedOn) {
 
     /** 没有额外展示授权或历史属性时保留空值。 */
     public ListingProfile(String stageName, String landmark, String profileSummary, @Nullable Integer age,

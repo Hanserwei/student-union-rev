@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -60,6 +61,11 @@ class MediaIsolationPersistenceTests {
     static void storage(DynamicPropertyRegistry properties) {
         properties.add("app.media.private-evidence-root", () -> temp.resolve("private").toString());
         properties.add("app.review.reviewer-cities[" + REVIEWER_ID + "][0]", CD::value);
+    }
+
+    @BeforeEach
+    void enableReviewSite() {
+        jdbc.sql("INSERT INTO city (code, name, site_domain) VALUES ('cd', '成都', 'cd.example.org') ON CONFLICT DO NOTHING").update();
     }
 
     @Autowired ReviewEvidenceUploads uploads;

@@ -15,7 +15,7 @@ class CityHeaderOpenApiConfig {
     @Bean
     OpenApiCustomizer cityHeaderDocumentation() {
         return api -> api.getPaths().forEach((path, item) -> {
-            if (path.startsWith("/api/v1/")) {
+            if (path.startsWith("/api/v1/") && !path.startsWith("/api/v1/admin/")) {
                 item.addParametersItem(new HeaderParameter().name(CityContextResolver.CITY_HEADER)
                         .description("城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。")
                         .schema(new StringSchema().example("cd")));

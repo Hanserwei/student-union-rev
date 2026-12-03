@@ -7,7 +7,7 @@ import java.util.Objects;
  * 错误码供客户端稳定识别，描述必须适合公开响应并排除敏感信息。
  */
 public abstract sealed class DomainException extends RuntimeException
-        permits BusinessException, ResourceNotFoundException, ForbiddenException, ConflictException, ServiceUnavailableException {
+        permits BusinessException, ResourceNotFoundException, ForbiddenException, ConflictException, ContentTooLargeException, ServiceUnavailableException {
 
     private final ErrorCode code;
 

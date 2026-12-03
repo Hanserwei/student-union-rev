@@ -1,0 +1,63 @@
+package com.studentunion.catalog.application.admin.listing;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
+import com.studentunion.catalog.domain.listing.Listing;
+import com.studentunion.catalog.domain.listing.ListingRepository;
+import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.AggregateVersions;
+
+/** 档案写用例共用的对象范围与持久化边界，调用者在事务中完成领域行为。 */
+@Component
+public final class ListingWorkspace {
+    private final ListingRepository listings;
+    private final AdminAuditRecorder audit;
+
+    ListingWorkspace(ListingRepository listings, AdminAuditRecorder audit) {
+        this.listings = listings;
+        this.audit = audit;
+    }
+
+    /** 运营路径通过唯一标识定位档案，审核路径必须同时限定已获授权的城市。 */
+    public Listing require(UUID id, @Nullable CityCode city) {
+        return (city == null ? listings.findById(id) : listings.findByIdAndCityCode(id, city))
+                .orElseThrow(() -> new ResourceNotFoundException("档案不存在"));
+    }
+
+    /** 先验证对象归属，再比较客户端版本，避免向其他城市暴露版本信息。 */
+    public Listing edit(UUID id, @Nullable CityCode city, long version) {
+        Listing listing = require(id, city);
+        AggregateVersions.require(listing, version);
+        return listing;
+    }
+
+    /** 仅在聚合成功保存后记录操作，二者随外层事务一起提交或回滚。 */
+    public ListingChangeResult save(Listing listing, CurrentUser actor, String action, @Nullable String reason) {
+        return save(listing, actor, action, reason, null);
+    }
+
+    /** 实拍变更的审计仅保留服务端媒体标识，永不序列化素材载荷与文件路径。 */
+    ListingChangeResult save(Listing listing, CurrentUser actor, String action, @Nullable String reason,
+            @Nullable UUID mediaId) {
+        ListingChangeResult result = ListingChangeResult.from(listings.save(listing));
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("version", result.version());
+        detail.put("publishStatus", result.publishStatus());
+        detail.put("complianceStatus", result.complianceStatus());
+        detail.put("availabilityStatus", listing.availabilityStatus());
+        if (mediaId != null) {
+            detail.put("mediaId", mediaId);
+        }
+        audit.record(actor, "catalog", action, "LISTING", listing.id().toString(), listing.cityCode(), reason, detail);
+        return result;
+    }
+}

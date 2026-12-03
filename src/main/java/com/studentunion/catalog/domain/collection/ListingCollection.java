@@ -24,7 +24,7 @@ public final class ListingCollection extends AuditedAggregate {
 
     @Id private final UUID id;
     private final CityCode cityCode;
-    private final String slug;
+    private String slug;
     private String title;
     private String description;
     private @Nullable String coverUrl;
@@ -43,6 +43,21 @@ public final class ListingCollection extends AuditedAggregate {
         this.slug = CatalogPath.segment(slug);
         this.ruleMode = Objects.requireNonNull(ruleMode, "匹配方式");
         configure(title, description, coverUrl, sortOrder);
+    }
+
+    /** 全站唯一标识供审计和后台定位使用。 */
+    public UUID id() {
+        return id;
+    }
+
+    /** 专区创建后归属固定，手工选入关系使用同城复合外键。 */
+    public CityCode cityCode() {
+        return cityCode;
+    }
+
+    /** 同一城市内调整公开入口路径，由数据库唯一键裁决并发冲突。 */
+    public void changeSlug(String slug) {
+        this.slug = CatalogPath.segment(slug);
     }
 
     /** 维护专区入口卡片。封面可空，前端据此展示无图入口。 */

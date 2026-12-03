@@ -12,7 +12,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 
-/** 报告审核与私有凭证共用的服务端城市授权。审核员只可处理分配城市，管理员可处理各城市。 */
+/** 静态审核城市分配配置，当前请求的授权由 {@link ReviewCityAuthorizer} 统一决策。 */
 @ConfigurationProperties("app.review")
 public record ReviewCityAuthorization(@DefaultValue Map<UUID, Set<String>> reviewerCities) {
 
@@ -23,7 +23,11 @@ public record ReviewCityAuthorization(@DefaultValue Map<UUID, Set<String>> revie
                         .collect(Collectors.toUnmodifiableSet())));
     }
 
-    /** 核对服务端主体的审核角色与城市分配，调用方仍须将目标对象限定在同一城市。 */
+    /**
+     * 仅计算历史静态配置，保留旧调用兼容性。
+     * @deprecated 业务读写应使用 {@link ReviewCityAuthorizer} 核对动态分配与站点启用状态。
+     */
+    @Deprecated(forRemoval = false)
     public boolean mayReview(CurrentUser actor, CityCode city) {
         if (!actor.hasAnyRole(ActorRole.REVIEWER, ActorRole.ADMIN)) {
             return false;

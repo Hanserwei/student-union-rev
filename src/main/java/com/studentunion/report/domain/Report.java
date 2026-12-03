@@ -39,6 +39,7 @@ public final class Report extends AuditedAggregate {
     private final boolean anonymous;
     @Embedded.Empty private final ReportContent content;
     private final int evidenceCount;
+    private boolean pinned;
     private boolean hasVerifiedEvidence;
     private boolean authorizedMediaBonus;
     private @Nullable Instant verifiedAt;
@@ -89,6 +90,32 @@ public final class Report extends AuditedAggregate {
     /** 返回审核阶段，撤销合规后仍保留历史通过的事实。 */
     public ReviewStatus reviewStatus() {
         return reviewStatus;
+    }
+
+    /** 审核与运营审计以报告持久化的城市为准。 */
+    public CityCode cityCode() {
+        return cityCode;
+    }
+
+    /** 当前有效的合规结论，用于审核工作台复查。 */
+    public ComplianceStatus complianceStatus() {
+        return complianceStatus;
+    }
+
+    /** 返回当前运营置顶标记。 */
+    public boolean pinned() {
+        return pinned;
+    }
+
+    /**
+     * 调整仍具备公开资格的报告在 C 端列表中的优先级。
+     * @throws ConflictException 报告待审、被驳回或已撤销合规
+     */
+    public void pin(boolean pinned) {
+        if (!isPublic()) {
+            throw new ConflictException("仅可调整已通过且合规有效报告的置顶状态");
+        }
+        this.pinned = pinned;
     }
 
     /** 判断本报告是否满足自身公开条件；查询仍须核实档案与城市可见性。 */
@@ -164,6 +191,7 @@ public final class Report extends AuditedAggregate {
                 requireReason(reason), now);
         complianceStatus = ComplianceStatus.REVOKED;
         publishedAt = null;
+        pinned = false;
         hasVerifiedEvidence = false;
         events.add(decision);
         return decision;

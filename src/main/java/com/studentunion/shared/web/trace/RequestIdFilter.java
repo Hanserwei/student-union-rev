@@ -45,6 +45,12 @@ public final class RequestIdFilter extends OncePerRequestFilter {
         return id;
     }
 
+    /** 业务审计沿用当前分派的追踪标识，非 HTTP 的用例调用独立分配服务端标识。 */
+    public static String currentOrNew() {
+        @Nullable String traceId = MDC.get(MDC_KEY);
+        return traceId != null ? traceId : UUID.randomUUID().toString();
+    }
+
     @Override
     protected boolean shouldNotFilterAsyncDispatch() {
         // 异步重新分派时复用请求属性中的 UUID，并恢复该线程的日志追踪上下文。

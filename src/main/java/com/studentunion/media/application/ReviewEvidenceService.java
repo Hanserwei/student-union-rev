@@ -24,7 +24,7 @@ import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ErrorCode;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.security.CurrentUserResolver;
-import com.studentunion.shared.security.ReviewCityAuthorization;
+import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.shared.web.city.CityContextHolder;
 
 /** 协调跨模块的凭证归属变更，以及审核角色、城市授权和报告归属三重读取约束。 */
@@ -36,11 +36,11 @@ class ReviewEvidenceService implements ReviewEvidencePort {
     private final EvidenceMetadataReader reader;
     private final EvidenceAuditLog audit;
     private final CurrentUserResolver actors;
-    private final ReviewCityAuthorization authorization;
+    private final ReviewCityAuthorizer authorization;
     private final Clock clock;
 
     ReviewEvidenceService(MediaAssetRepository assets, EvidenceMetadataReader reader, EvidenceAuditLog audit,
-            CurrentUserResolver actors, ReviewCityAuthorization authorization, Clock clock) {
+            CurrentUserResolver actors, ReviewCityAuthorizer authorization, Clock clock) {
         this.assets = assets;
         this.reader = reader;
         this.audit = audit;

@@ -9,6 +9,13 @@ import jakarta.validation.ConstraintViolationException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.relational.core.conversion.DbActionExecutionException;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -28,6 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ContentTooLargeException;
 import com.studentunion.shared.error.DomainException;
 import com.studentunion.shared.error.ErrorCode;
 import com.studentunion.shared.error.ForbiddenException;
@@ -39,6 +47,10 @@ import com.studentunion.shared.web.trace.RequestIdFilter;
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private static final RequestMatcher OPERATIONS = new OrRequestMatcher(
+            PathPatternRequestMatcher.pathPattern("/api/v1/admin/**"),
+            PathPatternRequestMatcher.pathPattern("/api/v1/review/**"));
 
     private final ProblemResponses problems;
 
@@ -52,6 +64,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case BusinessException ignored -> HttpStatus.BAD_REQUEST;
             case ResourceNotFoundException ignored -> HttpStatus.NOT_FOUND;
             case ForbiddenException ignored -> HttpStatus.FORBIDDEN;
+            case ContentTooLargeException ignored -> HttpStatus.CONTENT_TOO_LARGE;
             case ConflictException ignored -> HttpStatus.CONFLICT;
             case ServiceUnavailableException ignored -> HttpStatus.SERVICE_UNAVAILABLE;
         };
@@ -79,6 +92,27 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<ProblemDetail> handleAuthentication(HttpServletRequest request) {
         return response(problems.authenticationRequired(request));
+    }
+
+    /** JDBC 可能把数据库报告的并发写入或唯一键冲突包装为聚合动作异常。 */
+    @ExceptionHandler({DataAccessException.class, DbActionExecutionException.class})
+    ResponseEntity<ProblemDetail> handlePersistence(RuntimeException failure, HttpServletRequest request) {
+        for (@Nullable Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof OptimisticLockingFailureException || cause instanceof DuplicateKeyException) {
+                return response(problems.create(request, HttpStatus.CONFLICT, ErrorCode.CONFLICT,
+                        "记录已存在或版本已变更，请重新读取后再提交"));
+            }
+        }
+        return handleUnexpected(failure, request);
+    }
+
+    /** 后台编辑用例复用聚合构造与值对象校验，参数错误只返回安全的输入提示。 */
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ProblemDetail> handleInvalidArgument(IllegalArgumentException invalid, HttpServletRequest request) {
+        if (OPERATIONS.matches(request)) {
+            return response(validationProblem(RequestIdFilter.getOrCreate(request), List.of()));
+        }
+        return handleUnexpected(invalid, request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -150,6 +184,9 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private ProblemDetail rejectedProblem(String traceId, HttpStatusCode status) {
+        if (status.isSameCodeAs(HttpStatus.CONTENT_TOO_LARGE)) {
+            return problems.create(traceId, status, ErrorCode.CONTENT_TOO_LARGE, "文件超过上传容量限制", List.of());
+        }
         if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) {
             return problems.create(traceId, status, ErrorCode.RESOURCE_NOT_FOUND,
                     "The requested resource was not found.", List.of());

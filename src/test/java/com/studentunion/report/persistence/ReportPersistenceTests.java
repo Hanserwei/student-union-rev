@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import jakarta.servlet.http.Cookie;
+
+import org.springframework.http.MediaType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,7 @@ import com.studentunion.report.domain.form.ReportContent;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
@@ -38,6 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -94,9 +100,17 @@ class ReportPersistenceTests {
     void pinnedAndAnonymousProjection() throws Exception {
         UUID pinned = submit(AUTHOR, true);
         reviews.approve(pinned, CITY, REVIEWER, true, false);
-        jdbc.sql("UPDATE report SET pinned=true WHERE id=?").param(pinned).update();
         UUID named = submit(AUTHOR, false);
         reviews.approve(named, CITY, REVIEWER, true, false);
+        long version = reviewReads.detail(pinned, CITY, REVIEWER).version();
+        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
+
+        mvc.perform(patch("/api/v1/admin/reports/{id}/pin", pinned)
+                        .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())).cookie(token)
+                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pinned\":true,\"expectedVersion\":%d}".formatted(version)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 1));
 
         mvc.perform(get(LIST)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(2))
@@ -123,11 +137,13 @@ class ReportPersistenceTests {
         assertThat(jdbc.sql("SELECT decision FROM report_review_event WHERE report_id=?")
                 .param(id).query(String.class).single()).isEqualTo("APPROVE");
         assertThat(publicationCount(id)).isOne();
+        assertThat(auditActions(id)).containsExactly("REPORT_APPROVED");
 
         TestTransaction.flagForRollback();
         TestTransaction.end();
 
         assertThat(publicationCount(id)).isZero();
+        assertThat(auditActions(id)).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM report_review_event WHERE report_id=?")
                 .param(id).query(Long.class).single()).isZero();
     }
@@ -210,6 +226,79 @@ class ReportPersistenceTests {
                 .andExpect(jsonPath("$.verification.displayLabel").value("核验小组"));
         assertThat(jdbc.sql("SELECT authorized_media_bonus FROM report_review_event WHERE report_id=?")
                 .param(receipt.reportId()).query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
+    @DisplayName("按已通过和档案检索复查对象，撤销后可重建决策历史与当日工作量")
+    void reviewHistoryAfterRevocation() throws Exception {
+        UUID id = submit(AUTHOR, false);
+        reviews.approve(id, CITY, REVIEWER, true, false);
+        long version = reviewReads.detail(id, CITY, REVIEWER).version();
+        UUID listingId = reviewReads.detail(id, CITY, REVIEWER).listingId();
+        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
+
+        mvc.perform(get("/api/v1/review/reports").with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName()))
+                        .param("reviewStatus", "APPROVED").param("complianceStatus", "VERIFIED")
+                        .param("listingId", listingId.toString()).param("hasEvidence", "false").param("pinned", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].reportId").value(id.toString()))
+                .andExpect(jsonPath("$.items[0].version").value(version));
+
+        mvc.perform(post("/api/v1/review/reports/{id}/revoke", id)
+                        .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())).cookie(token)
+                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"授权撤回\",\"expectedVersion\":%d}".formatted(version)))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/v1/review/reports/{id}/events", id)
+                        .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].decision").value("APPROVE"))
+                .andExpect(jsonPath("$[1].decision").value("REVOKE_COMPLIANCE"))
+                .andExpect(jsonPath("$[1].reason").value("授权撤回"));
+        assertThat(auditActions(id)).containsExactlyInAnyOrder("REPORT_APPROVED", "REPORT_COMPLIANCE_REVOKED");
+        assertThat(reviewReads.stats(CITY, REVIEWER).approvedTodayCount()).isOne();
+        assertThat(reviewReads.stats(CITY, REVIEWER).revokedCount()).isOne();
+    }
+
+    @Test
+    @DisplayName("已通过的版本变化使旧页面置顶返回 409，冲突不产生运营流水")
+    void staleVersionDoesNotPin() throws Exception {
+        UUID id = submit(AUTHOR, false);
+        long stale = reviewReads.detail(id, CITY, REVIEWER).version();
+        reviews.approve(id, CITY, REVIEWER, true, false);
+        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
+
+        mvc.perform(patch("/api/v1/admin/reports/{id}/pin", id)
+                        .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())).cookie(token)
+                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pinned\":true,\"expectedVersion\":%d}".formatted(stale)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+        assertThat(auditActions(id)).containsExactly("REPORT_APPROVED");
+    }
+
+    @Test
+    @DisplayName("在置顶命令里显式传入异城时统一返回 404")
+    void wrongPinCity() throws Exception {
+        UUID id = submit(AUTHOR, false);
+        reviews.approve(id, CITY, REVIEWER, true, false);
+        long version = reviewReads.detail(id, CITY, REVIEWER).version();
+        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
+
+        mvc.perform(patch("/api/v1/admin/reports/{id}/pin", id)
+                        .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())).cookie(token)
+                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pinned\":true,\"cityCode\":\"cq\",\"expectedVersion\":%d}".formatted(version)))
+                .andExpect(status().isNotFound());
+
+        assertThat(auditActions(id)).containsExactly("REPORT_APPROVED");
+    }
+
+    private List<String> auditActions(UUID id) {
+        return jdbc.sql("SELECT action FROM admin_audit_log WHERE target_type='REPORT' AND target_id=?")
+                .param(id.toString()).query(String.class).list();
     }
 
     private long publicationCount(UUID id) {

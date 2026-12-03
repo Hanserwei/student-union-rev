@@ -1,0 +1,57 @@
+package com.studentunion.shared.web.openapi;
+
+import java.math.BigDecimal;
+import java.util.Iterator;
+import java.util.Set;
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.media.IntegerSchema;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.ObjectSchema;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.parameters.Parameter;
+
+/** 补齐 MVC 与 OpenAPI 对运营表单字段位置以及按 HTTP 方法变化的版本要求的表达差异。 */
+final class AdminWriteDocumentation {
+    private static final String UPLOAD = "/api/v1/admin/listings/{listingId}/real-shots";
+    private static final Set<String> MULTIPART_FIELDS = Set.of("mediaType", "sortOrder", "expectedVersion", "cityCode");
+
+    private AdminWriteDocumentation() {
+    }
+
+    static void apply(OpenAPI api) {
+        api.getPaths().forEach((path, item) -> {
+            if (UPLOAD.equals(path) && item.getPost() != null) {
+                describeFormFields(item.getPost());
+            }
+            if (path.startsWith("/api/v1/admin/content/") && item.getPut() != null) {
+                requireExpectedVersion(item.getPut());
+            }
+        });
+    }
+
+    /** Servlet 将 multipart 文本控件暴露为请求参数，客户端生成器需将它们写进表单正文。 */
+    private static void describeFormFields(Operation upload) {
+        Schema<?> form = upload.getRequestBody().getContent().get("multipart/form-data").getSchema();
+        for (Iterator<Parameter> fields = upload.getParameters().iterator(); fields.hasNext();) {
+            Parameter field = fields.next();
+            if ("query".equals(field.getIn()) && MULTIPART_FIELDS.contains(field.getName())) {
+                form.addProperty(field.getName(), field.getSchema());
+                if (Boolean.TRUE.equals(field.getRequired())) {
+                    form.addRequiredItem(field.getName());
+                }
+                fields.remove();
+            }
+        }
+    }
+
+    /** CMS 创建与整包修订复用稿件字段，只有修订的请求体必须提供非空已读版本。 */
+    private static void requireExpectedVersion(Operation update) {
+        MediaType json = update.getRequestBody().getContent().get("application/json");
+        var version = new ObjectSchema();
+        version.addProperty("expectedVersion", new IntegerSchema().format("int64").minimum(BigDecimal.ZERO));
+        version.addRequiredItem("expectedVersion");
+        json.setSchema(new Schema<>().addAllOfItem(json.getSchema()).addAllOfItem(version));
+    }
+}

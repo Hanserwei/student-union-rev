@@ -1,0 +1,147 @@
+package com.studentunion.region.web.admin;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.studentunion.region.application.admin.RegionAdminService;
+import com.studentunion.region.domain.City;
+import com.studentunion.region.domain.CityRepository;
+import com.studentunion.region.domain.District;
+import com.studentunion.region.domain.DistrictRepository;
+import com.studentunion.region.infrastructure.AdminRegionReader;
+import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.security.CurrentUserResolver;
+import com.studentunion.shared.web.testsupport.CsrfTestTokens;
+import com.studentunion.shared.web.testsupport.TestEndpointsController;
+import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
+
+import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(RegionAdminController.class)
+@Import({WebSliceTestConfig.class, TestEndpointsController.class, RegionAdminService.class, CurrentUserResolver.class})
+@DisplayName("后台城市与行政区管理")
+class RegionAdminWebTests {
+    private static final String CITIES = "/api/v1/admin/regions/cities";
+    private static final String ADMIN = "00000000-0000-0000-0000-000000000001";
+    private static final CityCode CD = new CityCode("cd");
+
+    @Autowired MockMvc mvc;
+    @MockitoBean AdminRegionReader reads;
+    @MockitoBean AdminAuditRecorder audit;
+    @MockitoBean CityRepository cities;
+    @MockitoBean DistrictRepository districts;
+
+    @ParameterizedTest
+    @CsvSource({"MEMBER,''", "REVIEWER,''", "MEMBER,/cd/districts", "REVIEWER,/cd/districts"})
+    @DisplayName("会员和审核员均不能浏览运营目录")
+    void rejectsOtherRoles(ActorRole role, String path) throws Exception {
+        mvc.perform(get(CITIES + path).with(user(ADMIN).roles(role.roleName())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("游客不能浏览城市配置")
+    void rejectsGuest() throws Exception {
+        mvc.perform(get(CITIES)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("操作城市只取显式参数，忽略请求中的站点头")
+    void usesExplicitFilter() throws Exception {
+        mvc.perform(get(CITIES).param("cityCode", "cd").header(CITY_HEADER, "cq")
+                        .with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isOk());
+        verify(reads).cities(CD);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/cd/districts"})
+    @DisplayName("持有效 CSRF 的审核员仍无创建权限")
+    void rejectsReviewerWrites(String path) throws Exception {
+        mvc.perform(withCsrf(post(CITIES + path), ActorRole.REVIEWER)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("管理员未提交 SPA 令牌时无法创建城市")
+    void rejectsMissingCsrf() throws Exception {
+        mvc.perform(post(CITIES).with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("创建新站点不能声称已有持久化版本")
+    void rejectsCreateWithExistingVersion() throws Exception {
+        mvc.perform(withCsrf(post(CITIES), ActorRole.ADMIN).contentType("application/json").content("""
+                        {"code":"cd","name":"成都","siteDomain":"cd.example.org","enabled":true,"sortOrder":0,"expectedVersion":7}
+                        """))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
+    @DisplayName("缺少 expectedVersion 的站点修订返回 400")
+    void requiresVersion() throws Exception {
+        mvc.perform(withCsrf(put(CITIES + "/cd"), ActorRole.ADMIN)
+                        .contentType("application/json").content("""
+                                {"name":"成都站","siteDomain":"cd.example.org","sortOrder":0}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    @DisplayName("存储版本已变化时返回可重试的 409")
+    void staleCity() throws Exception {
+        City city = new City(CD, "成都", "cd.example.org", null, true, 0);
+        ReflectionTestUtils.setField(city, "version", 2L);
+        when(cities.findById(CD)).thenReturn(Optional.of(city));
+
+        mvc.perform(withCsrf(put(CITIES + "/cd"), ActorRole.ADMIN)
+                        .contentType("application/json").content("""
+                                {"name":"成都站","siteDomain":"cd.example.org","sortOrder":0,"expectedVersion":1}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
+    @DisplayName("异城行政区在版本判断之前统一返回 404")
+    void deniesCrossCityDistrict() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(districts.findById(id)).thenReturn(Optional.of(new District(id, new CityCode("cq"), "jb", "江北", true, 0)));
+
+        mvc.perform(withCsrf(put(CITIES + "/cd/districts/{id}", id), ActorRole.ADMIN)
+                        .contentType("application/json").content("""
+                                {"name":"编辑","enabled":true,"sortOrder":0,"expectedVersion":1}
+                                """))
+                .andExpect(status().isNotFound());
+    }
+
+    private MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder request, ActorRole role) throws Exception {
+        Cookie csrf = CsrfTestTokens.issue(mvc);
+        return request.cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).with(user(ADMIN).roles(role.roleName()));
+    }
+}

@@ -123,6 +123,16 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
+    @DisplayName("后台上传声明 409 与 413，后台列表不声明隐式城市头")
+    void documentsAdminWrites() {
+        String upload = "$.paths['/api/v1/admin/listings/{listingId}/real-shots'].post.responses";
+        client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
+                .jsonPath(upload + "['409']").exists()
+                .jsonPath(upload + "['413']").exists()
+                .jsonPath("$.paths['/api/v1/admin/audit-logs'].parameters").doesNotExist();
+    }
+
+    @Test
     @DisplayName("空的最高出价与公开封面通过 OpenAPI 3.1 null 联合类型表示")
     void documentsNullableProperties() {
         client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
@@ -131,10 +141,10 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V12 顺序执行并建立发布、浏览、会话、凭证与资金索引")
+    @DisplayName("V1 至 V13 顺序执行并建立发布、浏览、会话、凭证与资金索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",
@@ -146,7 +156,7 @@ class FlywayAndModulithPersistenceTests {
                         "media_asset_orphan_idx", "report_public_listing_idx", "report_author_idx",
                         "points_ledger_user_time_idx", "reputation_event_user_time_idx", "speech_daily_stat_order_idx",
                         "speech_daily_ranking_user_idx", "auction_session_due_idx", "auction_bid_board_idx",
-                        "auction_participant_state_idx");
+                        "auction_participant_state_idx", "admin_audit_time_idx", "admin_audit_target_idx", "admin_audit_actor_idx");
     }
 
     @Test

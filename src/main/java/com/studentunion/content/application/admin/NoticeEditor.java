@@ -1,0 +1,67 @@
+package com.studentunion.content.application.admin;
+
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.studentunion.content.application.admin.draft.NoticeDraft;
+import com.studentunion.content.application.admin.view.ContentRevision;
+import com.studentunion.content.domain.notice.SiteNotice;
+import com.studentunion.content.domain.notice.SiteNoticeRepository;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.AggregateVersions;
+
+/** 通知条的运营写事务，与内容版本及后台审计记录一并提交。 */
+@Service
+@Transactional
+public class NoticeEditor {
+    private final SiteNoticeRepository items;
+    private final ContentEditContext context;
+
+    NoticeEditor(SiteNoticeRepository items, ContentEditContext context) {
+        this.items = items;
+        this.context = context;
+    }
+
+    /** 按请求中的城市创建通知条，首次保存由仓储分配初始版本。 */
+    public ContentRevision create(NoticeDraft draft) {
+        AggregateVersions.requireNew(draft.expectedVersion());
+        UUID id = UUID.randomUUID();
+        @Nullable CityCode city = context.city(draft.cityCode());
+        SiteNotice item = new SiteNotice(id, city, draft.title(), draft.summary(), draft.content(), draft.startsAt(),
+                draft.endsAt(), Boolean.TRUE.equals(draft.enabled()), draft.sortOrder(), draft.links());
+        return save(id, item, "NOTICE_CREATED");
+    }
+
+    /** 核对原稿所属范围及编辑版本，再替换内容并暂停展示。 */
+    public ContentRevision edit(UUID id, NoticeDraft draft) {
+        SiteNotice item = find(id);
+        context.editing(item, item.cityCode(), draft.cityCode(), draft.expectedVersion());
+        item.revise(draft.title(), draft.summary(), draft.content(), draft.links());
+        item.reschedule(draft.startsAt(), draft.endsAt(), draft.sortOrder());
+        return save(id, item, "NOTICE_UPDATED");
+    }
+
+    /** 确认有效窗口后显式启停，修订后的通知须通过本入口重新启用。 */
+    public ContentRevision status(UUID id, @Nullable String cityCode, long version, boolean enabled) {
+        SiteNotice item = find(id);
+        context.changing(item, item.cityCode(), cityCode, version);
+        if (enabled) {
+            item.enable();
+        } else {
+            item.disable();
+        }
+        return save(id, item, "NOTICE_STATUS_CHANGED");
+    }
+
+    private SiteNotice find(UUID id) {
+        return items.findById(id).orElseThrow(() -> new ResourceNotFoundException("通知条不存在"));
+    }
+
+    private ContentRevision save(UUID id, SiteNotice item, String action) {
+        return context.recorded(id, item.cityCode(), "NOTICE", action, items.save(item));
+    }
+}

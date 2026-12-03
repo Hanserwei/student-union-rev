@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -20,6 +21,14 @@ import com.studentunion.shared.web.problem.ProblemResponses;
 // 紧随请求追踪过滤器并早于 Security，保证城市格式错误也具有统一的请求标识与错误响应。
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 final class CityContextFilter extends OncePerRequestFilter {
+
+    private static final PathPatternRequestMatcher ADMIN = PathPatternRequestMatcher.pathPattern("/api/v1/admin/**");
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        // 后台按显式查询条件或目标资源定位城市，浏览器遗留的城市头不参与解析。
+        return ADMIN.matches(request);
+    }
 
     private final CityContextResolver resolver;
     private final ProblemResponses problems;

@@ -87,4 +87,9 @@ public final class SiteNotice extends AuditedAggregate {
     public void disable() {
         enabled = false;
     }
+
+    /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */
+    public @Nullable CityCode cityCode() {
+        return cityCode;
+    }
 }

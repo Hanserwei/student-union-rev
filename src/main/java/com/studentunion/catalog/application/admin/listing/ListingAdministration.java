@@ -1,0 +1,117 @@
+package com.studentunion.catalog.application.admin.listing;
+
+import java.time.Clock;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.studentunion.catalog.AvailabilityStatus;
+import com.studentunion.catalog.application.admin.listing.view.AdminListingDetail;
+import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
+import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
+import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
+import com.studentunion.catalog.domain.listing.Listing;
+import com.studentunion.catalog.infrastructure.admin.listing.AdminListingReader;
+import com.studentunion.region.RegionQueryPort;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.error.BusinessException;
+
+/** 档案运营以显式城市创建和修订资料；状态与编号操作使用路径中的唯一档案标识。 */
+@Service
+@Transactional
+public class ListingAdministration {
+    private final ListingWorkspace workspace;
+    private final RegionQueryPort regions;
+    private final AdminListingReader reader;
+    private final Clock clock;
+
+    ListingAdministration(ListingWorkspace workspace, RegionQueryPort regions, AdminListingReader reader, Clock clock) {
+        this.workspace = workspace;
+        this.regions = regions;
+        this.reader = reader;
+        this.clock = clock;
+    }
+
+    /** 按显式筛选取得运营列表，不传城市时覆盖全站。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<AdminListingRow> search(AdminListingFilter filter, PageQuery page) {
+        return reader.search(filter, page);
+    }
+
+    /** 同一快照内读取档案与全部从属资料。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public AdminListingDetail detail(UUID id, @Nullable CityCode city) {
+        return AdminListingDetail.from(workspace.require(id, city));
+    }
+
+    /** 创建当前城市的待核验草稿，客户端无法指定核验与发布状态。 */
+    public ListingChangeResult create(String displayCode, ListingRevision revision, CurrentUser actor) {
+        Listing listing = Listing.draft(revision.city(), displayCode, revision.district(), revision.profile());
+        revise(listing, revision);
+        return workspace.save(listing, actor, "LISTING_CREATED", null);
+    }
+
+    /** 整包更新保留会员私有素材并使当前公开授权失效。 */
+    public ListingChangeResult update(UUID id, long version, ListingRevision revision, CurrentUser actor) {
+        Listing listing = workspace.edit(id, revision.city(), version);
+        revise(listing, revision);
+        return workspace.save(listing, actor, "LISTING_UPDATED", null);
+    }
+
+    private void revise(Listing listing, ListingRevision revision) {
+        regions.requireEnabledDistrict(revision.city(), revision.district().value());
+        if (!reader.allTagsExist(revision.tagIds())) {
+            throw new BusinessException("档案标签不存在");
+        }
+        listing.reviseProfile(revision.district(), revision.profile());
+        listing.replaceOffers(revision.offers());
+        listing.replaceContacts(revision.contacts());
+        listing.replacePublicMedia(revision.publicMedia());
+        listing.replaceTags(revision.tagIds());
+    }
+
+    /** 营业状态更新不要求重新核验授权。 */
+    public ListingChangeResult availability(UUID id, long version, AvailabilityStatus status, @Nullable CityCode city,
+            CurrentUser actor) {
+        return change(id, city, version, actor, "LISTING_AVAILABILITY_CHANGED", null, l -> l.changeAvailability(status));
+    }
+
+    /** 改号同时保留旧路径，编号变更触发重审。 */
+    public ListingChangeResult rename(UUID id, long version, String code, @Nullable CityCode city, CurrentUser actor) {
+        return change(id, city, version, actor, "LISTING_RENAMED", null, l -> l.rename(code));
+    }
+
+    /** 记录导入或恢复的历史路径。 */
+    public ListingChangeResult addAlias(UUID id, long version, String alias, @Nullable CityCode city, CurrentUser actor) {
+        return change(id, city, version, actor, "LISTING_ALIAS_ADDED", null, l -> l.rememberLegacyCode(alias));
+    }
+
+    /** 删除属于本档案的别名。 */
+    public ListingChangeResult removeAlias(UUID id, long version, String alias, @Nullable CityCode city, CurrentUser actor) {
+        return change(id, city, version, actor, "LISTING_ALIAS_REMOVED", null, l -> l.forgetLegacyCode(alias));
+    }
+
+    /** 使用当前 UTC 时间首次发布或恢复已核验档案。 */
+    public ListingChangeResult publish(UUID id, long version, @Nullable CityCode city, CurrentUser actor) {
+        return change(id, city, version, actor, "LISTING_PUBLISHED", null, l -> l.publish(clock.instant()));
+    }
+
+    /** 主动下架的原因随发布状态写入审计，核验结论保留。 */
+    public ListingChangeResult unpublish(UUID id, long version, String reason, @Nullable CityCode city, CurrentUser actor) {
+        return change(id, city, version, actor, "LISTING_UNPUBLISHED", reason, Listing::unpublish);
+    }
+
+    private ListingChangeResult change(UUID id, @Nullable CityCode city, long version, CurrentUser actor, String action,
+            @Nullable String reason, Consumer<Listing> mutation) {
+        Listing listing = workspace.edit(id, city, version);
+        mutation.accept(listing);
+        return workspace.save(listing, actor, action, reason);
+    }
+}
