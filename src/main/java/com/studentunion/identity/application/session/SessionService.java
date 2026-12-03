@@ -36,9 +36,10 @@ public class SessionService {
     public String issue(UUID userId, ClientContext client) {
         String raw = OpaqueTokens.generate();
         Instant now = clock.instant();
+        // 与治理事务的账号排他锁互斥。停用提交后的登录会重新检查 ACTIVE，旧会话不会在恢复后复活。
         int created = jdbc.sql("""
                 INSERT INTO user_session(id,user_id,token_hash,created_at,last_seen_at,expires_at,user_agent,ip_address)
-                SELECT ?, a.id, ?, ?, ?, ?, ?, ? FROM user_account a WHERE a.id=? AND a.status='ACTIVE'
+                SELECT ?, a.id, ?, ?, ?, ?, ?, ? FROM user_account a WHERE a.id=? AND a.status='ACTIVE' FOR SHARE OF a
                 """).params(UUID.randomUUID(), OpaqueTokens.hash(raw), Timestamp.from(now), Timestamp.from(now),
                         Timestamp.from(now.plus(properties.lifetime())),
                         client.userAgent(), client.clientIp(), userId).update();

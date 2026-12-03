@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V13 的表结构，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V15 的表结构，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -26,7 +26,7 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 
 前端可直接使用仓库中的 [OpenAPI 3.1 契约](docs/openapi-v1.json)。快照使用同源服务地址；开发模式下也可从运行实例的 `/v3/api-docs` 获取。写请求遵循下文的 Cookie 与 CSRF 流程。
 
-后台运营和审核工作台使用独立路由，城市范围、版本校验、私有文件和各模块接口见[管理端第一阶段](docs/ARCHITECTURE.md#管理端第一阶段phase-b1)。
+后台运营和审核工作台使用独立路由。城市范围、版本校验和私有文件见[管理端第一阶段](docs/ARCHITECTURE.md#管理端第一阶段phase-b1)。会员治理、人工调账、运营配置和竞拍交割见[管理端第二阶段](docs/ARCHITECTURE.md#管理端第二阶段phase-b2)。
 
 ## 浏览 API
 

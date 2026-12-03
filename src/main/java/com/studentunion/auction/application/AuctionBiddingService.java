@@ -1,5 +1,6 @@
 package com.studentunion.auction.application;
 
+import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import com.studentunion.identity.PublicAuthorSummary;
 import com.studentunion.identity.UserProfileLookup;
 import com.studentunion.incentive.PointsAccountPort;
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
@@ -57,6 +59,11 @@ public class AuctionBiddingService {
         int extension = session.acceptBid(userId, amount, now);
         // 同场全部写入均持场次锁，可以基于锁内读取的冻结额安全求差。
         long delta = amount - participants.frozen(auctionId, userId);
+        // 退款审计以 Long 记录整场总额。普通金额的上界已能证明安全，仅对大额场次读取精确汇总。
+        if (session.needsHoldTotalCheck()
+                && participants.heldPointsTotal(auctionId).compareTo(BigInteger.valueOf(Long.MAX_VALUE - delta)) > 0) {
+            throw new ConflictException("本次新增冻结将超出整场可核算的退款总额");
+        }
         UUID bidId = UUID.randomUUID();
         points.freezeForAuction(userId, auctionId, bidId, delta, "auction-freeze:" + bidId);
         BidReceipt receipt = new BidReceipt(bidId, amount, delta, amount, extension, session.effectiveEndsAt(), now);

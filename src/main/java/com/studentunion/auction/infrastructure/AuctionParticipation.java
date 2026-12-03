@@ -1,5 +1,6 @@
 package com.studentunion.auction.infrastructure;
 
+import java.math.BigInteger;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import com.studentunion.auction.application.view.BidReceipt;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.ParticipantHold;
+import com.studentunion.shared.error.ConflictException;
 
 /** 保存场内出价与冻结状态。写方法由已持有场次行锁的事务调用。 */
 @Repository
@@ -23,6 +25,14 @@ public class AuctionParticipation {
     public long frozen(UUID auctionId, UUID userId) {
         return jdbc.sql("SELECT frozen_points FROM auction_participant_hold WHERE auction_id=? AND user_id=?")
                 .params(auctionId, userId).query(Long.class).optional().orElse(0L);
+    }
+
+    /** PostgreSQL 汇总 BIGINT 返回 NUMERIC，旧场次跨会员的冻结总额可能超出单个 Long。 */
+    public BigInteger heldPointsTotal(UUID auctionId) {
+        return jdbc.sql("""
+                SELECT coalesce(sum(frozen_points),0) FROM auction_participant_hold
+                WHERE auction_id=? AND settlement_state='HELD'
+                """).param(auctionId).query((rs, i) -> rs.getBigDecimal(1).toBigIntegerExact()).single();
     }
 
     /** 追加不可改价的历史出价，并将个人冻结汇总更新到此次最高出价。 */
@@ -40,14 +50,24 @@ public class AuctionParticipation {
                 """).params(auctionId, userId, receipt.bidAmount(), receipt.totalFrozenForSession()).update();
     }
 
-    /** 按数据库 UUID 升序取得待结算冻结，不同场次按同序锁住积分账户。 */
+    /**
+     * 按数据库 UUID 升序取得全部待结算冻结，不同场次按同序锁住积分账户。
+     * @throws ConflictException 旧持仓缺少同会员、同金额的出价凭据，无法安全交割
+     */
     public List<ParticipantHold> held(UUID auctionId) {
         return jdbc.sql("""
                 SELECT h.user_id, b.id AS bid_id, h.frozen_points FROM auction_participant_hold h
-                JOIN auction_bid b ON b.auction_id=h.auction_id AND b.bid_amount=h.highest_bid_amount
+                LEFT JOIN auction_bid b ON b.auction_id=h.auction_id AND b.bid_amount=h.highest_bid_amount
                     AND b.bidder_user_id=h.user_id
                 WHERE h.auction_id=? AND h.settlement_state='HELD' ORDER BY h.user_id
-                """).param(auctionId).query(ParticipantHold.class).list();
+                """).param(auctionId).query((rs, i) -> {
+                    // V9 没有持仓到原出价的外键。必须保留无匹配的行，否则场次关闭后仍可能遗留冻结。
+                    UUID bidId = rs.getObject("bid_id", UUID.class);
+                    if (bidId == null) {
+                        throw new ConflictException("场内持仓缺少匹配的出价凭据，请先核对出价与资金记录");
+                    }
+                    return new ParticipantHold(rs.getObject("user_id", UUID.class), bidId, rs.getLong("frozen_points"));
+                }).list();
     }
 
     /** 成功入账后释放场内冻结，保留曾经承诺的最高出价供历史页展示。 */

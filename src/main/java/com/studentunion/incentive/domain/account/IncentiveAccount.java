@@ -55,6 +55,48 @@ public final class IncentiveAccount extends AuditedAggregate {
         reputationScore = Math.addExact(reputationScore, amount);
     }
 
+    /**
+     * 增记可用积分，保留日后将全部冻结担保退回可用余额的空间。
+     * @throws BusinessException 金额非正或入账后总积分超过 BIGINT 上限
+     */
+    public void creditAvailablePoints(long amount) {
+        requireCreditCapacity(amount, availablePoints + frozenPoints);
+        availablePoints += amount;
+    }
+
+    /**
+     * 从当前可用积分扣减，竞拍冻结担保只可由对应场次释放或核销。
+     * @throws BusinessException 金额非正或可用积分不足
+     */
+    public void debitAvailablePoints(long amount) {
+        requireFunds(amount, availablePoints, "可用积分不足");
+        availablePoints -= amount;
+    }
+
+    /**
+     * 订正信誉余额。人工信誉变更仅影响本账，奖励另行入账。
+     * @throws BusinessException 金额非正或入账后信誉溢出
+     */
+    public void creditReputation(long amount) {
+        requireCreditCapacity(amount, reputationScore);
+        reputationScore += amount;
+    }
+
+    /**
+     * 订正已入账的信誉。
+     * @throws BusinessException 金额非正或信誉余额不足
+     */
+    public void debitReputation(long amount) {
+        requireFunds(amount, reputationScore, "信誉余额不足");
+        reputationScore -= amount;
+    }
+
+    private static void requireCreditCapacity(long amount, long balance) {
+        if (amount <= 0 || amount > Long.MAX_VALUE - balance) {
+            throw new BusinessException("入账金额必须为正数且变动后余额不能溢出");
+        }
+    }
+
     /** 登记一篇首次通过的报告，返回包含该篇在内的累计篇数以匹配里程碑。 */
     public int countApprovedReport() {
         approvedReportCount = Math.incrementExact(approvedReportCount);
@@ -92,7 +134,7 @@ public final class IncentiveAccount extends AuditedAggregate {
 
     private static void requireFunds(long amount, long balance, String insufficient) {
         if (amount <= 0) {
-            throw new BusinessException("积分金额必须为正数");
+            throw new BusinessException("变动金额必须为正数");
         }
         if (balance < amount) {
             throw new BusinessException(insufficient);

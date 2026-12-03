@@ -57,16 +57,17 @@ public class SpeechRankingService {
 
     /**
      * 固化已经结束的 UTC 日期。日期锁覆盖重跑与最后一次统计同步，事务回滚允许整日重试。
+     * @return 仅首次成功结算返回 true，重跑沿用既有回执
      * @throws BusinessException 统计日期尚未结束
      */
     @Transactional
-    public void settleDailyRanking(LocalDate statDate) {
+    public boolean settleDailyRanking(LocalDate statDate) {
         if (!statDate.isBefore(LocalDate.now(clock))) {
             throw new BusinessException("只能结算已结束的 UTC 统计日");
         }
         store.lockDay(statDate);
         if (store.isClosed(statDate)) {
-            return;
+            return false;
         }
         store.clearProvisionalRanks(statDate);
         Instant now = clock.instant();
@@ -82,5 +83,6 @@ public class SpeechRankingService {
             store.record(new SpeechRank(statDate, user, speaker.rankPosition(), speaker.messageCount(), points), now);
         }
         store.close(statDate, now);
+        return true;
     }
 }

@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -32,6 +33,11 @@ import com.studentunion.incentive.application.ranking.view.DailyRankingView;
 import com.studentunion.incentive.application.ranking.view.LeaderboardView;
 import com.studentunion.incentive.application.ranking.SpeechRankingQueryService;
 import com.studentunion.incentive.application.ranking.SpeechRankingService;
+import com.studentunion.incentive.application.ranking.RankingAdminService;
+import com.studentunion.incentive.application.ranking.view.AdminRankingDay;
+import com.studentunion.incentive.application.ranking.view.RankingSettlement;
+import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.BusinessException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +55,7 @@ class SpeechRankingPersistenceTests {
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
     private static final Instant NOW = Instant.parse("2026-01-10T10:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2026, 1, 10);
+    @Autowired RankingAdminService admin;
     @Autowired SpeechRankingService ranking;
     @Autowired IncentiveSyncService sync;
     @Autowired SpeechRankingQueryService queries;
@@ -185,6 +192,55 @@ class SpeechRankingPersistenceTests {
         UUID user = member(true);
         assertThatThrownBy(() -> ranking.syncHourly(TODAY, user, 10, NOW.minusSeconds(86400)))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("管理员查看未结算日时按有效名次分页，总数覆盖其他页")
+    void pagesLiveRanks() {
+        UUID first = member(true);
+        UUID second = member(true);
+        ranking.syncHourly(TODAY, first, 9, NOW);
+        ranking.syncHourly(TODAY, second, 5, NOW);
+
+        AdminRankingDay day = admin.day(TODAY, PageQuery.of(1, 1));
+
+        assertThat(day.settled()).isFalse();
+        assertThat(day.settledAt()).isNull();
+        assertThat(day.participantCount()).isEqualTo(2);
+        assertThat(day.rankings().items()).singleElement().satisfies(row -> {
+            assertThat(row.userId()).isEqualTo(second);
+            assertThat(row.rankPosition()).isEqualTo(2);
+            assertThat(row.rewardPoints()).isZero();
+        });
+    }
+
+    @Test
+    @WithMockUser(username = "00000000-0000-0000-0000-000000000123", roles = "ADMIN")
+    @DisplayName("手动补结重放沿用首次的时间与人数，奖励和审计各一条")
+    void adminSettlementIsAuditedOnce() {
+        LocalDate date = TODAY.minusDays(31);
+        UUID speaker = member(true);
+        ranking.syncHourly(date, speaker, 7, NOW);
+
+        RankingSettlement first = admin.settle(date);
+        RankingSettlement replay = admin.settle(date);
+        AdminRankingDay closed = admin.day(date, PageQuery.of(0));
+
+        assertThat(first.alreadySettled()).isFalse();
+        assertThat(replay.alreadySettled()).isTrue();
+        assertThat(replay.settledAt()).isEqualTo(first.settledAt());
+        assertThat(replay.settledCount()).isOne();
+        assertThat(closed.settled()).isTrue();
+        assertThat(closed.rankings().items()).singleElement().satisfies(row -> assertThat(row.rewardPoints()).isEqualTo(100));
+        assertThat(accounts.getStanding(speaker).availablePoints()).isEqualTo(100);
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action='RANKING_SETTLED' AND target_id=?")
+                .param(date.toString()).query(Integer.class).single()).isOne();
+    }
+
+    @Test
+    @DisplayName("当前 UTC 自然日的手动补结返回业务冲突")
+    void deniesPrematureAdminSettlement() {
+        assertThatThrownBy(() -> admin.settle(TODAY)).isInstanceOf(ConflictException.class);
     }
 
     private UUID member(boolean bound) {

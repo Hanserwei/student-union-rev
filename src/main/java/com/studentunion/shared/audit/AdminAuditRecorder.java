@@ -2,6 +2,10 @@ package com.studentunion.shared.audit;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -34,13 +38,14 @@ public class AdminAuditRecorder {
     }
 
     /**
-     * 记录已认证操作者和目标。detail 仅接收白名单内的状态、布尔决定、版本和对象 UUID。
+     * 记录已认证操作者和目标。detail 按键校验值域，防止业务请求或敏感数据被整包留存。
      * @throws IllegalArgumentException 结构化详情包含未获准留存的键或类型
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(CurrentUser actor, String module, String action, String targetType, String targetId,
             @Nullable CityCode city, @Nullable String reason, Map<String, ?> detail) {
-        detail.forEach(AdminAuditRecorder::checkAttribute);
+        Map<String, Object> safeDetail = new HashMap<>();
+        detail.forEach((key, value) -> safeDetail.put(key, checkAttribute(key, value)));
         String roles = actor.roles().stream().map(ActorRole::roleName).sorted().collect(Collectors.joining(","));
         jdbc.sql("""
                 INSERT INTO admin_audit_log (id, actor_user_id, actor_roles, module, action, target_type, target_id,
@@ -50,23 +55,77 @@ public class AdminAuditRecorder {
                 """).param("id", UUID.randomUUID()).param("actor", UUID.fromString(Objects.requireNonNull(actor.principalId())))
                 .param("roles", roles).param("module", module).param("action", action)
                 .param("type", targetType).param("target", targetId).param("city", city == null ? null : city.value())
-                .param("reason", reason).param("detail", json.writeValueAsString(detail))
+                .param("reason", reason).param("detail", json.writeValueAsString(safeDetail))
                 .param("trace", RequestIdFilter.currentOrNew()).param("at", Timestamp.from(clock.instant())).update();
     }
 
-    // 只允许各业务明确列举的字段和值，防止序列化整个请求、凭据、文件元数据或私有路径。
-    private static void checkAttribute(String key, Object value) {
+    /** 只序列化校验后的值快照，避免集合或业务枚举的自定义序列化附带私有数据。 */
+    static Object checkAttribute(String key, Object value) {
+        if (key.equals("roles") && value instanceof Collection<?> roles && !roles.isEmpty()) {
+            return roles.stream().map(item -> {
+                if (!(item instanceof ActorRole role) || role == ActorRole.GUEST) {
+                    throw rejected();
+                }
+                return role.roleName();
+            }).distinct().sorted().toList();
+        }
+        if (key.equals("grantedCities") && value instanceof Collection<?> cities) {
+            return cities.stream().map(AdminAuditRecorder::city).distinct().sorted().toList();
+        }
+        Object name = value instanceof Enum<?> state ? state.name() : value;
         boolean valid = switch (key) {
             case "version" -> value instanceof Long || value instanceof Integer;
-            case "mediaId", "eventId" -> value instanceof UUID;
+            case "mediaId", "eventId", "ledgerEntryId", "winnerUserId" -> value instanceof UUID;
             case "pinned", "enabled", "complianceVerified", "evidenceVerified", "authorizedMediaBonus" -> value instanceof Boolean;
             case "publishStatus", "complianceStatus", "availabilityStatus" ->
-                    Set.of("DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
-                            "OPEN", "RESTING", "UNKNOWN").contains(value instanceof Enum<?> state ? state.name() : value);
+                    named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
+                            "OPEN", "RESTING", "UNKNOWN");
+            case "accountStatus" -> named(name, "ACTIVE", "SUSPENDED");
+            case "provider" -> named(name, "TELEGRAM");
+            case "adjustmentKind" -> named(name, "POINTS", "REPUTATION");
+            case "direction" -> named(name, "CREDIT", "DEBIT");
+            case "amount" -> value instanceof Long amount && amount > 0;
+            case "statDate" -> date(value);
+            case "revokedSessionCount", "settledCount", "refundedCount" ->
+                    value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
+            case "tierLevel" -> value instanceof Integer tier && tier >= 1 && tier <= 4;
+            case "auctionStatus" -> named(name, "SCHEDULED", "ACTIVE", "SETTLED", "CANCELLED");
+            case "refundedPointsTotal" -> value instanceof Long total && total >= 0;
             default -> false;
         };
         if (!valid) {
-            throw new IllegalArgumentException("审计详情字段未获准留存");
+            throw rejected();
+        }
+        return name;
+    }
+
+    private static IllegalArgumentException rejected() {
+        return new IllegalArgumentException("审计详情字段未获准留存");
+    }
+
+    private static boolean named(Object name, String... allowed) {
+        return name instanceof String && Set.of(allowed).contains(name);
+    }
+
+    private static String city(Object value) {
+        return switch (value) {
+            case CityCode code -> code.value();
+            case String code -> new CityCode(code).value();
+            case null, default -> throw rejected();
+        };
+    }
+
+    private static boolean date(Object value) {
+        if (value instanceof LocalDate) {
+            return true;
+        }
+        if (!(value instanceof String text)) {
+            return false;
+        }
+        try {
+            return LocalDate.parse(text).toString().equals(text);
+        } catch (DateTimeParseException invalid) {
+            return false;
         }
     }
 }

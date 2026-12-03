@@ -38,6 +38,14 @@ public class TelegramBindings {
     public void bind(UUID owner, TelegramProfile profile) {
         Instant now = clock.instant();
         Timestamp verified = Timestamp.from(now);
+        // 绑定也改变治理详情。先锁住账号并推进版本，使旧详情上的解绑命令不能删除新绑定。
+        int active = jdbc.sql("""
+                UPDATE user_account SET version=version+1, modified_at=?, modified_by=?
+                WHERE id=? AND status='ACTIVE'
+                """).params(verified, owner.toString(), owner).update();
+        if (active == 0) {
+            throw new ConflictException("账号当前不能绑定 Telegram");
+        }
         int inserted = jdbc.sql("""
                 INSERT INTO external_identity(id,user_id,provider,external_user_id,external_username,external_display_name,
                     external_avatar_url,verified_at,created_at,modified_at,created_by,modified_by)

@@ -4,7 +4,7 @@ package com.studentunion.auction.application.browse;
 public enum LobbyTab {
     /** 已开始且仍可受理出价。 */
     ACTIVE,
-    /** 已经结算或已到截止。 */
+    /** 已经结算、已经取消或已到截止。 */
     ENDED,
     /** 所有已公布场次。 */
     ALL

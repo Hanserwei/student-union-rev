@@ -71,21 +71,37 @@ public class IncentiveJournal {
 
     /** 记录聚合实际发生的双向差额与终值，同一分录的冻结和可用两端始终一起写入。 */
     public void appendPoints(PointsStanding before, PointsStanding after, PointsEntryType type, PostingReference ref) {
+        appendPoints(before, after, type, ref, type.description());
+    }
+
+    /** 追加指定业务说明，返回实际的分录标识，供人工订正回执与审计关联。 */
+    public UUID appendPoints(PointsStanding before, PointsStanding after, PointsEntryType type, PostingReference ref,
+            String description) {
+        UUID entryId = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO points_ledger (id,user_id,entry_type,available_delta,frozen_delta,available_balance_after,
                     frozen_balance_after,idempotency_key,reference_type,reference_id,description,occurred_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-                """).params(UUID.randomUUID(), after.userId(), type.name(), after.availablePoints() - before.availablePoints(),
+                """).params(entryId, after.userId(), type.name(), after.availablePoints() - before.availablePoints(),
                         after.frozenPoints() - before.frozenPoints(), after.availablePoints(), after.frozenPoints(),
-                        ref.key(), type.referenceType(), ref.referenceId(), type.description(), Timestamp.from(ref.occurredAt())).update();
+                        ref.key(), type.referenceType(), ref.referenceId(), description, Timestamp.from(ref.occurredAt())).update();
+        return entryId;
     }
 
     /** 信誉使用独立流水，只保存信誉增量和变更后的信誉值。 */
     public void appendReputation(PointsStanding after, ReputationEventType type, long delta, PostingReference ref) {
+        appendReputation(after, type, delta, ref, type.description());
+    }
+
+    /** 记录有符号信誉差额及说明，并返回用于追踪的不可变分录标识。 */
+    public UUID appendReputation(PointsStanding after, ReputationEventType type, long delta, PostingReference ref,
+            String description) {
+        UUID entryId = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO reputation_event (id,user_id,event_type,delta,balance_after,idempotency_key,
                     reference_type,reference_id,description,occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?)
-                """).params(UUID.randomUUID(), after.userId(), type.name(), delta, after.reputationScore(), ref.key(),
-                        type.referenceType(), ref.referenceId(), type.description(), Timestamp.from(ref.occurredAt())).update();
+                """).params(entryId, after.userId(), type.name(), delta, after.reputationScore(), ref.key(),
+                        type.referenceType(), ref.referenceId(), description, Timestamp.from(ref.occurredAt())).update();
+        return entryId;
     }
 }

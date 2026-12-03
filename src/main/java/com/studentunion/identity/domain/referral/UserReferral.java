@@ -26,14 +26,14 @@ public final class UserReferral extends AuditedAggregate {
     private final AggregateReference<UserAccount, UUID> inviterUserId;
     private final AggregateReference<UserAccount, UUID> inviteeUserId;
     private final String inviteCodeUsed;
-    private String status;
+    private ReferralStatus status;
     private @Nullable Instant qualifiedAt;
     @Transient private @Nullable ReferralQualifiedEvent event;
 
     @PersistenceCreator
     UserReferral(UUID id, AggregateReference<UserAccount, UUID> inviterUserId,
             AggregateReference<UserAccount, UUID> inviteeUserId, String inviteCodeUsed,
-            String status, @Nullable Instant qualifiedAt) {
+            ReferralStatus status, @Nullable Instant qualifiedAt) {
         if (inviterUserId.equals(inviteeUserId)) {
             throw new BusinessException("不能邀请自己");
         }
@@ -48,13 +48,13 @@ public final class UserReferral extends AuditedAggregate {
     /** 创建尚未完成 Telegram 绑定的邀请；自邀会被拒绝。 */
     public static UserReferral pending(UUID inviter, UUID invitee, String code) {
         return new UserReferral(UUID.randomUUID(), AggregateReference.to(inviter), AggregateReference.to(invitee),
-                code, "PENDING_TELEGRAM_BINDING", null);
+                code, ReferralStatus.PENDING_TELEGRAM_BINDING, null);
     }
 
     /** 首次确认已绑定时生效并登记事件；重复确认不会再次发放资格。 */
     public void qualify(boolean telegramBound, Instant now) {
         if (telegramBound && qualifiedAt == null) {
-            status = "QUALIFIED";
+            status = ReferralStatus.QUALIFIED;
             qualifiedAt = now;
             event = new ReferralQualifiedEvent(UUID.randomUUID(), now, id, inviterUserId.getId(), inviteeUserId.getId());
         }

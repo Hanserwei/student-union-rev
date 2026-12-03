@@ -1,0 +1,168 @@
+package com.studentunion.auction.application;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
+import com.studentunion.auction.application.admin.AuctionChangeReceipt;
+import com.studentunion.auction.application.admin.AuctionConfiguration;
+import com.studentunion.auction.domain.AuctionRules;
+import com.studentunion.auction.domain.AuctionSession;
+import com.studentunion.auction.domain.AuctionSessions;
+import com.studentunion.auction.domain.AuctionStatus;
+import com.studentunion.auction.domain.ParticipantHold;
+import com.studentunion.auction.infrastructure.AuctionParticipation;
+import com.studentunion.incentive.PointsAccountPort;
+import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.AggregateVersions;
+
+/** 场次治理与会员出价、定时结算共用场次行锁。资金、持仓、场次与操作审计一并提交。 */
+@Service
+@Transactional
+public class AuctionAdminService {
+    private final AuctionSessions sessions;
+    private final AuctionParticipation participants;
+    private final PointsAccountPort points;
+    private final AuctionSettlementService settlement;
+    private final AdminAuditRecorder audit;
+    private final Clock clock;
+
+    AuctionAdminService(AuctionSessions sessions, AuctionParticipation participants, PointsAccountPort points,
+            AuctionSettlementService settlement, AdminAuditRecorder audit, Clock clock) {
+        this.sessions = sessions;
+        this.participants = participants;
+        this.points = points;
+        this.settlement = settlement;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    /**
+     * 默认保存为待上架场次；直接上架同样受截止时间约束。
+     * @throws BusinessException 初始状态不是待上架或已上架
+     */
+    public AuctionChangeReceipt create(AuctionConfiguration config, AuctionStatus initialStatus,
+            @Nullable Long expectedVersion, CurrentUser actor) {
+        AggregateVersions.requireNew(expectedVersion);
+        AuctionSession session = AuctionSession.schedule(config.title(), config.itemDescription(), config.rulesText(),
+                config.noticeText(), config.coverUrl(), Objects.requireNonNullElse(config.rules(), AuctionRules.DEFAULTS),
+                config.startsAt(), config.scheduledEndsAt());
+        switch (initialStatus) {
+            case ACTIVE -> session.activate(clock.instant());
+            case SCHEDULED -> { }
+            default -> throw new BusinessException("新建场次只能选择待上架或已上架");
+        }
+        return save(session, "AUCTION_CREATED", actor);
+    }
+
+    /**
+     * 更新场次配置并保留未显式替换的规则。
+     * @throws ConflictException 版本已变更、已开拍、已有出价或已关闭
+     */
+    public AuctionChangeReceipt revise(UUID id, AuctionConfiguration config, long expectedVersion, CurrentUser actor) {
+        AuctionSession session = locked(id, expectedVersion);
+        session.reviseBeforeBids(config.title(), config.itemDescription(), config.rulesText(), config.noticeText(),
+                config.coverUrl(), Objects.requireNonNullElse(config.rules(), session.rules()), config.startsAt(),
+                config.scheduledEndsAt(), clock.instant());
+        return save(session, "AUCTION_UPDATED", actor);
+    }
+
+    /**
+     * 上架当前版本的预备场次。
+     * @throws ConflictException 版本、状态或截止时间不满足上架条件
+     */
+    public AuctionChangeReceipt activate(UUID id, long expectedVersion, CurrentUser actor) {
+        AuctionSession session = locked(id, expectedVersion);
+        session.activate(clock.instant());
+        return save(session, "AUCTION_ACTIVATED", actor);
+    }
+
+    /**
+     * 取消场次并退回所有参与者的实际冻结，最高出价事实保留。
+     * @throws ConflictException 版本已变更、已结算或已取消
+     */
+    public AuctionCancellationReceipt cancel(UUID auctionId, long expectedVersion, String reason, CurrentUser actor) {
+        AuctionSession session = locked(auctionId, expectedVersion);
+        session.cancel();
+        Instant now = clock.instant();
+        // 多个场次可能同时释放同一批会员的资金。与定时结算一致，按数据库 UUID 升序取得账户锁。
+        List<ParticipantHold> held = participants.held(auctionId);
+        long total = refundableTotal(held);
+        for (ParticipantHold hold : held) {
+            UUID userId = hold.userId();
+            points.refundAuctionFreeze(userId, auctionId, hold.bidId(), hold.frozenPoints(),
+                    "auction-cancel-refund:" + auctionId + ":" + userId);
+            participants.closeHold(auctionId, userId, false, now);
+        }
+        AuctionSession saved = sessions.save(session);
+        long version = Objects.requireNonNull(saved.version());
+        audit.record(actor, "auction", "AUCTION_CANCELLED", "AUCTION", auctionId.toString(), null, reason,
+                Map.of("auctionStatus", saved.status().name(), "version", version,
+                        "refundedCount", held.size(), "refundedPointsTotal", total));
+        return new AuctionCancellationReceipt(auctionId, saved.status(), version, held.size(), total);
+    }
+
+    /**
+     * 管理员按期交割，空场也能正常关闭。
+     * @throws ConflictException 版本已变化、场次未到期或已关闭
+     */
+    public AuctionChangeReceipt settleNow(UUID auctionId, long expectedVersion, CurrentUser actor) {
+        AuctionSession session = locked(auctionId, expectedVersion);
+        if (session.status() != AuctionStatus.ACTIVE) {
+            throw new ConflictException("只有已上架且尚未结算的场次可结算");
+        }
+        if (!settlement.settleLocked(session, clock.instant())) {
+            throw new ConflictException("场次尚未到达实际截止时间");
+        }
+        AuctionChangeReceipt receipt = receipt(session);
+        Map<String, Object> detail = new HashMap<>(Map.of("version", receipt.version(), "auctionStatus", "SETTLED"));
+        UUID winner = session.highestBidderUserId();
+        if (winner != null) {
+            detail.put("winnerUserId", winner);
+        }
+        audit.record(actor, "auction", "AUCTION_SETTLED", "AUCTION", auctionId.toString(), null, null, detail);
+        return receipt;
+    }
+
+    /** 老版本允许每人冻结合法而整场合计超出 Long；在任何转账之前报告冲突，保留原有担保事实。 */
+    private static long refundableTotal(List<ParticipantHold> held) {
+        long total = 0;
+        for (ParticipantHold hold : held) {
+            if (hold.frozenPoints() > Long.MAX_VALUE - total) {
+                throw new ConflictException("历史场次退款合计超出可审计的金额上限");
+            }
+            total += hold.frozenPoints();
+        }
+        return total;
+    }
+
+    private AuctionSession locked(UUID id, long expectedVersion) {
+        AuctionSession session = sessions.lockById(id).orElseThrow(() -> new ResourceNotFoundException("找不到拍卖场次"));
+        AggregateVersions.require(session, expectedVersion);
+        return session;
+    }
+
+    private AuctionChangeReceipt save(AuctionSession session, String action, CurrentUser actor) {
+        AuctionChangeReceipt receipt = receipt(sessions.save(session));
+        audit.record(actor, "auction", action, "AUCTION", receipt.auctionId().toString(), null, null,
+                Map.of("version", receipt.version(), "auctionStatus", receipt.status().name()));
+        return receipt;
+    }
+
+    private static AuctionChangeReceipt receipt(AuctionSession session) {
+        return new AuctionChangeReceipt(session.id(), session.status(), Objects.requireNonNull(session.version()));
+    }
+}

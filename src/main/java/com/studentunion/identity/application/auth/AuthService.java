@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -62,7 +63,15 @@ public class AuthService {
         if (owner.isEmpty()) {
             return new TelegramSignIn(null, proofs.issuePending(profile), profile);
         }
-        return new TelegramSignIn(signIn(owner.get(), client), null, null);
+        SignedIn signedIn = Objects.requireNonNull(transactions.execute(status -> {
+            // 签发持有账号共享锁。在同一事务重新确认外部归属，解绑若先提交则回滚这次会话。
+            SignedIn candidate = signIn(owner.orElseThrow(), client);
+            if (!bindings.owner(profile.externalUserId()).equals(owner)) {
+                throw new BadCredentialsException("无法认证账号");
+            }
+            return candidate;
+        }));
+        return new TelegramSignIn(signedIn, null, null);
     }
 
     /** 绑定失败也会消费已使用的回调，重放核销与归属变更顺序执行，避免嵌套占用数据库连接。 */

@@ -39,8 +39,8 @@ public class AuctionBrowseReader {
     public PageResult<AuctionCard> lobby(LobbyTab tab, PageQuery page, Instant now) {
         String filter = switch (tab) {
             case ACTIVE -> OPEN;
-            case ENDED -> "(s.status='SETTLED' OR s.effective_ends_at<=:now)";
-            case ALL -> "true";
+            case ENDED -> "(s.status IN ('SETTLED','CANCELLED') OR s.status='ACTIVE' AND s.effective_ends_at<=:now)";
+            case ALL -> "s.status<>'SCHEDULED'";
         };
         String from = " FROM auction_session s WHERE " + filter;
         Map<String, Object> params = parameters(page, now);

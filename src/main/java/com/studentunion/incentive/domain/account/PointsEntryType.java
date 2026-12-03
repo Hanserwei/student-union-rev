@@ -12,6 +12,8 @@ public enum PointsEntryType {
     /** 已完成的日榜名次。 */ SPEECH_RANKING_REWARD("SPEECH_RANKING", "每日发言排行奖励"),
     /** 个人完成任务并领取。 */ TASK_REWARD("TASK", "领取任务奖励"),
     /** 活动奖励。 */ ACTIVITY_REWARD("ACTIVITY", "活动奖励"),
+    /** 管理员订正可用余额，仅追加分录。 */ MANUAL_CREDIT("INCENTIVE_ACCOUNT", "管理员调增积分"),
+    /** 管理员扣减可用余额，冻结担保保持原值。 */ MANUAL_DEBIT("INCENTIVE_ACCOUNT", "管理员调减积分"),
     /** 竞拍新增担保差额。 */ AUCTION_FREEZE("AUCTION", "竞拍差额冻结"),
     /** 未中标释放担保。 */ AUCTION_REFUND("AUCTION", "未中标返还冻结积分"),
     /** 以担保支付中标价。 */ AUCTION_SETTLE_DEDUCT("AUCTION", "中标结算扣除冻结积分");
@@ -37,6 +39,8 @@ public enum PointsEntryType {
     /** 按分录的资金方向改变聚合余额，资金不足时聚合拒绝执行。 */
     public void apply(IncentiveAccount account, long amount) {
         switch (this) {
+            case MANUAL_CREDIT -> account.creditAvailablePoints(amount);
+            case MANUAL_DEBIT -> account.debitAvailablePoints(amount);
             case AUCTION_FREEZE -> account.freeze(amount);
             case AUCTION_REFUND -> account.refund(amount);
             case AUCTION_SETTLE_DEDUCT -> account.settle(amount);

@@ -15,6 +15,8 @@ import io.swagger.v3.oas.models.parameters.Parameter;
 /** 补齐 MVC 与 OpenAPI 对运营表单字段位置以及按 HTTP 方法变化的版本要求的表达差异。 */
 final class AdminWriteDocumentation {
     private static final String UPLOAD = "/api/v1/admin/listings/{listingId}/real-shots";
+    private static final Set<String> INCENTIVE_REVISIONS = Set.of(
+            "/api/v1/admin/incentives/activities/{id}", "/api/v1/admin/incentives/tasks/{id}");
     private static final Set<String> MULTIPART_FIELDS = Set.of("mediaType", "sortOrder", "expectedVersion", "cityCode");
 
     private AdminWriteDocumentation() {
@@ -25,7 +27,7 @@ final class AdminWriteDocumentation {
             if (UPLOAD.equals(path) && item.getPost() != null) {
                 describeFormFields(item.getPost());
             }
-            if (path.startsWith("/api/v1/admin/content/") && item.getPut() != null) {
+            if (item.getPut() != null && (path.startsWith("/api/v1/admin/content/") || INCENTIVE_REVISIONS.contains(path))) {
                 requireExpectedVersion(item.getPut());
             }
         });
@@ -46,7 +48,7 @@ final class AdminWriteDocumentation {
         }
     }
 
-    /** CMS 创建与整包修订复用稿件字段，只有修订的请求体必须提供非空已读版本。 */
+    /** CMS 和激励运营创建与整包修订复用内容字段，只有修订的请求体必须提供非空已读版本。 */
     private static void requireExpectedVersion(Operation update) {
         MediaType json = update.getRequestBody().getContent().get("application/json");
         var version = new ObjectSchema();

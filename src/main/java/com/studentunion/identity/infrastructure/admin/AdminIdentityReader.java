@@ -1,0 +1,132 @@
+package com.studentunion.identity.infrastructure.admin;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.studentunion.identity.application.admin.view.AdminReferralEntry;
+import com.studentunion.identity.application.admin.view.AdminTelegramBinding;
+import com.studentunion.identity.application.admin.view.AdminUserDetail;
+import com.studentunion.identity.application.admin.view.AdminUserSummary;
+import com.studentunion.identity.domain.account.AccountStatus;
+import com.studentunion.identity.domain.referral.ReferralStatus;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.error.ResourceNotFoundException;
+
+/** 后台分页和计数共享可重复读快照；显式挑选可见字段，凭据和会话摘要从不进入投影。 */
+@Repository
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+public class AdminIdentityReader {
+    private static final String ACCOUNTS = """
+             FROM user_account a LEFT JOIN external_identity e ON e.user_id=a.id AND e.provider='TELEGRAM'
+            """;
+    private static final String USER_FILTER = """
+             WHERE (CAST(:status AS text) IS NULL OR a.status=:status)
+               AND (CAST(:bound AS boolean) IS NULL OR (e.id IS NOT NULL)=:bound)
+               AND (CAST(:role AS text) IS NULL OR EXISTS(
+                    SELECT 1 FROM user_role r WHERE r.user_id=a.id AND r.role=:role))
+               AND (CAST(:q AS text) IS NULL OR strpos(lower(a.username),lower(:q))>0
+                    OR strpos(lower(a.display_name),lower(:q))>0 OR strpos(lower(a.invite_code),lower(:q))>0
+                    OR strpos(e.external_user_id,:q)>0)
+            """;
+    private static final String SUMMARY = """
+            SELECT a.id,a.username,a.display_name,a.invite_code,a.status,a.version,a.created_at,
+                   e.id IS NOT NULL AS telegram_bound,
+                   ARRAY(SELECT r.role FROM user_role r WHERE r.user_id=a.id ORDER BY r.role) AS roles
+            """;
+    private static final String REFERRALS = """
+             FROM user_referral WHERE (CAST(:inviter AS uuid) IS NULL OR inviter_user_id=:inviter)
+                AND (CAST(:invitee AS uuid) IS NULL OR invitee_user_id=:invitee)
+                AND (CAST(:status AS text) IS NULL OR status=:status)
+            """;
+    private final JdbcClient jdbc;
+    private final Clock clock;
+
+    AdminIdentityReader(JdbcClient jdbc, Clock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    /** 在同一组筛选条件下返回总数与当前页，普通文本搜索按字面匹配而非 LIKE 通配模式。 */
+    public PageResult<AdminUserSummary> users(@Nullable String q, @Nullable AccountStatus status,
+            @Nullable ActorRole role, @Nullable Boolean telegramBound, PageQuery page) {
+        String from = ACCOUNTS + USER_FILTER;
+        String sql = SUMMARY + from + " ORDER BY a.created_at DESC,a.id DESC LIMIT :limit OFFSET :offset";
+        List<AdminUserSummary> rows = userQuery(sql, q, status, role, telegramBound)
+                .param("limit", page.size()).param("offset", page.offset()).query((rs, row) -> summary(rs)).list();
+        long count = userQuery("SELECT count(*)" + from, q, status, role, telegramBound).query(Long.class).single();
+        return new PageResult<>(rows, page, count);
+    }
+
+    /** 读取后台可见的绑定、授权及账号统计，找不到目标账号返回 404。 */
+    public AdminUserDetail detail(UUID id) {
+        String sql = SUMMARY + """
+                ,a.avatar_url,a.modified_at,e.external_user_id,e.external_username,e.external_display_name,e.verified_at,
+                ARRAY(SELECT g.city_code::text FROM reviewer_city_grant g WHERE g.user_id=a.id ORDER BY g.city_code) AS cities,
+                (SELECT count(*) FROM user_session s WHERE s.user_id=a.id AND s.revoked_at IS NULL
+                    AND s.expires_at>:now AND a.status='ACTIVE') AS sessions,
+                (SELECT count(*) FROM user_referral r WHERE r.inviter_user_id=a.id AND r.status='QUALIFIED') AS referrals,
+                (SELECT count(*) FROM user_favorite f WHERE f.user_id=a.id) AS favorites
+                """ + ACCOUNTS + " WHERE a.id=:id";
+        return jdbc.sql(sql).param("id", id).param("now", Timestamp.from(clock.instant()))
+                .query((rs, row) -> detail(rs)).optional()
+                .orElseThrow(() -> new ResourceNotFoundException("账号不存在"));
+    }
+
+    /** 邀请人与受邀人均按稳定账号标识过滤，先按创建时间再按唯一标识倒序。 */
+    public PageResult<AdminReferralEntry> referrals(@Nullable UUID inviter, @Nullable UUID invitee,
+            @Nullable ReferralStatus status, PageQuery page) {
+        String columns = "SELECT id,inviter_user_id,invitee_user_id,invite_code_used,status,created_at,qualified_at";
+        String sql = columns + REFERRALS + " ORDER BY created_at DESC,id DESC LIMIT :limit OFFSET :offset";
+        List<AdminReferralEntry> rows = referralQuery(sql, inviter, invitee, status)
+                .param("limit", page.size()).param("offset", page.offset()).query(AdminReferralEntry.class).list();
+        long count = referralQuery("SELECT count(*)" + REFERRALS, inviter, invitee, status).query(Long.class).single();
+        return new PageResult<>(rows, page, count);
+    }
+
+    private JdbcClient.StatementSpec userQuery(String sql, @Nullable String q, @Nullable AccountStatus status,
+            @Nullable ActorRole role, @Nullable Boolean bound) {
+        return jdbc.sql(sql).param("q", q == null ? null : q.strip()).param("bound", bound)
+                .param("status", status == null ? null : status.name()).param("role", role == null ? null : role.name());
+    }
+
+    private JdbcClient.StatementSpec referralQuery(String sql, @Nullable UUID inviter, @Nullable UUID invitee,
+            @Nullable ReferralStatus status) {
+        return jdbc.sql(sql).param("inviter", inviter).param("invitee", invitee)
+                .param("status", status == null ? null : status.name());
+    }
+
+    private static AdminUserSummary summary(ResultSet rs) throws SQLException {
+        String[] roles = (String[]) rs.getArray("roles").getArray();
+        return new AdminUserSummary(rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("display_name"),
+                rs.getString("invite_code"), AccountStatus.valueOf(rs.getString("status")),
+                Arrays.stream(roles).map(ActorRole::valueOf).collect(Collectors.toUnmodifiableSet()),
+                rs.getBoolean("telegram_bound"), rs.getLong("version"), rs.getTimestamp("created_at").toInstant());
+    }
+
+    private static AdminUserDetail detail(ResultSet rs) throws SQLException {
+        AdminUserSummary user = summary(rs);
+        Timestamp verified = rs.getTimestamp("verified_at");
+        AdminTelegramBinding telegram = new AdminTelegramBinding(user.telegramBound(), rs.getString("external_user_id"),
+                rs.getString("external_username"), rs.getString("external_display_name"),
+                verified == null ? null : verified.toInstant());
+        return new AdminUserDetail(user.userId(), user.username(), user.displayName(), rs.getString("avatar_url"),
+                user.inviteCode(), user.status(), user.roles(), Set.of((String[]) rs.getArray("cities").getArray()),
+                telegram, rs.getLong("sessions"), rs.getLong("referrals"), rs.getLong("favorites"), user.version(),
+                user.createdAt(), rs.getTimestamp("modified_at").toInstant());
+    }
+}

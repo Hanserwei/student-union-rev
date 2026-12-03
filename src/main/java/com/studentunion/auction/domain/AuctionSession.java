@@ -19,14 +19,14 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 @Table("auction_session")
 public final class AuctionSession extends AuditedAggregate {
     @Id private final UUID id;
-    private final String title;
-    private final String itemDescription;
-    private final String rulesText;
-    private final String noticeText;
-    private final @Nullable String coverUrl;
-    @Embedded.Empty private final AuctionRules rules;
-    private final Instant startsAt;
-    private final Instant scheduledEndsAt;
+    private String title;
+    private String itemDescription;
+    private String rulesText;
+    private String noticeText;
+    private @Nullable String coverUrl;
+    @Embedded.Empty private AuctionRules rules;
+    private Instant startsAt;
+    private Instant scheduledEndsAt;
     private Instant effectiveEndsAt;
     private int totalExtendedSeconds;
     private AuctionStatus status;
@@ -39,20 +39,77 @@ public final class AuctionSession extends AuditedAggregate {
     private AuctionSession(UUID id, String title, String itemDescription, String rulesText, String noticeText,
             @Nullable String coverUrl, AuctionRules rules, Instant startsAt, Instant scheduledEndsAt) {
         this.id = Objects.requireNonNull(id);
-        this.title = Objects.requireNonNull(title);
-        this.itemDescription = Objects.requireNonNull(itemDescription);
-        this.rulesText = Objects.requireNonNull(rulesText);
-        this.noticeText = Objects.requireNonNull(noticeText);
-        this.coverUrl = coverUrl == null ? null : new ExternalUrl(coverUrl).value();
-        this.rules = Objects.requireNonNull(rules);
-        this.startsAt = Objects.requireNonNull(startsAt);
-        this.scheduledEndsAt = Objects.requireNonNull(scheduledEndsAt);
-        if (title.isBlank() || !startsAt.isBefore(scheduledEndsAt)) {
-            throw new IllegalArgumentException("场次须有标题且截止晚于开始时间");
-        }
-        this.effectiveEndsAt = scheduledEndsAt;
+        configure(title, itemDescription, rulesText, noticeText, coverUrl, rules, startsAt, scheduledEndsAt);
         this.status = AuctionStatus.ACTIVE;
     }
+
+    private void configure(String title, String description, String rulesText, String noticeText,
+            @Nullable String coverUrl, AuctionRules rules, Instant startsAt, Instant endsAt) {
+        if (title.isBlank() || !startsAt.isBefore(endsAt)) {
+            throw new IllegalArgumentException("场次须有标题且截止晚于开始时间");
+        }
+        String checkedUrl = coverUrl == null ? null : new ExternalUrl(coverUrl).value();
+        Objects.requireNonNull(description);
+        Objects.requireNonNull(rulesText);
+        Objects.requireNonNull(noticeText);
+        Objects.requireNonNull(rules);
+        this.title = title;
+        this.itemDescription = description;
+        this.rulesText = rulesText;
+        this.noticeText = noticeText;
+        this.coverUrl = checkedUrl;
+        this.rules = rules;
+        this.startsAt = startsAt;
+        this.scheduledEndsAt = endsAt;
+        this.effectiveEndsAt = endsAt;
+    }
+
+    /** 创建待上架场次；即使已到开始时间也须显式激活后才能接受出价。 */
+    public static AuctionSession schedule(String title, String description, String rulesText, String noticeText,
+            @Nullable ExternalUrl cover, AuctionRules rules, Instant startsAt, Instant endsAt) {
+        AuctionSession session = publish(title, description, rulesText, noticeText, cover, rules, startsAt, endsAt);
+        session.status = AuctionStatus.SCHEDULED;
+        return session;
+    }
+
+    /**
+     * 修改待上架场次或尚未开始且无人出价的已上架场次，原定与实际截止时间同步更新。
+     * @throws ConflictException 场次已开拍、已关闭或已有出价承诺
+     */
+    public void reviseBeforeBids(String title, String description, String rulesText, String noticeText,
+            @Nullable ExternalUrl cover, AuctionRules rules, Instant startsAt, Instant scheduledEndsAt, Instant now) {
+        if (bidCount != 0 || !(status == AuctionStatus.SCHEDULED
+                || status == AuctionStatus.ACTIVE && now.isBefore(this.startsAt))) {
+            throw new ConflictException("只有待上架或未开始且无人出价的场次可编辑");
+        }
+        configure(title, description, rulesText, noticeText, cover == null ? null : cover.value(),
+                rules, startsAt, scheduledEndsAt);
+    }
+
+    /**
+     * 上架后按场次时间窗开放出价。
+     * @throws ConflictException 场次已过原定截止点或并非待上架状态
+     */
+    public void activate(Instant now) {
+        if (status != AuctionStatus.SCHEDULED || !now.isBefore(scheduledEndsAt)) {
+            throw new ConflictException("只有尚未到期的待上架场次可激活");
+        }
+        status = AuctionStatus.ACTIVE;
+    }
+
+    /**
+     * 关闭出价并保留历史最高价与出价人。资金释放由持有同一场次锁的用例完成。
+     * @throws ConflictException 已结算或已取消
+     */
+    public void cancel() {
+        if (status != AuctionStatus.SCHEDULED && status != AuctionStatus.ACTIVE) {
+            throw new ConflictException("已关闭的场次不能取消");
+        }
+        status = AuctionStatus.CANCELLED;
+    }
+
+    /** 生命周期状态与按时间判断的出价窗口分别保存。 */
+    public AuctionStatus status() { return status; }
 
     /** 发布具备完整规则的场次，实际开始时刻仍由出价时间窗控制。 */
     public static AuctionSession publish(String title, String description, String rulesText, String noticeText,
@@ -119,6 +176,14 @@ public final class AuctionSession extends AuditedAggregate {
         return extension;
     }
 
+    /**
+     * 返回本场退款总额是否需要按真实持仓复核。在接受新价后，参与人数至多为出价次数，
+     * 每笔持仓至多为当前最高价。用除法检查这个保守上界，避免乘法溢出。
+     */
+    public boolean needsHoldTotalCheck() {
+        return highestBidAmount != null && bidCount > 0 && highestBidAmount > Long.MAX_VALUE / bidCount;
+    }
+
     /** 仅到期且仍待结算的场次进入终态；返回 false 表示调用方无资金操作。 */
     public boolean settleIfDue(Instant now) {
         if (status != AuctionStatus.ACTIVE || now.isBefore(effectiveEndsAt)) {
@@ -137,7 +202,7 @@ public final class AuctionSession extends AuditedAggregate {
     public String rulesText() { return rulesText; }
     /** 返回参与者须知。 */
     public String noticeText() { return noticeText; }
-    /** 返回本场不可变的结算与加价规则。 */
+    /** 返回本场现行的结算与加价规则。 */
     public AuctionRules rules() { return rules; }
     /** 返回已计入有效延时的截止点。 */
     public Instant effectiveEndsAt() { return effectiveEndsAt; }

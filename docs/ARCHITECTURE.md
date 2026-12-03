@@ -114,7 +114,7 @@ app:
 
 ### 奖励入账与徽章
 
-`incentive` 按会员锁定账户，分别向 `points_ledger` 和 `reputation_event` 追加分录，再以聚合版本更新余额。流水记录增减额、变动后余额、发生时间和业务幂等键。两本流水共用全局幂等键登记表 `incentive_journal_key`。只有成功插入的分录才登记键，数据库拒绝修改或删除已有分录。首次读取无账户会员时返回零余额。汇总中的总积分等于可用加冻结，徽章页与头部进度共用信誉阈值 0、5、50、100，满级时 `nextBadge` 为空。
+`incentive` 按会员锁定账户，分别向 `points_ledger` 和 `reputation_event` 追加分录，再以聚合版本更新余额。流水记录增减额、变动后余额、发生时间和业务幂等键。两本流水共用全局幂等键登记表 `incentive_journal_key`。只有成功插入的分录才登记键，数据库拒绝修改或删除已有分录。首次读取无账户会员时返回零余额。汇总中的总积分等于可用加冻结，徽章页与头部进度共用徽章字典，初始信誉阈值为 0、5、50、100，满级时 `nextBadge` 为空。
 
 | 业务事实 | 默认积分 | 默认信誉 | 入账条件 |
 | --- | ---: | ---: | --- |
@@ -220,3 +220,57 @@ V13 建立 `admin_audit_log`。应用服务在业务事务内追加操作者 UUI
 | 报告置顶 | `PATCH /admin/reports/{id}/pin`，仅已通过且合规有效的报告可变更置顶状态 |
 
 档案队列默认待核验，报告队列默认待审核。报告队列可按审核状态（含 `ALL`）、合规状态、档案、凭证及置顶标志筛选。当日通过量按 UTC 自然日内的通过决策计数，历史事件按发生时间正序返回。CMS 沿用 CommonMark 正文和 HTTPS 外链校验。公告、娱乐文章的未来发布时间是公开读取的生效起点，FAQ 编辑时间由服务端时钟给出。
+
+## 管理端第二阶段（Phase B2）
+
+本阶段新增 36 个 HTTP 操作，均使用 `/api/v1/admin` 前缀、管理员会话和既有 SPA CSRF。仅具 MEMBER 或 REVIEWER 角色的主体访问返回 403，游客返回 401。账号、运营规则与竞拍场次的版本由服务端给出，请求中的 `expectedVersion` 过时返回 409 `CONFLICT`。分城覆盖和会话全量吊销按锁定账号时的当前状态执行，人工调账按业务键去重，日榜按 UTC 日期去重。所有管理端读写都使用显式目标。
+
+### 会员、会话与审核授权
+
+V14 建立 `reviewer_city_grant`。账号与城市组成主键，反向索引支持按城市查审核员。城市授权全量替换，空集合即撤回全部动态分配。写入前用共享端口 `ReviewCityDirectory` 核验城市已启用。动态授权查询每次同时检查账号为 ACTIVE、持有 REVIEWER 角色、且存在对应分城。档案、报告和私有审核材料均通过原有 `ReviewCityAuthorizer` 当场取得结果。静态配置与动态分配继续取并集，因此只想由数据库管理的城市，应从静态分配中移除。撤销 REVIEWER 同事务清空动态记录，重新授予角色须重新分城。
+
+管理员停用自身、移除自身 ADMIN 角色或吊销自身全部会话时返回 409。可能减少有效管理员数的事务先取得 `identity:admin-governance` 事务锁，再锁定目标并统计其他 ACTIVE 管理员。这样两个管理员同时操作不同账号时，后取得治理锁的事务可以看到前一笔提交。停用与批量吊销共享账号锁，签发会话时也与该锁协调。恢复账号后原设备须重新登录。Telegram 风控解绑对未绑定账号返回 404，保留既有邀请资格事件及奖励流水。后台用户投影仅选择账号资料、绑定摘要、权限、统计和版本。
+
+### 运营配置与人工记账
+
+新建活动为 DRAFT，发布后沿用会员端的半开活动窗口。任务编码唯一，重复编码返回 409。任务修订后，后续领取以最新目标和奖励为准。已领取人数由已提交的进度记录汇总。徽章按级别顺序锁定四行，在一个事务内校验所有门槛严格递增，第一级门槛固定为零。V15 为四级徽章补充版本、最后修改时间及操作者。
+
+管理端日榜展示参榜人数和分页名次。开放日按已有发言快照、有效账号和 Telegram 绑定计算名次，结算日直接读取发奖时冻结的成绩。手动补结与调度器共用日期锁和结算用例，未结束的 UTC 日期返回 409。空榜也会关闭。同日重试返回首次的结算时间、人数和 `alreadySettled: true`，仅实际完成补结的人工操作记一次审计。
+
+V15 保留历史积分和信誉类型，新增 `MANUAL_CREDIT` 和 `MANUAL_DEBIT`。积分人工分录的冻结差额固定为零，扣减以可用积分或信誉余额为上限。人工变更信誉只写信誉账本，跨过里程碑时也遵循这一规则。两本流水原有的追加触发器、全局键登记及余额下限继续生效。
+
+首次调账须通过 `UserProfileLookup` 找到 ACTIVE 账号，缺失或停用返回 404。未开户时，读取返回零快照，实际记账才开户。幂等键为 1–80 个字符，禁止空白键和控制字符。服务端将 `manual-adj:` 与请求键拼接，按账户行、业务键的顺序取得锁。目标、账本、方向、金额相同的重试从不可变分录恢复原回执，即使期间余额发生其他变化或账号已停用，仍返回原分录 ID 与原变动前后余额。同键异义返回 409。首次和重放均返回 201。原因长度为 1–500 个字符，账单和审计使用处理后的文字，识别到凭据或联系方式等敏感格式时整条隐去。账户、分录、唯一键和后台审计同事务提交。
+
+### 竞拍管理与资金交割
+
+SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在上架后开放。默认起拍价 200、步长 100，最后 60 秒内出价延长 30 秒，最多累计延长 300 秒，中标资格为 SAPPER（工兵）。创建时可直接选 ACTIVE。已上架场次仅在开始前且零出价时可修订。省略规则沿用已有配置。激活要求尚未到达原定截止时间。
+
+取消、到期交割和会员出价先锁同一场次。取消按 PostgreSQL 的 `user_id ASC` 依次退回每名参与者的整笔持仓，使用 `auction-cancel-refund:<场次>:<会员>` 登记积分分录。场内最高出价人与出价次数保留为历史事实，个人冻结归零，持仓变为 REFUNDED。场次、所有账户、持仓和含退款人数及总额的审计共同提交，任何一笔退款失败都会回滚整个取消事务。重复取消返回 409。包含零出价在内的 CANCELLED 场次归入会员大厅 ENDED，终态详情以实际发放的资格判断中标人。
+
+单场退款总额使用非负 Long。出价时按新增冻结差额校验总额仍可表示，只有金额与出价次数可能触及上限时才汇总持仓。升级前若已有总冻结超过 `Long.MAX_VALUE` 的历史场次，管理详情仍可查看完整精度的总额，取消会在转账前返回 409。该场次仍可在到期后逐人正常交割。
+
+管理员手结只接受已到实际截止时间的 ACTIVE 场次，复用定时结算的中标核销、落标返还和资格发放事务。提前手结、重复手结或对取消场次手结均返回 409。场次列表的时间筛选使用创建时间半开区间 `[from, to)`。
+
+### B2 管理端 API 清单
+
+以下路径相对 `/api/v1/admin`。字段、成功响应与错误响应见版本化契约。[OpenAPI 3.1 快照](openapi-v1.json)
+
+| 资源 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| 会员 | `GET /users`，`GET /users/{userId}` | 按 q、status、role、telegramBound 检索，查看账号治理详情 |
+| 账号状态 | `POST /users/{userId}/suspend`、`POST /users/{userId}/activate` | 停用并吊销会话，或恢复账号 |
+| 会话 | `POST /users/{userId}/sessions/revoke-all` | 返回实际吊销设备数 |
+| 角色与分城 | `PUT /users/{userId}/roles`、`PUT /users/{userId}/review-cities` | 替换角色或动态分城 |
+| Telegram | `DELETE /users/{userId}/telegram` | 按原因和版本风控解绑 |
+| 邀请关系 | `GET /referrals` | 按邀请人、受邀人和资格状态分页 |
+| 活动 | `GET`、`POST /incentives/activities`，`PUT /incentives/activities/{id}` | 发布状态分页、建立草稿、修订资料 |
+| 活动上下架 | `POST /incentives/activities/{id}/publish`、`POST /incentives/activities/{id}/archive` | 发布或归档指定版本 |
+| 任务 | `GET`、`POST /incentives/tasks`，`PUT /incentives/tasks/{id}`，`PATCH /incentives/tasks/{id}/status` | 规则、已领取人数与启停 |
+| 徽章 | `GET /incentives/badges`，`PUT /incentives/badges/{code}` | 查询四级配置，修订对应级别 |
+| 发言日榜 | `GET /incentives/rankings/{statDate}`，`POST /incentives/rankings/{statDate}/settle` | 查看实时或终榜，补结历史日 |
+| 会员账本 | `GET /incentives/accounts/{userId}`、`/incentives/accounts/{userId}/points-ledger`、`/incentives/accounts/{userId}/reputation-events` | 余额快照与两本不可变流水 |
+| 人工调账 | `POST /incentives/accounts/{userId}/adjustments` | 按幂等键增减指定账本 |
+| 场次 | `GET`、`POST /auctions`，`GET`、`PUT /auctions/{auctionId}` | 筛选、创建、查看详情及编辑 |
+| 场次操作 | `POST /auctions/{auctionId}/activate`、`POST /auctions/{auctionId}/cancel`、`POST /auctions/{auctionId}/settle` | 上架、取消并退款、到期手结 |
+| 竞价与持仓 | `GET /auctions/{auctionId}/bids`、`GET /auctions/{auctionId}/holds` | 分页核对出价与担保状态 |
+| 中标资格 | `GET /auctions/qualifications` | 按会员、场次和资格编码筛选发放台账 |

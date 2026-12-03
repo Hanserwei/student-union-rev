@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import com.studentunion.shared.domain.PageQuery;
+
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -152,5 +154,25 @@ public class SpeechRankingStore {
                 WHERE user_id=? AND stat_date >= ? AND stat_date < ? AND settlement_status='SETTLED'
                 ORDER BY stat_date DESC
                 """).param(user).param(start).param(today).query(SpeechRank.class).list();
+    }
+
+    /** 返回和整日奖励共同提交的完成时间，尚未结算时为空。 */
+    public Optional<Instant> settledAt(LocalDate date) {
+        return jdbc.sql("SELECT settled_at FROM speech_settlement_day WHERE stat_date=?")
+                .param(date).query((rs, i) -> rs.getTimestamp(1).toInstant()).optional();
+    }
+
+    /** 完成日的参榜人数来自冻结的成绩，后续会员解绑不影响历史总数。 */
+    public int settledCount(LocalDate date) {
+        return jdbc.sql("SELECT count(*) FROM speech_daily_ranking WHERE stat_date=? AND settlement_status='SETTLED'")
+                .param(date).query(Integer.class).single();
+    }
+
+    /** 返回指定已结算日的实际成绩，以固定名次分页。 */
+    public List<SpeechRank> settledPage(LocalDate date, PageQuery page) {
+        return jdbc.sql("""
+                SELECT stat_date,user_id,rank_position,message_count,reward_points FROM speech_daily_ranking
+                WHERE stat_date=? AND settlement_status='SETTLED' ORDER BY rank_position LIMIT ? OFFSET ?
+                """).params(date, page.size(), page.offset()).query(SpeechRank.class).list();
     }
 }

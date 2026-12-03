@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -23,6 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.identity.application.admin.IdentityGovernanceService;
 import com.studentunion.identity.application.auth.AuthService;
 import com.studentunion.identity.application.auth.Registration;
 import com.studentunion.identity.application.auth.SignedIn;
@@ -30,10 +32,16 @@ import com.studentunion.identity.application.favorite.FavoriteService;
 import com.studentunion.identity.application.profile.AccountQueries;
 import com.studentunion.identity.application.session.ClientContext;
 import com.studentunion.identity.application.session.SessionService;
+import com.studentunion.identity.domain.account.AccountStatus;
+import com.studentunion.identity.domain.referral.ReferralStatus;
+import com.studentunion.identity.infrastructure.admin.AdminIdentityReader;
+import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.OpaqueTokens;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +57,9 @@ class IdentityPersistenceTests {
     @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
     private static final ClientContext CLIENT = new ClientContext("127.0.0.1", null);
+    private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
+    @Autowired IdentityGovernanceService governance;
+    @Autowired AdminIdentityReader adminReads;
     @Autowired JdbcClient jdbc;
     @Autowired AuthService auth;
     @Autowired AccountQueries accounts;
@@ -177,6 +188,47 @@ class IdentityPersistenceTests {
         assertThat(accounts.invites(inviterId, PageQuery.of(0)).qualifiedCount()).isOne();
         assertThat(jdbc.sql("SELECT count(*) FROM external_identity WHERE user_id=?")
                 .param(member.user().userId()).query(Long.class).single()).isOne();
+    }
+
+    @Test
+    @DisplayName("通过 Telegram 标识查到受邀会员后，风控解绑保留已生效的邀请")
+    void unbindKeepsReferral() throws Exception {
+        UUID inviter = register("UnbindInviter").user().userId();
+        String code = accounts.me(inviter).inviteCode();
+        UUID invitee = auth.register(new Registration("UnbindInvitee", "sample123", "sample123", code, null, null),
+                CLIENT).user().userId();
+        auth.bindTelegram(invitee, callback("619825475210984563"));
+
+        assertThat(adminReads.users("619825475210984563", AccountStatus.ACTIVE, ActorRole.MEMBER, true, PageQuery.of(0)).items())
+                .singleElement().satisfies(row -> assertThat(row.userId()).isEqualTo(invitee));
+        governance.unbindTelegram(invitee, adminReads.detail(invitee).version(), "复核解绑", ADMIN);
+
+        assertThat(adminReads.detail(invitee).telegram().bound()).isFalse();
+        assertThat(adminReads.detail(inviter).qualifiedReferralCount()).isOne();
+        assertThat(adminReads.referrals(inviter, invitee, ReferralStatus.QUALIFIED, PageQuery.of(0)).items())
+                .singleElement().satisfies(row -> assertThat(row.qualifiedAt()).isNotNull());
+    }
+
+    @Test
+    @DisplayName("旧版本解绑不能移除刚绑定的外部身份")
+    void rejectsUnbindFromStaleSnapshot() throws Exception {
+        UUID id = register("StaleUnbind").user().userId();
+        long priorVersion = adminReads.detail(id).version();
+        auth.bindTelegram(id, callback("98765"));
+
+        assertThatThrownBy(() -> governance.unbindTelegram(id, priorVersion, "复核", ADMIN))
+                .isInstanceOf(ConflictException.class);
+        assertThat(adminReads.detail(id).telegram().bound()).isTrue();
+    }
+
+    @Test
+    @DisplayName("未绑定 Telegram 的账号解绑返回未找到")
+    void rejectsMissingBinding() {
+        UUID id = register("NeverBound").user().userId();
+        long version = adminReads.detail(id).version();
+
+        assertThatThrownBy(() -> governance.unbindTelegram(id, version, "复核", ADMIN))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     private SignedIn register(String name) {

@@ -6,6 +6,9 @@ import java.util.Objects;
 public record AuctionRules(long startingPrice, long minBidIncrement, int antiSnipingWindowSeconds,
         int extensionStepSeconds, int maxTotalExtensionSeconds, String rewardQualificationCode,
         String rewardQualificationName) {
+    /** 管理员省略规则时沿用与既有场次相同的工兵资格及默认价格、延时预算。 */
+    public static final AuctionRules DEFAULTS = new AuctionRules(200, 100, 60, 30, 300, "SAPPER", "工兵");
+
     /** 校验价格为正、时长非负且奖励资格可识别。 */
     public AuctionRules {
         if (startingPrice <= 0 || minBidIncrement <= 0 || antiSnipingWindowSeconds < 0

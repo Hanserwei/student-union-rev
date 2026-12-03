@@ -18,6 +18,7 @@ import com.studentunion.auction.application.view.AuctionDetail;
 import com.studentunion.auction.application.view.BidPage;
 import com.studentunion.auction.domain.AuctionSession;
 import com.studentunion.auction.domain.AuctionSessions;
+import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.auction.infrastructure.AuctionBrowseReader;
 import com.studentunion.auction.infrastructure.AuctionDetailReader;
 import com.studentunion.incentive.PointsAccountPort;
@@ -58,12 +59,13 @@ public class AuctionQueries {
      * @throws ResourceNotFoundException 场次不存在
      */
     public AuctionDetail detail(UUID auctionId, UUID userId) {
-        AuctionSession session = sessions.findById(auctionId).orElseThrow(() -> new ResourceNotFoundException("找不到拍卖场次"));
+        AuctionSession session = published(auctionId);
         Instant now = clock.instant();
         return new AuctionDetail(browse.card(auctionId, now), session.itemDescription(), session.rulesText(),
                 session.noticeText(), session.rules(), session.scheduledEndsAt(), session.totalExtendedSeconds(),
                 session.rules().maxTotalExtensionSeconds() - session.totalExtendedSeconds(), details.bids(auctionId, null, 10).items(),
-                details.winner(auctionId, session.highestBidderUserId()), details.eligibility(session, points.getStanding(userId), now));
+                session.status() == AuctionStatus.SETTLED ? details.winner(auctionId, session.highestBidderUserId()) : null,
+                details.eligibility(session, points.getStanding(userId), now));
     }
 
     /**
@@ -71,9 +73,13 @@ public class AuctionQueries {
      * @throws ResourceNotFoundException 场次不存在
      */
     public BidPage bidHistory(UUID auctionId, @Nullable Long beforeAmount, PageQuery limit) {
-        if (!sessions.existsById(auctionId)) {
-            throw new ResourceNotFoundException("找不到拍卖场次");
-        }
+        published(auctionId);
         return details.bids(auctionId, beforeAmount, limit.size());
+    }
+
+    /** 上架前仅运营端可见，详情与独立出价历史均以同一条件裁剪。 */
+    private AuctionSession published(UUID id) {
+        return sessions.findById(id).filter(session -> session.status() != AuctionStatus.SCHEDULED)
+                .orElseThrow(() -> new ResourceNotFoundException("找不到拍卖场次"));
     }
 }

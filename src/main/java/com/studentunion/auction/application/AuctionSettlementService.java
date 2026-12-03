@@ -38,9 +38,14 @@ public class AuctionSettlementService {
     public void settle(UUID auctionId) {
         AuctionSession session = sessions.lockById(auctionId)
                 .orElseThrow(() -> new ResourceNotFoundException("找不到拍卖场次"));
-        Instant now = clock.instant();
+        settleLocked(session, clock.instant());
+    }
+
+    /** 调用方持有场次行锁。定时任务对未到期和重复结算幂等，管理端可据返回值报告冲突。 */
+    boolean settleLocked(AuctionSession session, Instant now) {
+        UUID auctionId = session.id();
         if (!session.settleIfDue(now)) {
-            return;
+            return false;
         }
         for (ParticipantHold hold : participants.held(auctionId)) {
             UUID userId = hold.userId();
@@ -56,5 +61,6 @@ public class AuctionSettlementService {
             participants.closeHold(auctionId, userId, winner, now);
         }
         sessions.save(session);
+        return true;
     }
 }
