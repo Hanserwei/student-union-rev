@@ -2,6 +2,7 @@ package com.studentunion.content.web.admin;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,7 @@ class AdminFaqController {
         this.writes = writes;
     }
 
+    @Operation(operationId = "listAdminFaqs")
     @GetMapping
     PageResult<AdminFaq> list(
             @RequestParam(required = false) @Nullable String cityCode,
@@ -48,22 +50,32 @@ class AdminFaqController {
         return reads.faqs(cityCode, category, publishStatus, q, PageParameters.of(page, size));
     }
 
+    @GetMapping("/{id}")
+    @Operation(operationId = "getAdminFaq")
+    AdminFaq detail(@PathVariable UUID id) {
+        return reads.faq(id);
+    }
+
+    @Operation(operationId = "createAdminFaq")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ContentRevision create(@Valid @RequestBody FaqDraft request) {
         return writes.create(request);
     }
 
+    @Operation(operationId = "editAdminFaq")
     @PutMapping("/{id}")
     ContentRevision edit(@PathVariable UUID id, @Valid @RequestBody FaqDraft request) {
         return writes.edit(id, request);
     }
 
+    @Operation(operationId = "publishAdminFaq")
     @PostMapping("/{id}/publish")
     ContentRevision publish(@PathVariable UUID id, @Valid @RequestBody ContentVersionRequest request) {
         return writes.publish(id, request.cityCode(), request.expectedVersion());
     }
 
+    @Operation(operationId = "unpublishAdminFaq")
     @PostMapping("/{id}/unpublish")
     ContentRevision unpublish(@PathVariable UUID id, @Valid @RequestBody ContentVersionRequest request) {
         return writes.unpublish(id, request.cityCode(), request.expectedVersion());

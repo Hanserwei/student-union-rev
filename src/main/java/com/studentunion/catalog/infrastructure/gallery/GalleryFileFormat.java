@@ -13,6 +13,8 @@ final class GalleryFileFormat {
     private static final byte[] JPEG = HexFormat.of().parseHex("ffd8ff");
     private static final byte[] EBML = HexFormat.of().parseHex("1a45dfa3");
     private static final byte[] WEBM_TYPE = HexFormat.of().parseHex("4282847765626d");
+    private static final int WEBM_DOCTYPE_OFFSET_LIMIT = 4096;
+    static final int WEBM_HEADER_BYTES = WEBM_DOCTYPE_OFFSET_LIMIT + WEBM_TYPE.length - 1;
     private static final Set<String> MP4_BRANDS = Set.of("isom", "iso2", "iso3", "iso4", "iso5", "iso6",
             "mp41", "mp42", "avc1", "dash", "M4V ", "MSNV");
 
@@ -41,12 +43,19 @@ final class GalleryFileFormat {
             return "mp4";
         }
         // EBML 也用于 Matroska，继续核对头部的 DocType 元素以区分 WebM。
-        if (matches(data, 0, EBML)) {
-            for (int i = 4; i < Math.min(4096, data.length); i++) {
-                if (matches(data, i, WEBM_TYPE)) return "webm";
-            }
-        }
+        if (matches(data, 0, EBML) && hasWebmDocType(data)) return "webm";
         throw new BusinessException("实拍缺少受支持的视频容器签名");
+    }
+
+    static boolean needsWebmDocType(byte[] prefix, String mediaType) {
+        return "VIDEO".equals(mediaType) && matches(prefix, 0, EBML) && !hasWebmDocType(prefix);
+    }
+
+    private static boolean hasWebmDocType(byte[] data) {
+        for (int i = 4; i < Math.min(WEBM_DOCTYPE_OFFSET_LIMIT, data.length); i++) {
+            if (matches(data, i, WEBM_TYPE)) return true;
+        }
+        return false;
     }
 
     private static boolean ascii(byte[] data, int offset, String signature) {

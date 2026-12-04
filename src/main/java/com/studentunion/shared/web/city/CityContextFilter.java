@@ -24,10 +24,13 @@ final class CityContextFilter extends OncePerRequestFilter {
 
     private static final PathPatternRequestMatcher ADMIN = PathPatternRequestMatcher.pathPattern("/api/v1/admin/**");
 
+    private static final PathPatternRequestMatcher REVIEW_CITIES =
+            PathPatternRequestMatcher.pathPattern("/api/v1/review/cities/**");
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // 后台按显式查询条件或目标资源定位城市，浏览器遗留的城市头不参与解析。
-        return ADMIN.matches(request);
+        return ADMIN.matches(request) || REVIEW_CITIES.matches(request);
     }
 
     private final CityContextResolver resolver;

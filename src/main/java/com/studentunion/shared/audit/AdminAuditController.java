@@ -3,6 +3,7 @@ package com.studentunion.shared.audit;
 import java.time.Instant;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -19,6 +20,7 @@ class AdminAuditController {
         this.audit = audit;
     }
 
+    @Operation(operationId = "listAdminAuditLogs")
     @GetMapping("/api/v1/admin/audit-logs")
     PageResult<AdminAuditRecord> list(@RequestParam(required = false) @Nullable UUID actorUserId,
             @RequestParam(required = false) @Nullable String module, @RequestParam(required = false) @Nullable String action,

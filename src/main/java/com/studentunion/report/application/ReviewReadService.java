@@ -1,6 +1,5 @@
 package com.studentunion.report.application;
 
-import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -9,7 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.catalog.ListingIdentitySummary;
+import com.studentunion.catalog.ListingReferenceLookup;
 import com.studentunion.media.ReviewEvidencePort;
+import com.studentunion.report.application.admin.AdminReportStats;
 import com.studentunion.report.application.review.ReviewEventView;
 import com.studentunion.report.application.review.ReviewQueueFilter;
 import com.studentunion.report.application.review.ReviewStats;
@@ -26,7 +28,7 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 
-/** 只允许服务端授权城市中的审核员查看待审原文，队列及总数使用同一快照。 */
+/** 授权审核员按报告归属城市查看原文与历史核验结果，队列及总数使用同一快照。 */
 @Service
 @Transactional(isolation = Isolation.REPEATABLE_READ)
 public class ReviewReadService {
@@ -34,12 +36,11 @@ public class ReviewReadService {
     private final ReviewCityAuthorizer authorization;
     private final ReportRepository reports;
     private final ReviewEvidencePort evidence;
-
-    private final Clock clock;
+    private final ListingReferenceLookup listings;
 
     ReviewReadService(ReviewQueueReader queue, ReviewCityAuthorizer authorization, ReportRepository reports,
-            ReviewEvidencePort evidence, Clock clock) {
-        this.clock = clock;
+            ReviewEvidencePort evidence, ListingReferenceLookup listings) {
+        this.listings = listings;
         this.queue = queue;
         this.authorization = authorization;
         this.reports = reports;
@@ -60,7 +61,9 @@ public class ReviewReadService {
     /** 返回授权城市的当前待办及 UTC 自然日通过量。 */
     public ReviewStats stats(CityCode city, CurrentUser actor) {
         authorization.requireReview(actor, city);
-        return queue.stats(city, clock.instant());
+        AdminReportStats stats = queue.stats(city);
+        return new ReviewStats(stats.pendingCount(), stats.pendingWithEvidenceCount(), stats.approvedTodayCount(),
+                stats.revokedCount());
     }
 
     /** 返回目标报告的决策流水。异城或不存在的目标统一返回 404。 */
@@ -72,9 +75,14 @@ public class ReviewReadService {
     /** 读取指定报告的原文与尚未过期的凭证元数据，并写入访问审计。 */
     public ReviewReportDetail detail(UUID id, CityCode city, CurrentUser actor) {
         Report report = requireReport(id, city, actor);
+        ListingIdentitySummary listing = Objects.requireNonNull(
+                listings.findIdentities(List.of(report.listingId())).get(report.listingId()), "报告引用的档案缺失");
         return new ReviewReportDetail(id, report.listingId(), report.reviewStatus(), report.content(),
                 evidence.listReportEvidencesForReviewer(id, actor, city), report.complianceStatus(), report.pinned(),
-                Objects.requireNonNull(report.version()));
+                Objects.requireNonNull(report.version()), listing.displayCode(), listing.stageName(), report.anonymous(),
+                report.guestSubmission(), report.hasVerifiedEvidence(), report.authorizedMediaBonus(), report.verifiedAt(),
+                report.publicVerifierLabel(), report.rejectionReason(), report.publishedAt(),
+                Objects.requireNonNull(report.createdAt()));
     }
 
     private Report requireReport(UUID id, CityCode city, CurrentUser actor) {

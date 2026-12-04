@@ -32,6 +32,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.identity.application.admin.IdentityGovernanceService;
 import com.studentunion.identity.application.admin.view.AdminUserDetail;
+import com.studentunion.identity.application.admin.view.AdminUserSummary;
 import com.studentunion.identity.application.session.ClientContext;
 import com.studentunion.identity.application.session.IdentitySessionProperties;
 import com.studentunion.identity.application.session.SessionService;
@@ -42,6 +43,8 @@ import com.studentunion.identity.infrastructure.admin.AdminIdentityReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
@@ -209,6 +212,19 @@ class IdentityGovernancePersistenceTests {
         assertThat(lookup.grantedCities(user.id())).isEmpty();
         assertThatThrownBy(() -> governance.replaceCities(user.id(), Set.of(CQ), "调配", ADMIN))
                 .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("按城市反查仅返回该城市实际动态分配的审核员")
+    void filtersReviewersByAssignedCity() {
+        enableCity();
+        UserAccount assigned = save(ActorRole.REVIEWER);
+        save(ActorRole.REVIEWER);
+        governance.replaceCities(assigned.id(), Set.of(CQ), "支援", ADMIN);
+
+        PageResult<AdminUserSummary> page = reads.users(null, null, null, null, CQ, PageQuery.of(0));
+        assertThat(page.totalElements()).isOne();
+        assertThat(page.items()).extracting(AdminUserSummary::userId).containsExactly(assigned.id());
     }
 
     @Test

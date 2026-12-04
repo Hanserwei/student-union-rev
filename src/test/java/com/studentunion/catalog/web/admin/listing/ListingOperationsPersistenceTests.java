@@ -1,7 +1,10 @@
 package com.studentunion.catalog.web.admin.listing;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -12,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -75,6 +80,7 @@ class ListingOperationsPersistenceTests {
     @DynamicPropertySource
     static void privateRoot(DynamicPropertyRegistry properties) {
         properties.add("app.catalog.member-media-root", () -> root.toString());
+        properties.add("app.catalog.member-video-limit", () -> "100B");
     }
 
     @Autowired MockMvc mvc;
@@ -150,7 +156,8 @@ class ListingOperationsPersistenceTests {
         byte[] image = sampleImage();
 
         RealShotCreated rolledBack = Objects.requireNonNull(transactions.execute(transaction -> {
-            RealShotCreated pending = shots.attach(draft.id(), draft.version(), MediaType.IMAGE, 0, image, null, null, OPERATOR);
+            RealShotCreated pending = shots.attach(draft.id(), draft.version(), MediaType.IMAGE, 0,
+                    new ByteArrayInputStream(image), null, null, OPERATOR);
             assertThat(root.resolve(pending.mediaId().toString()).resolve("original.png")).exists();
             transaction.setRollbackOnly();
             return pending;
@@ -181,6 +188,44 @@ class ListingOperationsPersistenceTests {
         assertThat(mediaCount(draft.id())).isZero();
     }
 
+    @ParameterizedTest
+    @CsvSource({"REVIEWER,cd,200,LISTING_REAL_SHOT_PREVIEWED", "REVIEWER,cq,403,LISTING_REAL_SHOT_PREVIEW_DENIED",
+            "ADMIN,cq,404,LISTING_REAL_SHOT_PREVIEW_DENIED"})
+    @DisplayName("显式城市实拍访问按授权及对象归属决定，并持久化每个请求的审计")
+    void explicitPreviewAuditsAccess(ActorRole role, String city, int statusCode, String action) throws Exception {
+        ListingChangeResult draft = draft("B35-PREVIEW-" + statusCode);
+        RealShotCreated shot = upload(draft, sampleImage());
+        String actor = role == ActorRole.ADMIN ? ADMIN : REVIEWER;
+        String route = "/api/v1/review/cities/{city}/listings/{listing}/real-shots/{media}/original";
+
+        ResultActions result = mvc.perform(get(route, city, draft.id(), shot.mediaId()).with(user(actor).roles(role.roleName())))
+                .andExpect(status().is(statusCode));
+
+        String trace = result.andReturn().getResponse().getHeader(RequestIdFilter.REQUEST_ID_HEADER);
+        assertThat(jdbc.sql("""
+                SELECT detail_json->>'mediaId' FROM admin_audit_log WHERE trace_id = ? AND action = ?
+                  AND actor_user_id = ? AND city_code = ? AND target_type = 'LISTING' AND target_id = ?
+                """).params(trace, action, UUID.fromString(actor), city, draft.id().toString())
+                .query(String.class).single()).isEqualTo(shot.mediaId().toString());
+    }
+
+    @Test
+    @DisplayName("上传超限视频返回 413，档案资料与版本审计均不提交")
+    void oversizedVideoIsRolledBack() throws Exception {
+        ListingChangeResult draft = draft("B35-VIDEO-LIMIT");
+        byte[] mp4 = Arrays.copyOf(HexFormat.of().parseHex("000000106674797069736f6d00000000"), 101);
+        var file = new MockMultipartFile("file", "clip.mp4", "video/mp4", mp4);
+
+        mvc.perform(authorize(multipart(LISTINGS + "/{id}/real-shots", draft.id()).file(file)
+                        .param("mediaType", "VIDEO").param("sortOrder", "0")
+                        .param("expectedVersion", Long.toString(draft.version())), ActorRole.ADMIN))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.code").value("CONTENT_TOO_LARGE"));
+
+        assertThat(mediaCount(draft.id())).isZero();
+        assertThat(actions(draft.id())).containsExactly("LISTING_CREATED");
+    }
+
     private void assertAudit(UUID listingId) {
         assertThat(actions(listingId)).containsExactly("LISTING_CREATED", "LISTING_REAL_SHOT_ADDED",
                 "LISTING_COMPLIANCE_VERIFIED", "LISTING_PUBLISHED", "LISTING_AVAILABILITY_CHANGED", "LISTING_COMPLIANCE_REVOKED");
@@ -195,6 +240,7 @@ class ListingOperationsPersistenceTests {
         // 以聚合版本排序，在数据库时钟精度不足以区分两个请求时也保持业务顺序。
         return jdbc.sql("""
                 SELECT action FROM admin_audit_log WHERE target_type = 'LISTING' AND target_id = :id
+                  AND detail_json->>'version' IS NOT NULL
                 ORDER BY (detail_json->>'version')::bigint
                 """).param("id", id.toString()).query(String.class).list();
     }

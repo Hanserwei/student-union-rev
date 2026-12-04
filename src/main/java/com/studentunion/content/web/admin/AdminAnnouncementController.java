@@ -2,10 +2,12 @@ package com.studentunion.content.web.admin;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -39,6 +41,7 @@ class AdminAnnouncementController {
         this.writes = writes;
     }
 
+    @Operation(operationId = "listAdminAnnouncements")
     @GetMapping
     PageResult<AdminAnnouncementCard> list(
             @RequestParam(required = false) @Nullable String cityCode,
@@ -56,22 +59,32 @@ class AdminAnnouncementController {
         return reads.detail(id);
     }
 
+    @Operation(operationId = "createAdminAnnouncement")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ContentRevision create(@Valid @RequestBody AnnouncementDraft request) {
         return writes.create(request);
     }
 
+    @Operation(operationId = "editAdminAnnouncement")
     @PutMapping("/{id}")
     ContentRevision edit(@PathVariable UUID id, @Valid @RequestBody AnnouncementDraft request) {
         return writes.edit(id, request);
     }
 
+    @PatchMapping("/{id}/pin")
+    @Operation(operationId = "repinAdminAnnouncement")
+    ContentRevision repin(@PathVariable UUID id, @Valid @RequestBody AnnouncementPinRequest request) {
+        return writes.repin(id, request.cityCode(), request.expectedVersion(), request.pinned(), request.pinOrder());
+    }
+
+    @Operation(operationId = "publishAdminAnnouncement")
     @PostMapping("/{id}/publish")
     ContentRevision publish(@PathVariable UUID id, @Valid @RequestBody PublicationRequest request) {
         return writes.publish(id, request.cityCode(), request.expectedVersion(), request.publishedAt());
     }
 
+    @Operation(operationId = "unpublishAdminAnnouncement")
     @PostMapping("/{id}/unpublish")
     ContentRevision unpublish(@PathVariable UUID id, @Valid @RequestBody ContentVersionRequest request) {
         return writes.unpublish(id, request.cityCode(), request.expectedVersion());

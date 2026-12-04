@@ -2,6 +2,7 @@ package com.studentunion.catalog.web.admin.collection;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,7 @@ class AdminCollectionsController {
         this.actors = actors;
     }
 
+    @Operation(operationId = "listAdminCollections")
     @GetMapping
     PageResult<AdminCollectionRow> list(@RequestParam(required = false) @Nullable String cityCode,
             @RequestParam(required = false) @Nullable PublishStatus publishStatus, @RequestParam(defaultValue = "0") int page,
@@ -47,6 +49,7 @@ class AdminCollectionsController {
         return collections.detail(collectionId);
     }
 
+    @Operation(operationId = "createAdminCollection")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     AdminCollectionDetail create(@Valid @RequestBody CreateCollectionRequest request) {
@@ -58,11 +61,13 @@ class AdminCollectionsController {
         return collections.update(collectionId, request.expectedVersion(), request.revision(), actors.resolve());
     }
 
+    @Operation(operationId = "publishAdminCollection")
     @PostMapping("/{collectionId}/publish")
     AdminCollectionDetail publish(@PathVariable UUID collectionId, @Valid @RequestBody CollectionVersionRequest request) {
         return collections.setPublished(collectionId, request.expectedVersion(), true, request.cityCode(), actors.resolve());
     }
 
+    @Operation(operationId = "unpublishAdminCollection")
     @PostMapping("/{collectionId}/unpublish")
     AdminCollectionDetail unpublish(@PathVariable UUID collectionId, @Valid @RequestBody CollectionVersionRequest request) {
         return collections.setPublished(collectionId, request.expectedVersion(), false, request.cityCode(), actors.resolve());

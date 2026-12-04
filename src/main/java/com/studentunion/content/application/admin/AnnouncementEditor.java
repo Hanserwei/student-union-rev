@@ -67,6 +67,14 @@ public class AnnouncementEditor {
         return save(id, item, "ANNOUNCEMENT_UNPUBLISHED");
     }
 
+    /** 核对所属城市与已读版本后调整展示顺序，置顶审计与版本修改同事务提交。 */
+    public ContentRevision repin(UUID id, @Nullable String cityCode, long version, boolean pinned, int pinOrder) {
+        Announcement item = find(id);
+        context.changing(item, item.cityCode(), cityCode, version);
+        item.repin(pinned, pinOrder);
+        return save(id, item, "ANNOUNCEMENT_REPINNED");
+    }
+
     private Announcement find(UUID id) {
         return items.findById(id).orElseThrow(() -> new ResourceNotFoundException("公告不存在"));
     }

@@ -102,6 +102,46 @@ public final class Report extends AuditedAggregate {
         return complianceStatus;
     }
 
+    /** 是否以匿名形式展示，游客投稿始终为匿名。 */
+    public boolean anonymous() {
+        return anonymous;
+    }
+
+    /** 区分游客与匿名会员投稿，审核视图只需此标记。 */
+    public boolean guestSubmission() {
+        return author == null;
+    }
+
+    /** 当前仍有效的凭证核验结论，撤销合规会将其清除。 */
+    public boolean hasVerifiedEvidence() {
+        return hasVerifiedEvidence;
+    }
+
+    /** 审核人员是否单独确认了授权素材奖励资格。 */
+    public boolean authorizedMediaBonus() {
+        return authorizedMediaBonus;
+    }
+
+    /** 返回记录的核验时间，尚未核验时为空。 */
+    public @Nullable Instant verifiedAt() {
+        return verifiedAt;
+    }
+
+    /** 返回经授权的公开核验署名。 */
+    public @Nullable String publicVerifierLabel() {
+        return publicVerifierLabel;
+    }
+
+    /** 驳回反馈限作者和有权审核该报告的主体读取。 */
+    public @Nullable String rejectionReason() {
+        return rejectionReason;
+    }
+
+    /** 返回当前公开周期的起点，撤销合规后为空。 */
+    public @Nullable Instant publishedAt() {
+        return publishedAt;
+    }
+
     /** 返回当前运营置顶标记。 */
     public boolean pinned() {
         return pinned;

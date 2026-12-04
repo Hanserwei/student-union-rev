@@ -26,6 +26,7 @@ import com.studentunion.identity.application.admin.view.AdminUserSummary;
 import com.studentunion.identity.domain.account.AccountStatus;
 import com.studentunion.identity.domain.referral.ReferralStatus;
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -42,6 +43,9 @@ public class AdminIdentityReader {
                AND (CAST(:bound AS boolean) IS NULL OR (e.id IS NOT NULL)=:bound)
                AND (CAST(:role AS text) IS NULL OR EXISTS(
                     SELECT 1 FROM user_role r WHERE r.user_id=a.id AND r.role=:role))
+               AND (CAST(:city AS text) IS NULL OR EXISTS(
+                    SELECT 1 FROM reviewer_city_grant g JOIN user_role r ON r.user_id=g.user_id AND r.role='REVIEWER'
+                    WHERE g.city_code=:city AND g.user_id=a.id))
                AND (CAST(:q AS text) IS NULL OR strpos(lower(a.username),lower(:q))>0
                     OR strpos(lower(a.display_name),lower(:q))>0 OR strpos(lower(a.invite_code),lower(:q))>0
                     OR strpos(e.external_user_id,:q)>0)
@@ -88,12 +92,12 @@ public class AdminIdentityReader {
 
     /** 在同一组筛选条件下返回总数与当前页，普通文本搜索按字面匹配而非 LIKE 通配模式。 */
     public PageResult<AdminUserSummary> users(@Nullable String q, @Nullable AccountStatus status,
-            @Nullable ActorRole role, @Nullable Boolean telegramBound, PageQuery page) {
+            @Nullable ActorRole role, @Nullable Boolean telegramBound, @Nullable CityCode reviewCity, PageQuery page) {
         String from = ACCOUNTS + USER_FILTER;
         String sql = SUMMARY + from + " ORDER BY a.created_at DESC,a.id DESC LIMIT :limit OFFSET :offset";
-        List<AdminUserSummary> rows = userQuery(sql, q, status, role, telegramBound)
+        List<AdminUserSummary> rows = userQuery(sql, q, status, role, telegramBound, reviewCity)
                 .param("limit", page.size()).param("offset", page.offset()).query((rs, row) -> summary(rs)).list();
-        long count = userQuery("SELECT count(*)" + from, q, status, role, telegramBound).query(Long.class).single();
+        long count = userQuery("SELECT count(*)" + from, q, status, role, telegramBound, reviewCity).query(Long.class).single();
         return new PageResult<>(rows, page, count);
     }
 
@@ -124,8 +128,9 @@ public class AdminIdentityReader {
     }
 
     private JdbcClient.StatementSpec userQuery(String sql, @Nullable String q, @Nullable AccountStatus status,
-            @Nullable ActorRole role, @Nullable Boolean bound) {
+            @Nullable ActorRole role, @Nullable Boolean bound, @Nullable CityCode reviewCity) {
         return jdbc.sql(sql).param("q", q == null ? null : q.strip()).param("bound", bound)
+                .param("city", reviewCity == null ? null : reviewCity.value())
                 .param("status", status == null ? null : status.name()).param("role", role == null ? null : role.name());
     }
 

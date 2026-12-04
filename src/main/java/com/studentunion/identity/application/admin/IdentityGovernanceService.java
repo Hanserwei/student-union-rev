@@ -93,8 +93,9 @@ public class IdentityGovernanceService {
     public void replaceRoles(UUID id, Set<ActorRole> roles, long expectedVersion, String reason, CurrentUser actor) {
         if (!roles.contains(ActorRole.ADMIN)) {
             rejectSelf(id, actor);
-            store.lockAdministratorGovernance();
         }
+        // 新授予的管理员也须与冷启动引导串行，避免空库检查与人工授权各自创建管理员。
+        store.lockAdministratorGovernance();
         UserAccount account = locked(id, expectedVersion);
         if (account.status() == AccountStatus.ACTIVE && account.roles().contains(ActorRole.ADMIN)
                 && !roles.contains(ActorRole.ADMIN)) {

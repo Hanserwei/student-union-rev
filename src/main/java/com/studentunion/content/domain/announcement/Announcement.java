@@ -77,17 +77,24 @@ public final class Announcement extends AuditedAggregate {
             @Nullable String sourceAvatarUrl, boolean pinned, int pinOrder) {
         Objects.requireNonNull(category, "缺少公告分类");
         EditorialText.required(sourceName);
-        EditorialText.order(pinOrder);
         @Nullable String checkedThumbnail = EditorialText.optionalUrl(thumbnailUrl);
         @Nullable String checkedAvatar = EditorialText.optionalUrl(sourceAvatarUrl);
 
+        repin(pinned, pinOrder);
         this.category = category;
         this.thumbnailUrl = checkedThumbnail;
         this.sourceName = sourceName;
         this.sourceAvatarUrl = checkedAvatar;
-        this.pinned = pinned;
-        this.pinOrder = pinOrder;
         publication = Publication.draft();
+    }
+
+    /**
+     * 独立调整置顶位置，保留稿件的发布状态与原生效时间。
+     * @throws IllegalArgumentException 置顶顺序为负
+     */
+    public void repin(boolean pinned, int pinOrder) {
+        this.pinOrder = EditorialText.order(pinOrder);
+        this.pinned = pinned;
     }
 
     /** 最近 72 小时从发布时间起算，恰好满 72 小时即移除新公告标记。 */

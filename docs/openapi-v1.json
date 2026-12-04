@@ -1944,6 +1944,112 @@
         ],
         "type": "object"
       },
+      "AdminReportRow": {
+        "properties": {
+          "cityCode": {
+            "type": "string"
+          },
+          "complianceStatus": {
+            "enum": [
+              "PENDING",
+              "VERIFIED",
+              "REVOKED"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayCode": {
+            "type": "string"
+          },
+          "evidenceCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "listingId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reportId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reviewStatus": {
+            "enum": [
+              "PENDING_REVIEW",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidenceCount",
+          "pinned",
+          "version"
+        ],
+        "type": "object"
+      },
+      "AdminReportStats": {
+        "properties": {
+          "approvedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "approvedTodayCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingWithEvidenceCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rejectedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "revokedCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "approvedCount",
+          "approvedTodayCount",
+          "pendingCount",
+          "pendingWithEvidenceCount",
+          "rejectedCount",
+          "revokedCount"
+        ],
+        "type": "object"
+      },
       "AdminTask": {
         "properties": {
           "claimedCount": {
@@ -2552,6 +2658,39 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AnnouncementPinRequest": {
+        "properties": {
+          "cityCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedVersion": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pinOrder": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "pinOrder",
+          "pinned"
+        ],
         "type": "object"
       },
       "ApiProblem": {
@@ -3339,6 +3478,25 @@
           "incrementalFreezeAmount",
           "totalFrozenForSession",
           "triggeredExtensionSeconds"
+        ],
+        "type": "object"
+      },
+      "ChangePasswordRequest": {
+        "properties": {
+          "confirmNewPassword": {
+            "type": "string"
+          },
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmNewPassword",
+          "currentPassword",
+          "newPassword"
         ],
         "type": "object"
       },
@@ -6538,6 +6696,27 @@
         },
         "type": "object"
       },
+      "PageResultAdminReportRow": {
+        "properties": {
+          "empty": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminReportRow"
+            },
+            "type": "array"
+          },
+          "query": {
+            "$ref": "#/components/schemas/PageQuery"
+          },
+          "totalElements": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PageResultAdminUserSummary": {
         "properties": {
           "empty": {
@@ -8056,6 +8235,29 @@
         ],
         "type": "object"
       },
+      "ResetPasswordRequest": {
+        "properties": {
+          "expectedVersion": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "newPassword": {
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "newPassword",
+          "reason"
+        ],
+        "type": "object"
+      },
       "ReviewCityReplacement": {
         "properties": {
           "cityCodes": {
@@ -8198,6 +8400,9 @@
       },
       "ReviewQueueItem": {
         "properties": {
+          "anonymous": {
+            "type": "boolean"
+          },
           "complianceStatus": {
             "enum": [
               "PENDING",
@@ -8210,12 +8415,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "displayCode": {
+            "type": "string"
+          },
           "evidenceCount": {
             "format": "int32",
             "type": "integer"
           },
           "excerpt": {
             "type": "string"
+          },
+          "guestSubmission": {
+            "type": "boolean"
           },
           "listingId": {
             "format": "uuid",
@@ -8236,13 +8447,18 @@
             ],
             "type": "string"
           },
+          "stageName": {
+            "type": "string"
+          },
           "version": {
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
+          "anonymous",
           "evidenceCount",
+          "guestSubmission",
           "pinned",
           "version"
         ],
@@ -8250,6 +8466,12 @@
       },
       "ReviewReportDetail": {
         "properties": {
+          "anonymous": {
+            "type": "boolean"
+          },
+          "authorizedMediaBonus": {
+            "type": "boolean"
+          },
           "complianceStatus": {
             "enum": [
               "PENDING",
@@ -8261,11 +8483,24 @@
           "content": {
             "$ref": "#/components/schemas/ReportContent"
           },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayCode": {
+            "type": "string"
+          },
           "evidences": {
             "items": {
               "$ref": "#/components/schemas/ReviewEvidenceSummary"
             },
             "type": "array"
+          },
+          "guestSubmission": {
+            "type": "boolean"
+          },
+          "hasVerifiedEvidence": {
+            "type": "boolean"
           },
           "listingId": {
             "format": "uuid",
@@ -8274,8 +8509,42 @@
           "pinned": {
             "type": "boolean"
           },
+          "publicVerifierLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reportId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "stageName": {
             "type": "string"
           },
           "status": {
@@ -8286,12 +8555,27 @@
             ],
             "type": "string"
           },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version": {
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
+          "anonymous",
+          "authorizedMediaBonus",
+          "guestSubmission",
+          "hasVerifiedEvidence",
           "pinned",
           "version"
         ],
@@ -9331,7 +9615,7 @@
         "type": "apiKey"
       },
       "SpaCsrf": {
-        "description": "取自同源 XSRF-TOKEN Cookie；认证成功及退出后先 GET /api/v1/public/ping 重新获取",
+        "description": "同源取自 XSRF-TOKEN Cookie；获准跨域的前端从 GET /api/v1/public/ping 响应头读取。认证成功及退出后重新获取。",
         "in": "header",
         "name": "X-XSRF-TOKEN",
         "type": "apiKey"
@@ -10471,7 +10755,7 @@
     },
     "/api/v1/admin/audit-logs": {
       "get": {
-        "operationId": "list_6",
+        "operationId": "listAdminAuditLogs",
         "parameters": [
           {
             "in": "query",
@@ -10649,7 +10933,7 @@
     },
     "/api/v1/admin/collections": {
       "get": {
-        "operationId": "list_5",
+        "operationId": "listAdminCollections",
         "parameters": [
           {
             "in": "query",
@@ -10761,7 +11045,7 @@
         ]
       },
       "post": {
-        "operationId": "create_6",
+        "operationId": "createAdminCollection",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11038,7 +11322,7 @@
     },
     "/api/v1/admin/collections/{collectionId}/publish": {
       "post": {
-        "operationId": "publish_4",
+        "operationId": "publishAdminCollection",
         "parameters": [
           {
             "in": "path",
@@ -11145,7 +11429,7 @@
     },
     "/api/v1/admin/collections/{collectionId}/unpublish": {
       "post": {
-        "operationId": "unpublish_4",
+        "operationId": "unpublishAdminCollection",
         "parameters": [
           {
             "in": "path",
@@ -11252,7 +11536,7 @@
     },
     "/api/v1/admin/content/announcements": {
       "get": {
-        "operationId": "list_4",
+        "operationId": "listAdminAnnouncements",
         "parameters": [
           {
             "in": "query",
@@ -11402,7 +11686,7 @@
         ]
       },
       "post": {
-        "operationId": "create_5",
+        "operationId": "createAdminAnnouncement",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11572,7 +11856,7 @@
         ]
       },
       "put": {
-        "operationId": "edit_4",
+        "operationId": "editAdminAnnouncement",
         "parameters": [
           {
             "in": "path",
@@ -11694,9 +11978,116 @@
         ]
       }
     },
+    "/api/v1/admin/content/announcements/{id}/pin": {
+      "patch": {
+        "operationId": "repinAdminAnnouncement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnouncementPinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentRevision"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "admin-announcement-controller"
+        ]
+      }
+    },
     "/api/v1/admin/content/announcements/{id}/publish": {
       "post": {
-        "operationId": "publish_3",
+        "operationId": "publishAdminAnnouncement",
         "parameters": [
           {
             "in": "path",
@@ -11803,7 +12194,7 @@
     },
     "/api/v1/admin/content/announcements/{id}/unpublish": {
       "post": {
-        "operationId": "unpublish_3",
+        "operationId": "unpublishAdminAnnouncement",
         "parameters": [
           {
             "in": "path",
@@ -11910,7 +12301,7 @@
     },
     "/api/v1/admin/content/entertainments": {
       "get": {
-        "operationId": "list_3",
+        "operationId": "listAdminEntertainments",
         "parameters": [
           {
             "in": "query",
@@ -12063,7 +12454,7 @@
         ]
       },
       "post": {
-        "operationId": "create_4",
+        "operationId": "createAdminEntertainment",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12233,7 +12624,7 @@
         ]
       },
       "put": {
-        "operationId": "edit_3",
+        "operationId": "editAdminEntertainment",
         "parameters": [
           {
             "in": "path",
@@ -12357,7 +12748,7 @@
     },
     "/api/v1/admin/content/entertainments/{id}/publish": {
       "post": {
-        "operationId": "publish_2",
+        "operationId": "publishAdminEntertainment",
         "parameters": [
           {
             "in": "path",
@@ -12464,7 +12855,7 @@
     },
     "/api/v1/admin/content/entertainments/{id}/unpublish": {
       "post": {
-        "operationId": "unpublish_2",
+        "operationId": "unpublishAdminEntertainment",
         "parameters": [
           {
             "in": "path",
@@ -12571,7 +12962,7 @@
     },
     "/api/v1/admin/content/faqs": {
       "get": {
-        "operationId": "list_2",
+        "operationId": "listAdminFaqs",
         "parameters": [
           {
             "in": "query",
@@ -12705,7 +13096,7 @@
         ]
       },
       "post": {
-        "operationId": "create_3",
+        "operationId": "createAdminFaq",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12790,8 +13181,92 @@
       }
     },
     "/api/v1/admin/content/faqs/{id}": {
+      "get": {
+        "operationId": "getAdminFaq",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminFaq"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "tags": [
+          "admin-faq-controller"
+        ]
+      },
       "put": {
-        "operationId": "edit_2",
+        "operationId": "editAdminFaq",
         "parameters": [
           {
             "in": "path",
@@ -12915,7 +13390,7 @@
     },
     "/api/v1/admin/content/faqs/{id}/publish": {
       "post": {
-        "operationId": "publish_1",
+        "operationId": "publishAdminFaq",
         "parameters": [
           {
             "in": "path",
@@ -13022,7 +13497,7 @@
     },
     "/api/v1/admin/content/faqs/{id}/unpublish": {
       "post": {
-        "operationId": "unpublish_1",
+        "operationId": "unpublishAdminFaq",
         "parameters": [
           {
             "in": "path",
@@ -13129,7 +13604,7 @@
     },
     "/api/v1/admin/content/notices": {
       "get": {
-        "operationId": "list_1",
+        "operationId": "listAdminNotices",
         "parameters": [
           {
             "in": "query",
@@ -13261,7 +13736,7 @@
         ]
       },
       "post": {
-        "operationId": "create_2",
+        "operationId": "createAdminNotice",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13346,8 +13821,92 @@
       }
     },
     "/api/v1/admin/content/notices/{id}": {
+      "get": {
+        "operationId": "getAdminNotice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "tags": [
+          "admin-notice-controller"
+        ]
+      },
       "put": {
-        "operationId": "edit_1",
+        "operationId": "editAdminNotice",
         "parameters": [
           {
             "in": "path",
@@ -14248,6 +14807,90 @@
       }
     },
     "/api/v1/admin/incentives/activities/{id}": {
+      "get": {
+        "operationId": "getAdminActivity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminActivity"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "tags": [
+          "activity-admin-controller"
+        ]
+      },
       "put": {
         "operationId": "reviseIncentiveActivity",
         "parameters": [
@@ -15260,6 +15903,90 @@
       }
     },
     "/api/v1/admin/incentives/tasks/{id}": {
+      "get": {
+        "operationId": "getAdminTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTask"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "tags": [
+          "task-admin-controller"
+        ]
+      },
       "put": {
         "operationId": "reviseIncentiveTask",
         "parameters": [
@@ -15768,7 +16495,7 @@
         ]
       },
       "post": {
-        "operationId": "create_1",
+        "operationId": "createAdminListing",
         "parameters": [
           {
             "in": "query",
@@ -16639,7 +17366,7 @@
     },
     "/api/v1/admin/listings/{listingId}/real-shots": {
       "post": {
-        "operationId": "upload_1",
+        "operationId": "uploadListingRealShot",
         "parameters": [
           {
             "in": "path",
@@ -16794,7 +17521,7 @@
     },
     "/api/v1/admin/listings/{listingId}/real-shots/{mediaId}": {
       "delete": {
-        "operationId": "remove_1",
+        "operationId": "removeListingRealShot",
         "parameters": [
           {
             "in": "path",
@@ -18624,6 +19351,249 @@
         ]
       }
     },
+    "/api/v1/admin/reports": {
+      "get": {
+        "description": "按显式城市及审核条件检索报告，默认包含全站所有审核状态。",
+        "operationId": "listAdminReports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cityCode",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "reviewStatus",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "PENDING_REVIEW",
+                "APPROVED",
+                "REJECTED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "complianceStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "PENDING",
+                "VERIFIED",
+                "REVOKED"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "listingId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "hasEvidence",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "pinned",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultAdminReportRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "tags": [
+          "admin-reports-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/stats": {
+      "get": {
+        "description": "汇总全站或显式城市的审核状态和 UTC 当日通过决策数。",
+        "operationId": "getAdminReportStats",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cityCode",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReportStats"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "tags": [
+          "admin-reports-controller"
+        ]
+      }
+    },
     "/api/v1/admin/reports/{id}/pin": {
       "patch": {
         "operationId": "pin",
@@ -19635,6 +20605,17 @@
           },
           {
             "in": "query",
+            "name": "reviewCityCode",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -19962,6 +20943,114 @@
             "SpaCsrf": []
           }
         ],
+        "tags": [
+          "identity-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{userId}/password/reset": {
+      "post": {
+        "operationId": "resetUserPassword",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedSessions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "重置目标账号密码并吊销全部设备会话",
         "tags": [
           "identity-admin-controller"
         ]
@@ -20578,7 +21667,7 @@
     },
     "/api/v1/auctions/{auctionId}": {
       "get": {
-        "operationId": "detail_4",
+        "operationId": "getAuctionDetail",
         "parameters": [
           {
             "in": "path",
@@ -21288,7 +22377,7 @@
     },
     "/api/v1/me/auctions": {
       "get": {
-        "operationId": "mine_1",
+        "operationId": "listMyAuctions",
         "parameters": [
           {
             "in": "query",
@@ -22664,6 +23753,87 @@
         }
       ]
     },
+    "/api/v1/me/password": {
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "changeMyPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "修改本人密码并登出其他设备",
+        "tags": [
+          "identity-account-controller"
+        ]
+      }
+    },
     "/api/v1/me/reports": {
       "get": {
         "operationId": "mine",
@@ -23378,7 +24548,7 @@
     },
     "/api/v1/public/collections/{slug}": {
       "get": {
-        "operationId": "detail_3",
+        "operationId": "getPublicCollection",
         "parameters": [
           {
             "in": "path",
@@ -23469,7 +24639,7 @@
     },
     "/api/v1/public/collections/{slug}/listings": {
       "get": {
-        "operationId": "listings_1",
+        "operationId": "listPublicCollectionListings",
         "parameters": [
           {
             "in": "path",
@@ -24248,7 +25418,7 @@
     },
     "/api/v1/public/listings/{displayCode}": {
       "get": {
-        "operationId": "detail_2",
+        "operationId": "getPublicListing",
         "parameters": [
           {
             "in": "path",
@@ -24661,7 +25831,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-XSRF-TOKEN": {
+                "description": "仅对通过 CORS 白名单的跨域握手返回。写请求同时携带 Cookie 并回传此值。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -24878,7 +26056,7 @@
     },
     "/api/v1/public/reports/{reportId}": {
       "get": {
-        "operationId": "detail_1",
+        "operationId": "getPublicReport",
         "parameters": [
           {
             "in": "path",
@@ -24947,6 +26125,439 @@
           }
         }
       ]
+    },
+    "/api/v1/review/cities": {
+      "get": {
+        "description": "返回当前主体获准审核的启用城市，按站点顺序及代码排序。X-City-Code 不参与筛选。",
+        "operationId": "listReviewCities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CitySummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "tags": [
+          "review-cities-controller"
+        ]
+      }
+    },
+    "/api/v1/review/cities/{cityCode}/listings/{listingId}/real-shots/{mediaId}/{variant}": {
+      "get": {
+        "description": "审核范围取自路径。原生图片和视频请求可直接携带会话 Cookie，并使用 Range 读取视频片段。",
+        "operationId": "previewReviewListingMediaByCity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cityCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "listingId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mediaId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant",
+            "required": true,
+            "schema": {
+              "enum": [
+                "original",
+                "thumbnail"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "可选字节范围，如 bytes=0-1023。",
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "已授权的文件片段",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "summary": "按路径城市预览审核实拍",
+        "tags": [
+          "listing-review-controller"
+        ]
+      }
+    },
+    "/api/v1/review/cities/{cityCode}/reports/{reportId}/evidences/{assetId}/content": {
+      "get": {
+        "description": "浏览器可直接加载经授权的 PNG 预览，城市范围由路径指定。",
+        "operationId": "getReviewEvidenceContentByCity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cityCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reportId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "可选字节范围，如 bytes=0-1023。",
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "已授权的文件片段",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": []
+          }
+        ],
+        "summary": "按路径城市读取审核凭证预览",
+        "tags": [
+          "review-preview-controller"
+        ]
+      }
     },
     "/api/v1/review/listings": {
       "get": {
@@ -25089,7 +26700,7 @@
     },
     "/api/v1/review/listings/stats": {
       "get": {
-        "operationId": "stats_1",
+        "operationId": "getListingReviewStats",
         "responses": {
           "200": {
             "content": {
@@ -25293,6 +26904,14 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "可选字节范围，如 bytes=0-1023。",
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25335,7 +26954,69 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "已授权的文件片段",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -25422,7 +27103,7 @@
         }
       ],
       "post": {
-        "operationId": "revoke_1",
+        "operationId": "revokeListingVerification",
         "parameters": [
           {
             "in": "path",
@@ -26436,6 +28117,14 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "description": "可选字节范围，如 bytes=0-1023。",
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -26448,7 +28137,39 @@
                 }
               }
             },
-            "description": "经授权的 PNG 预览字节"
+            "description": "经授权的 PNG 预览字节",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "已授权的文件片段",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {

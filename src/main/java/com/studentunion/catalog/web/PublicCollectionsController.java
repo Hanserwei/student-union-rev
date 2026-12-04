@@ -2,6 +2,7 @@ package com.studentunion.catalog.web;
 
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,12 +35,14 @@ class PublicCollectionsController {
         return catalog.collections(requireCurrentCity());
     }
 
+    @Operation(operationId = "getPublicCollection")
     @GetMapping("/{slug}")
     CollectionDetail detail(@PathVariable String slug, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
         return catalog.collection(requireCurrentCity(), slug, PageParameters.of(page, size));
     }
 
+    @Operation(operationId = "listPublicCollectionListings")
     @GetMapping("/{slug}/listings")
     PageResult<ListingCardResponse> listings(@PathVariable String slug, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {

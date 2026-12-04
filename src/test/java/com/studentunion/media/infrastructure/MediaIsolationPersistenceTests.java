@@ -13,14 +13,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -40,12 +45,17 @@ import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.OpaqueTokens;
+import com.studentunion.shared.web.trace.RequestIdFilter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = "app.media.lifecycle.enabled=false")
+@AutoConfigureMockMvc
 @ActiveProfiles({"dev", "test"})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("私有审核凭证存储、归属与访问审计")
@@ -68,6 +78,7 @@ class MediaIsolationPersistenceTests {
         jdbc.sql("INSERT INTO city (code, name, site_domain) VALUES ('cd', '成都', 'cd.example.org') ON CONFLICT DO NOTHING").update();
     }
 
+    @Autowired MockMvc mvc;
     @Autowired ReviewEvidenceUploads uploads;
     @Autowired ReviewEvidencePort evidences;
     @Autowired EvidenceLifecycle lifecycle;
@@ -227,6 +238,30 @@ class MediaIsolationPersistenceTests {
         assertThat(lifecycle.purgeNext()).isTrue();
         assertThat(temp.resolve("private").resolve(key)).doesNotExist();
         assertThat(temp.resolve("private").resolve(BinaryObjectStorage.previewKey(key))).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"REVIEWER,cd,200,true", "REVIEWER,cq,403,false", "ADMIN,cq,404,false"})
+    @DisplayName("显式城市凭证路径按角色和归属分别交付、拒绝或隐藏，并保存对应访问审计")
+    void explicitCityPreviewAudit(ActorRole role, String city, int statusCode, boolean granted) throws Exception {
+        jdbc.sql("INSERT INTO city(code, name, site_domain) VALUES ('cq','重庆','cq.example.org') ON CONFLICT DO NOTHING")
+                .update();
+        UUID report = UUID.randomUUID();
+        ReviewEvidenceUpload image = upload(CurrentUser.guest());
+        evidences.bindToReport(report, List.of(claim(image)), null, CD);
+        while (lifecycle.processNext()) {
+            // 测试类共用容器；消费到队列为空，以确保本次创建的材料也已就绪。
+        }
+
+        ResultActions result = mvc.perform(get("/api/v1/review/cities/{city}/reports/{report}/evidences/{asset}/content",
+                        city, report, image.assetId()).with(user(REVIEWER_ID.toString()).roles(role.roleName())))
+                .andExpect(status().is(statusCode));
+
+        String trace = result.andReturn().getResponse().getHeader(RequestIdFilter.REQUEST_ID_HEADER);
+        assertThat(jdbc.sql("""
+                SELECT granted FROM media_access_audit_log WHERE asset_id=? AND report_id=? AND actor_user_id=?
+                  AND city_code=? AND trace_id=? AND action='READ_CONTENT'
+                """).params(image.assetId(), report, REVIEWER_ID, city, trace).query(Boolean.class).single()).isEqualTo(granted);
     }
 
     private ReviewEvidenceUpload upload(CurrentUser actor) throws IOException {

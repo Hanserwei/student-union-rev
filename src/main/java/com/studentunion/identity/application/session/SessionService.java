@@ -73,6 +73,22 @@ public class SessionService {
         return Optional.of(new CurrentUser(rows.getFirst().userId().toString(), roles));
     }
 
+    /**
+     * 改密持有账号排他锁时复核本次请求的会话归属，保留该设备并吊销其他有效会话。
+     * @throws BadCredentialsException 认证后、取得账号锁前当前会话已被登出或失效
+     */
+    @Transactional
+    public void revokeOtherDevices(UUID userId, String currentToken) {
+        if (resolve(currentToken).filter(actor -> userId.toString().equals(actor.principalId())).isEmpty()) {
+            throw new BadCredentialsException("当前会话已失效");
+        }
+        jdbc.sql("""
+                UPDATE user_session SET revoked_at=:now WHERE user_id=:user AND token_hash<>:current
+                  AND revoked_at IS NULL AND expires_at>:now
+                """).param("now", Timestamp.from(clock.instant())).param("user", userId)
+                .param("current", OpaqueTokens.hash(currentToken)).update();
+    }
+
     /** 吊销请求所持的会话，重复清理不会修改首次吊销时间。 */
     @Transactional
     public void revoke(UUID userId, String raw) {

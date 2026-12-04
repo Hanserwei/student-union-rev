@@ -2,6 +2,7 @@ package com.studentunion.incentive.web.admin;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -42,6 +43,12 @@ class ActivityAdminController {
     PageResult<AdminActivity> listAdminActivities(@RequestParam(required = false) @Nullable ActivityPublication publishStatus,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return reader.activities(publishStatus, PageParameters.of(page, size));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(operationId = "getAdminActivity")
+    AdminActivity detail(@PathVariable UUID id) {
+        return reader.activity(id);
     }
 
     @PostMapping

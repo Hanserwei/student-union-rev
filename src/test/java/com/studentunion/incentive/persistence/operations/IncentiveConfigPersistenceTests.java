@@ -13,6 +13,8 @@ import jakarta.servlet.http.Cookie;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -43,6 +45,7 @@ import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -83,6 +86,48 @@ class IncentiveConfigPersistenceTests {
                 .satisfies(row -> assertThat(row.title()).isEqualTo("新标题"));
         assertThatThrownBy(() -> activities.publish(id, edited.version())).isInstanceOf(ConflictException.class);
         assertThat(auditCount(id.toString())).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("管理员可通过深链接重读草稿活动的完整正文和当前版本")
+    void readActivityDetail() throws Exception {
+        var content = new ActivityContent("春季活动", "摘要", "参加规则", null, START, START.plusSeconds(3600), 0);
+        IncentiveConfigRevision created = activities.create(content);
+
+        mvc.perform(get("/api/v1/admin/incentives/activities/{id}", created.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(created.id()))
+                .andExpect(jsonPath("$.body").value("参加规则"))
+                .andExpect(jsonPath("$.publishStatus").value("DRAFT"))
+                .andExpect(jsonPath("$.version").value(created.version()));
+    }
+
+    @Test
+    @DisplayName("停用任务的详情保留已领取数，忽略仍在进行的进度")
+    void readTaskDetail() throws Exception {
+        IncentiveConfigRevision created = tasks.create(new TaskSettings("DETAIL", "任务", "详情",
+                new TaskRule(2, 1, 0), false, 0));
+        UUID id = UUID.fromString(created.id());
+        jdbc.sql("""
+                INSERT INTO user_task_progress (user_id,task_id,current_value,status,claimed_at)
+                VALUES (gen_random_uuid(),?,2,'CLAIMED',now()),(gen_random_uuid(),?,1,'IN_PROGRESS',NULL)
+                """).params(id, id).update();
+
+        mvc.perform(get("/api/v1/admin/incentives/tasks/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("DETAIL"))
+                .andExpect(jsonPath("$.enabled").value(false))
+                .andExpect(jsonPath("$.claimedCount").value(1))
+                .andExpect(jsonPath("$.version").value(created.version()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"activities", "tasks"})
+    @DisplayName("目标不存在时活动和任务的深链接返回 404")
+    void missingDetail(String resource) throws Exception {
+        mvc.perform(get("/api/v1/admin/incentives/{resource}/{id}", resource, UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
     }
 
     @Test

@@ -5,9 +5,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -15,9 +17,12 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CsrfFilter;
 
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.security.cors.ApiCorsConfig;
+import com.studentunion.shared.security.cors.CrossOriginCsrfFilter;
 import com.studentunion.shared.web.problem.ProblemResponses;
 
 /**
@@ -25,6 +30,7 @@ import com.studentunion.shared.web.problem.ProblemResponses;
  * 每次请求独立建立认证上下文，并保留面向浏览器 Cookie 认证的 CSRF 防护。
  */
 @Configuration(proxyBeanMethods = false)
+@Import(ApiCorsConfig.class)
 @EnableMethodSecurity
 public class SecurityConfig {
 
@@ -41,7 +47,9 @@ public class SecurityConfig {
         // spa() 使用 CookieCsrfTokenRepository.withHttpOnlyFalse() 并支持 X-XSRF-TOKEN，
         // 使浏览器可回传 XSRF-TOKEN，同时避免 CSRF Token 依赖 HttpSession。
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.spa())
+                // 每次从既有 Cookie 恢复身份不代表重新登录。注册、登录和退出端点显式轮换 CSRF，
+                // 避免同一会话的并发请求使刚从探针取得的 Cookie 和握手响应头失配。
+                .csrf(csrf -> csrf.spa().sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
@@ -49,6 +57,8 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(deniedHandler));
+        // 预检先校验 Origin；授权前端仅在探针的 CSRF 处理完成后取得跨子域握手值。
+        http.cors(Customizer.withDefaults()).addFilterAfter(new CrossOriginCsrfFilter(), CsrfFilter.class);
         configureAuthorization(http, dev);
 
         @Nullable AuthPlaceholderSeam authenticator = authentication.getIfAvailable();

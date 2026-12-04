@@ -7,10 +7,13 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem.HttpMethod;
+import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.HeaderParameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
@@ -38,7 +41,7 @@ final class BrowserApiDocumentation {
                 .in(SecurityScheme.In.COOKIE).name(cookieName).description("登录时签发的 HttpOnly 会话 Cookie"));
         components.addSecuritySchemes(CSRF, new SecurityScheme().type(SecurityScheme.Type.APIKEY)
                 .in(SecurityScheme.In.HEADER).name("X-XSRF-TOKEN")
-                .description("取自同源 XSRF-TOKEN Cookie；认证成功及退出后先 GET /api/v1/public/ping 重新获取"));
+                .description("同源取自 XSRF-TOKEN Cookie；获准跨域的前端从 GET /api/v1/public/ping 响应头读取。认证成功及退出后重新获取。"));
         api.getPaths().forEach((path, item) -> {
             if (path.startsWith("/api/v1/")) {
                 item.readOperationsMap().forEach((method, operation) -> document(path, method, operation));
@@ -54,6 +57,15 @@ final class BrowserApiDocumentation {
                 content.put("application/json", content.remove("*/*"));
             }
         });
+        if (method == HttpMethod.GET && path.startsWith("/api/v1/review/")
+                && (path.endsWith("/real-shots/{mediaId}/{variant}") || path.endsWith("/evidences/{assetId}/content"))) {
+            documentReviewPreview(operation);
+        }
+        if (method == HttpMethod.GET && path.equals("/api/v1/public/ping")) {
+            operation.getResponses().get("200").addHeaderObject("X-XSRF-TOKEN", new Header()
+                    .description("仅对通过 CORS 白名单的跨域握手返回。写请求同时携带 Cookie 并回传此值。")
+                    .schema(new StringSchema()));
+        }
         boolean member = !path.startsWith("/api/v1/public/");
         boolean write = WRITES.contains(method);
         var requirement = new SecurityRequirement();
@@ -87,6 +99,20 @@ final class BrowserApiDocumentation {
                 || path.equals("/api/v1/admin/listings/{listingId}/real-shots"))) {
             problem(operation, HttpStatus.CONTENT_TOO_LARGE);
         }
+    }
+
+    /** MVC 根据 Range 返回完整资源或字节区间，两种响应共用端点实际声明的媒体类型。 */
+    private static void documentReviewPreview(Operation operation) {
+        ApiResponse full = operation.getResponses().get("200");
+        Content binary = full.getContent();
+        binary.values().forEach(media -> media.setSchema(new StringSchema().format("binary")));
+        var cache = new Header().schema(new StringSchema().example("no-store"));
+        full.addHeaderObject("Cache-Control", cache);
+        operation.addParametersItem(new HeaderParameter().name("Range").schema(new StringSchema())
+                .description("可选字节范围，如 bytes=0-1023。"));
+        operation.getResponses().addApiResponse("206", new ApiResponse().description("已授权的文件片段")
+                .content(binary).addHeaderObject("Cache-Control", cache)
+                .addHeaderObject("Content-Range", new Header().schema(new StringSchema())));
     }
 
     private static void problem(Operation operation, HttpStatus status) {

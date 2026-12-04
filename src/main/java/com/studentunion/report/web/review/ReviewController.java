@@ -24,6 +24,7 @@ import com.studentunion.report.application.review.ReviewStats;
 import com.studentunion.report.domain.review.ComplianceStatus;
 import com.studentunion.report.application.view.ReviewQueueItem;
 import com.studentunion.report.application.view.ReviewReportDetail;
+import com.studentunion.report.web.QueueStatus;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;

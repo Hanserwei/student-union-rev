@@ -2,6 +2,7 @@ package com.studentunion.catalog.web.review;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -21,27 +22,32 @@ import com.studentunion.catalog.application.admin.listing.view.AdminListingDetai
 import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.application.admin.listing.view.ListingReviewStats;
+import com.studentunion.catalog.application.review.ListingReviewPreviews;
 import com.studentunion.catalog.application.review.ListingReviews;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaFile;
 import com.studentunion.shared.web.PageParameters;
+import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.city.CityContextHolder;
+import com.studentunion.shared.web.city.CityContextResolver;
 
 @RestController
-@RequestMapping("/api/v1/review/listings")
+@RequestMapping("/api/v1/review")
 class ListingReviewController {
     private final ListingReviews reviews;
+    private final ListingReviewPreviews previews;
     private final CurrentUserResolver actors;
 
-    ListingReviewController(ListingReviews reviews, CurrentUserResolver actors) {
+    ListingReviewController(ListingReviews reviews, ListingReviewPreviews previews, CurrentUserResolver actors) {
         this.reviews = reviews;
+        this.previews = previews;
         this.actors = actors;
     }
 
-    @GetMapping
+    @GetMapping("/listings")
     PageResult<AdminListingRow> queue(@RequestParam(defaultValue = "PENDING") ComplianceStatus complianceStatus,
             @RequestParam(required = false) @Nullable PublishStatus publishStatus,
             @RequestParam(required = false) @Nullable String q, @RequestParam(defaultValue = "0") int page,
@@ -50,32 +56,47 @@ class ListingReviewController {
                 q, PageParameters.of(page, size));
     }
 
-    @GetMapping("/stats")
+    @Operation(operationId = "getListingReviewStats")
+    @GetMapping("/listings/stats")
     ListingReviewStats stats() {
         return reviews.stats(actors.resolve(), CityContextHolder.requireCurrentCity());
     }
 
-    @GetMapping("/{listingId}")
+    @GetMapping("/listings/{listingId}")
     AdminListingDetail reviewListingDetail(@PathVariable UUID listingId) {
         return reviews.detail(actors.resolve(), CityContextHolder.requireCurrentCity(), listingId);
     }
 
-    @GetMapping(value = "/{listingId}/real-shots/{mediaId}/{variant:original|thumbnail}",
+    @GetMapping(value = "/listings/{listingId}/real-shots/{mediaId}/{variant:original|thumbnail}",
             produces = {"image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"})
     ResponseEntity<Resource> preview(@PathVariable UUID listingId, @PathVariable UUID mediaId,
             @Parameter(schema = @Schema(allowableValues = {"original", "thumbnail"})) @PathVariable String variant) {
-        MemberMediaFile file = reviews.preview(actors.resolve(), CityContextHolder.requireCurrentCity(), listingId,
-                mediaId, variant.equals("thumbnail"));
+        return previewFile(CityContextHolder.requireCurrentCity(), listingId, mediaId, variant);
+    }
+
+    @Operation(operationId = "previewReviewListingMediaByCity", summary = "按路径城市预览审核实拍",
+            description = "审核范围取自路径。原生图片和视频请求可直接携带会话 Cookie，并使用 Range 读取视频片段。")
+    @GetMapping(value = "/cities/{cityCode}/listings/{listingId}/real-shots/{mediaId}/{variant:original|thumbnail}",
+            produces = {"image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"})
+    ResponseEntity<Resource> previewByCity(@PathVariable String cityCode, @PathVariable UUID listingId,
+            @PathVariable UUID mediaId,
+            @Parameter(schema = @Schema(allowableValues = {"original", "thumbnail"})) @PathVariable String variant) {
+        return previewFile(CityContextResolver.fromPath(cityCode), listingId, mediaId, variant);
+    }
+
+    private ResponseEntity<Resource> previewFile(CityCode city, UUID listingId, UUID mediaId, String variant) {
+        MemberMediaFile file = previews.read(actors.resolve(), city, listingId, mediaId, variant.equals("thumbnail"));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(file.contentType()).body(file.resource());
     }
 
-    @PostMapping("/{listingId}/verify")
+    @PostMapping("/listings/{listingId}/verify")
     ListingChangeResult verify(@PathVariable UUID listingId, @Valid @RequestBody ListingVerificationRequest request) {
         return reviews.verify(actors.resolve(), CityContextHolder.requireCurrentCity(), listingId,
                 request.expectedVersion(), request.findings(), request.note());
     }
 
-    @PostMapping("/{listingId}/revoke")
+    @Operation(operationId = "revokeListingVerification")
+    @PostMapping("/listings/{listingId}/revoke")
     ListingChangeResult revoke(@PathVariable UUID listingId, @Valid @RequestBody ListingRevocationRequest request) {
         return reviews.revoke(actors.resolve(), CityContextHolder.requireCurrentCity(), listingId,
                 request.expectedVersion(), request.reason());

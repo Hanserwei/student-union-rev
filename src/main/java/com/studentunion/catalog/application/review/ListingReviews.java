@@ -18,16 +18,11 @@ import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.domain.listing.ReviewFindings;
-import com.studentunion.catalog.domain.profile.ListingMedia;
 import com.studentunion.catalog.infrastructure.admin.listing.AdminListingReader;
-import com.studentunion.catalog.infrastructure.gallery.MemberMediaFile;
-import com.studentunion.catalog.infrastructure.gallery.MemberMediaStorage;
-import com.studentunion.shared.domain.AccessLevel;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
-import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 
 /** 审核授权先于任何队列、对象或文件查询；具体资源必须归属已授权城市。 */
@@ -37,15 +32,13 @@ public class ListingReviews {
     private final ReviewCityAuthorizer authorization;
     private final AdminListingReader reader;
     private final ListingWorkspace workspace;
-    private final MemberMediaStorage files;
     private final Clock clock;
 
     ListingReviews(ReviewCityAuthorizer authorization, AdminListingReader reader, ListingWorkspace workspace,
-            MemberMediaStorage files, Clock clock) {
+            Clock clock) {
         this.authorization = authorization;
         this.reader = reader;
         this.workspace = workspace;
-        this.files = files;
         this.clock = clock;
     }
 
@@ -66,17 +59,6 @@ public class ListingReviews {
     public AdminListingDetail detail(CurrentUser actor, CityCode city, UUID id) {
         authorization.requireReview(actor, city);
         return AdminListingDetail.from(workspace.require(id, city));
-    }
-
-    /** 可读未发布资料的会员实拍；媒体归属、级别及缩略图存在性均由服务端核对。 */
-    public MemberMediaFile preview(CurrentUser actor, CityCode city, UUID id, UUID mediaId, boolean thumbnail) {
-        authorization.requireReview(actor, city);
-        Listing listing = workspace.require(id, city);
-        ListingMedia media = listing.media().stream()
-                .filter(item -> item.id().equals(mediaId) && item.accessLevel() == AccessLevel.MEMBER_ONLY)
-                .filter(item -> !thumbnail || item.privateThumbnail() || item.thumbnailUrl() != null)
-                .findFirst().orElseThrow(() -> new ResourceNotFoundException("档案实拍不存在"));
-        return files.read(mediaId, thumbnail, media.mediaType().name());
     }
 
     /** 由当前主体对提交版本签署三项人工结论，操作审计与合规状态同时生效。 */

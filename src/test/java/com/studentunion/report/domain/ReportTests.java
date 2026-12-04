@@ -95,6 +95,17 @@ class ReportTests {
         }
 
         @ParameterizedTest
+        @CsvSource({"true,false,true", "true,true,true", "false,true,true", "false,false,false"})
+        @DisplayName("审核端可区分游客与匿名会员，同时保留投稿的匿名选择")
+        void identifiesGuestWithoutAuthorDetails(boolean guest, boolean anonymous, boolean expectedAnonymous) {
+            Report report = Report.submit(CD, LISTING, guest ? null : AUTHOR, anonymous,
+                    content(BODY, 4, 4, "25-34"), 0);
+
+            assertThat(report.guestSubmission()).isEqualTo(guest);
+            assertThat(report.anonymous()).isEqualTo(expectedAnonymous);
+        }
+
+        @ParameterizedTest
         @ValueSource(ints = {-1, 10})
         @DisplayName("负数或超过九张的凭证数不能建立报告")
         void rejectsEvidenceCount(int count) {

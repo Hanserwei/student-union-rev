@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -73,6 +74,7 @@ class PublicListingsController {
         return catalog.search(requireCurrentCity(), q, PageParameters.of(page, size));
     }
 
+    @Operation(operationId = "getPublicListing")
     @GetMapping("/{displayCode}")
     ListingDetailResponse detail(@PathVariable String displayCode) {
         return catalog.detail(requireCurrentCity(), displayCode);

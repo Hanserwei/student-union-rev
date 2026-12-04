@@ -239,7 +239,7 @@ V14 建立 `reviewer_city_grant`。账号与城市组成主键，反向索引支
 
 V15 保留历史积分和信誉类型，新增 `MANUAL_CREDIT` 和 `MANUAL_DEBIT`。积分人工分录的冻结差额固定为零，扣减以可用积分或信誉余额为上限。人工变更信誉只写信誉账本，跨过里程碑时也遵循这一规则。两本流水原有的追加触发器、全局键登记及余额下限继续生效。
 
-首次调账须通过 `UserProfileLookup` 找到 ACTIVE 账号，缺失或停用返回 404。未开户时，读取返回零快照，实际记账才开户。幂等键为 1–80 个字符，禁止空白键和控制字符。服务端将 `manual-adj:` 与请求键拼接，按账户行、业务键的顺序取得锁。目标、账本、方向、金额相同的重试从不可变分录恢复原回执，即使期间余额发生其他变化或账号已停用，仍返回原分录 ID 与原变动前后余额。同键异义返回 409。首次和重放均返回 201。原因长度为 1–500 个字符，账单和审计使用处理后的文字，识别到凭据或联系方式等敏感格式时整条隐去。账户、分录、唯一键和后台审计同事务提交。
+首次调账通过 `UserProfileLookup.accountExists` 确认目标账号存在，缺失返回 404。Phase B3.5 起已停用账号也可处理争议账目。未开户时，读取返回零快照，实际记账才开户。幂等键为 1–80 个字符，禁止空白键和控制字符。服务端将 `manual-adj:` 与请求键拼接，按账户行、业务键的顺序取得锁。目标、账本、方向、金额相同的重试从不可变分录恢复原回执，即使期间余额发生其他变化或账号已停用，仍返回原分录 ID 与原变动前后余额。同键异义返回 409。首次和重放均返回 201。原因长度为 1–500 个字符，账单和审计使用处理后的文字，识别到凭据或联系方式等敏感格式时整条隐去。账户、分录、唯一键和后台审计同事务提交。
 
 ### 竞拍管理与资金交割
 
@@ -324,3 +324,62 @@ V16 增加五个索引。凭证访问审计支持全站、报告和操作者三�
 | GET | `/users/stats` | 账号状态、Telegram 绑定、角色、过去 24 小时注册及邀请资格 |
 | GET | `/incentives/stats` | 账户数、可用及冻结积分、活动、任务、历史日榜积压及最近结算日期 |
 | GET | `/auctions/stats` | 场次状态、到期待交割场次及仍冻结的持仓积分 |
+
+## Phase B3.5 收口说明
+
+本阶段新增 12 个 HTTP 操作。OpenAPI 3.1 快照共 162 条路径、186 个操作。后台先读取管理投影的 `version`，在置顶或强制重置时回传 `expectedVersion`。收到 409 后可用详情接口重新读取当前版本。[OpenAPI 契约](openapi-v1.json)
+
+### 联调接口
+
+以下路径相对 `/api/v1`。审核端需要 REVIEWER 或 ADMIN 以及目标城市授权，管理端需要 ADMIN。三项新增写操作均需 SPA CSRF。
+
+| 方法 | 路径 | 联调用途 |
+| --- | --- | --- |
+| GET | `/review/cities` | 列出可审核的启用城市，按 `sortOrder`、`code` 升序。管理员获得全部启用站点，审核员获得静态与动态分城的并集，无分配时返回 `[]` |
+| GET | `/review/cities/{cityCode}/listings/{listingId}/real-shots/{mediaId}/{variant}` | 预览同城档案的原件或缩略图，`variant` 为 `original` 或 `thumbnail` |
+| GET | `/review/cities/{cityCode}/reports/{reportId}/evidences/{assetId}/content` | 预览指定报告的有效私有凭证，返回已处理的 PNG |
+| POST | `/me/password` | 提交 `currentPassword`、`newPassword`、`confirmNewPassword`，成功返回 204。当前密码错误返回 400 `BUSINESS_ERROR` |
+| POST | `/admin/users/{userId}/password/reset` | 提交 `newPassword`、`expectedVersion`、`reason`，返回实际吊销的 `revokedSessionCount`。管理员修改自己密码须走本人接口 |
+| GET | `/admin/reports` | 按 `cityCode`、`reviewStatus`、`complianceStatus`、`listingId`、`hasEvidence`、`pinned`、`page`、`size` 分页，默认全站及全部审核状态，最近投稿在前 |
+| GET | `/admin/reports/stats` | 可选 `cityCode`，汇总待审、带凭证待审、已通过、UTC 今日通过决策、已驳回及已撤销合规数 |
+| PATCH | `/admin/content/announcements/{id}/pin` | 提交 `pinned`、`pinOrder`、`expectedVersion`，可附 `cityCode` 核对归属。保留发布状态与发布时间，返回新版本并记录审计 |
+| GET | `/admin/content/notices/{id}`、`/admin/content/faqs/{id}` | 按标识获取通知或 FAQ 全部编辑字段与当前版本 |
+| GET | `/admin/incentives/activities/{id}`、`/admin/incentives/tasks/{id}` | 按标识获取各状态活动或任务的运营详情与当前版本 |
+
+审核城市目录和两条显式城市预览路径均忽略 `X-City-Code`。旧审核预览路径仍使用请求城市上下文。浏览器可将新 URL 直接用作 `<img src>` 或 `<video src>`。完整读取返回 200，有效字节范围读取返回 206 和 `Content-Range`，两者均发送 `Cache-Control: no-store`。访问先校验城市授权，再核对对象归属并记录审计。路径城市格式非法返回 400 `INVALID_CITY_CODE`，未获授权返回 403，已获准城市内找不到指定对象返回 404。
+
+报告队列与详情提供 `displayCode`、`stageName`、`anonymous`、`guestSubmission`。批量查询仅选择档案标识与花名，已下架或待重审档案仍可复核。详情还提供凭证核验和授权素材奖励标志、核验时间、公开核验人标签、驳回原因、发布时间与创建时间。管理员统计中，已通过数按审核状态计算，已撤销数按合规状态计算，一份曾通过且后来撤销的报告会计入两项。
+
+`GET /admin/users` 新增可选 `reviewCityCode`，按数据库动态分城反查持有审核员角色的账号。CMS 可为已登记的停用城市预建和编辑草稿，公开浏览仍要求城市启用。停用账号可按原幂等键规则接受人工积分或信誉扣减。
+
+实拍上传先读取 64 字节识别格式。WebM 的 DocType 可晚于前 64 字节，因此保留既有的有限头部探测窗口。原件与缩略图均使用固定大小的缓冲区写入私有临时文件，完整校验后原子移动。读到首个超限字节即中止并清理本次新文件，返回 413。
+
+### 首名管理员与密码维护
+
+`app.identity.bootstrap-admin.enabled` 默认关闭，激活 `test` Profile 时跳过自动引导。首次生产部署可在外部配置中启用一次性引导，用户名与密码由部署环境或密钥管理系统注入。
+
+```yaml
+app:
+  identity:
+    bootstrap-admin:
+      enabled: true
+      username: ${FIRST_ADMIN_USERNAME}
+      password: ${FIRST_ADMIN_PASSWORD}
+```
+
+用户名遵循注册规则。密码至少 8 位，含字母与数字，UTF-8 编码最多 72 字节。显式开启且缺少有效凭据时启动失败。启动器取得 `identity:admin-governance` 事务锁，检查全库 ADMIN 角色；即使唯一管理员已停用，也会跳过创建。只有全库零管理员时才新建持有 MEMBER 和 ADMIN 的账号及其密码摘要。同名普通账号会触发唯一约束，须选择可用用户名。创建成功后可关闭开关并移除引导密钥。
+
+本人改密会刷新凭据更新时间，保留当前请求对应的有效会话，同事务吊销其他活跃设备并推进账号版本。管理员重置会推进目标账号版本、吊销全部活跃设备并写入 `USER_PASSWORD_RESET`。审计详情仅记录 `revokedSessionCount` 和 `version`。
+
+### 同站跨子域的 CORS 配置
+
+`app.cors.allowed-origins` 默认是空列表，适用于同源反向代理。独立前端子域按浏览器的完整源配置，域名及非默认端口必须匹配。生产使用 HTTPS，`dev & !prod` 可使用 HTTP localhost 开发端口。
+
+```yaml
+app:
+  cors:
+    allowed-origins:
+      - https://admin.example.org
+```
+
+白名单允许携带凭证的 GET、POST、PUT、PATCH、DELETE、OPTIONS，并允许 `Content-Type`、`X-XSRF-TOKEN`、`X-City-Code` 请求头。前端使用 `credentials: "include"` 调用 API，可读取 `X-Request-Id`。独立子域先 GET `/api/v1/public/ping`，从该响应的 `X-XSRF-TOKEN` 头取得配对值，写请求将其原样回传，Cookie 由浏览器随请求发送。登录、注册或退出后重新握手。普通认证请求只恢复已有会话，避免并发加载页面时轮换已取得的 CSRF 值。同源客户端继续读取 `XSRF-TOKEN` Cookie。会话 Cookie 保持 HttpOnly 和原有作用域。

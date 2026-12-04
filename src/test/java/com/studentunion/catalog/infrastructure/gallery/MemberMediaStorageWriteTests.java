@@ -1,7 +1,9 @@
 package com.studentunion.catalog.infrastructure.gallery;
 
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.UUID;
 
@@ -34,7 +36,7 @@ class MemberMediaStorageWriteTests {
         MemberMediaStorage storage = storage();
         byte[] original = HexFormat.of().parseHex(hex);
 
-        storage.write(id, type, original, PNG);
+        storage.write(id, type, stream(original), stream(PNG));
 
         assertThat(storage.read(id, false, type).resource().getContentAsByteArray()).isEqualTo(original);
         assertThat(storage.read(id, true, type).resource().getContentAsByteArray()).isEqualTo(PNG);
@@ -44,7 +46,7 @@ class MemberMediaStorageWriteTests {
     @Test
     @DisplayName("假冒图片的文本即使声明 IMAGE 也不会落盘")
     void rejectSpoof() {
-        assertThatThrownBy(() -> storage().write(id, "IMAGE", new byte[]{60, 33, 68}, null))
+        assertThatThrownBy(() -> storage().write(id, "IMAGE", stream(new byte[]{60, 33, 68}), null))
                 .isInstanceOf(BusinessException.class);
         assertThat(directory.resolve(id.toString())).doesNotExist();
     }
@@ -52,7 +54,7 @@ class MemberMediaStorageWriteTests {
     @Test
     @DisplayName("带穿越段的媒体类型无法参与路径拼接")
     void rejectTraversal() {
-        assertThatThrownBy(() -> storage().write(id, "../image", PNG, null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> storage().write(id, "../image", stream(PNG), null)).isInstanceOf(BusinessException.class);
         assertThat(directory.resolve(id.toString())).doesNotExist();
     }
 
@@ -63,7 +65,7 @@ class MemberMediaStorageWriteTests {
         Path root = Files.createSymbolicLink(directory.resolve("gallery"), external);
         MemberMediaStorage storage = new MemberMediaStorage(root, new MockEnvironment());
 
-        assertThatThrownBy(() -> storage.write(id, "IMAGE", PNG, null)).isInstanceOf(ServiceUnavailableException.class);
+        assertThatThrownBy(() -> storage.write(id, "IMAGE", stream(PNG), null)).isInstanceOf(ServiceUnavailableException.class);
         assertThat(external).isEmptyDirectory();
     }
 
@@ -73,7 +75,7 @@ class MemberMediaStorageWriteTests {
         MockEnvironment env = new MockEnvironment().withProperty("app.catalog.member-image-limit", "2B");
         MemberMediaStorage storage = new MemberMediaStorage(directory, env);
 
-        assertThatThrownBy(() -> storage.write(id, "IMAGE", PNG, null)).isInstanceOf(ContentTooLargeException.class);
+        assertThatThrownBy(() -> storage.write(id, "IMAGE", stream(PNG), null)).isInstanceOf(ContentTooLargeException.class);
         assertThat(directory).isEmptyDirectory();
     }
 
@@ -81,12 +83,58 @@ class MemberMediaStorageWriteTests {
     @DisplayName("安全删除原件缩略图且支持重复执行")
     void deleteAllVariants() {
         MemberMediaStorage storage = storage();
-        storage.write(id, "IMAGE", PNG, PNG);
+        storage.write(id, "IMAGE", stream(PNG), stream(PNG));
 
         storage.deleteQuietly(id);
         storage.deleteQuietly(id);
 
         assertThat(directory).isEmptyDirectory();
+    }
+
+    @Test
+    @DisplayName("超过视频上限时只消费到首个越界字节，未读余量和临时目录可验证")
+    void abortsLargeVideoImmediately() {
+        int limit = 60_000;
+        byte[] bytes = Arrays.copyOf(HexFormat.of().parseHex("000000106674797069736f6d00000000"), limit * 2);
+        ByteArrayInputStream video = stream(bytes);
+        MemberMediaStorage storage = new MemberMediaStorage(directory,
+                new MockEnvironment().withProperty("app.catalog.member-video-limit", limit + "B"));
+
+        assertThatThrownBy(() -> storage.write(id, "VIDEO", video, null)).isInstanceOf(ContentTooLargeException.class);
+
+        assertThat(video.available()).isEqualTo(bytes.length - limit - 1);
+        assertThat(directory).isEmptyDirectory();
+    }
+
+    @Test
+    @DisplayName("缩略图超限时同时删除已写完的原件和缩略图临时文件")
+    void oversizedThumbnailRemovesOriginal() {
+        MemberMediaStorage storage = new MemberMediaStorage(directory,
+                new MockEnvironment().withProperty("app.catalog.member-image-limit", "64B"));
+
+        assertThatThrownBy(() -> storage.write(id, "IMAGE", stream(PNG), stream(Arrays.copyOf(PNG, 96))))
+                .isInstanceOf(ContentTooLargeException.class);
+        assertThat(directory).isEmptyDirectory();
+    }
+
+    @Test
+    @DisplayName("恰好达到视频上限且 DocType 晚于首 64 字节的既有 WebM 可完整交付")
+    void acceptsLateWebmDocTypeAtLimit() throws Exception {
+        byte[] webm = Arrays.copyOf(HexFormat.of().parseHex("1a45dfa3"), 4095);
+        byte[] docType = HexFormat.of().parseHex("4282847765626d");
+        int offset = webm.length;
+        webm = Arrays.copyOf(webm, offset + docType.length);
+        System.arraycopy(docType, 0, webm, offset, docType.length);
+        MemberMediaStorage storage = new MemberMediaStorage(directory,
+                new MockEnvironment().withProperty("app.catalog.member-video-limit", webm.length + "B"));
+
+        storage.write(id, "VIDEO", stream(webm), null);
+
+        assertThat(storage.read(id, false, "VIDEO").resource().getContentAsByteArray()).isEqualTo(webm);
+    }
+
+    private static ByteArrayInputStream stream(byte[] bytes) {
+        return new ByteArrayInputStream(bytes);
     }
 
     private MemberMediaStorage storage() {

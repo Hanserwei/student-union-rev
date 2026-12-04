@@ -26,10 +26,12 @@ import com.studentunion.identity.application.profile.MyInvites;
 import com.studentunion.identity.application.profile.TelegramBindingView;
 import com.studentunion.identity.application.session.IdentitySessionProperties;
 import com.studentunion.identity.application.session.SessionService;
+import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.testsupport.TestEndpointsController;
@@ -37,6 +39,7 @@ import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -55,10 +58,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("个人资料、邀请与收藏")
 class IdentityAccountWebTests {
     @Autowired MockMvc mvc;
+    @MockitoBean PasswordMaintenance passwords;
     @MockitoBean AccountQueries accounts;
     @MockitoBean AuthService auth;
     @MockitoBean FavoriteService favorites;
     @MockitoBean SessionService sessions;
+    private static final String PASSWORD_BODY = """
+            {"currentPassword":"Current123","newPassword":"Changed123","confirmNewPassword":"Changed123"}
+            """;
     private final UUID owner = UUID.randomUUID();
     private final UUID listing = UUID.randomUUID();
 
@@ -71,7 +78,7 @@ class IdentityAccountWebTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"put", "delete", "bind", "logout"})
+    @ValueSource(strings = {"put", "delete", "bind", "logout", "password"})
     @DisplayName("带有效 CSRF 的游客仍不能写入账号资源")
     void guestCannotWrite(String action) throws Exception {
         Cookie token = CsrfTestTokens.issue(mvc);
@@ -79,6 +86,7 @@ class IdentityAccountWebTests {
             case "put" -> put("/api/v1/me/favorites/CD");
             case "delete" -> delete("/api/v1/me/favorites/CD");
             case "bind" -> post("/api/v1/me/telegram/bind");
+            case "password" -> post("/api/v1/me/password");
             default -> post("/api/v1/auth/logout");
         };
         mvc.perform(request.cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue()))
@@ -113,6 +121,35 @@ class IdentityAccountWebTests {
         mvc.perform(write(post("/api/v1/me/telegram/bind")).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNoContent());
         verify(auth).bindTelegram(eq(owner), any());
+    }
+
+    @Test
+    @DisplayName("本人改密须使用当前会话与 SPA CSRF")
+    void changesPassword() throws Exception {
+        mvc.perform(write(post("/api/v1/me/password")).cookie(new Cookie("SU_SESSION", "current"))
+                        .contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY))
+                .andExpect(status().isNoContent());
+
+        verify(passwords).change(owner, "current", "Current123", "Changed123", "Changed123");
+    }
+
+    @Test
+    @DisplayName("本人改密时旧密码错误以业务错误响应，前端可保持登录")
+    void rejectsWrongCurrentPassword() throws Exception {
+        doThrow(new BusinessException("当前密码不正确")).when(passwords)
+                .change(owner, "current", "Current123", "Changed123", "Changed123");
+
+        mvc.perform(write(post("/api/v1/me/password")).cookie(new Cookie("SU_SESSION", "current"))
+                        .contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BUSINESS_ERROR"));
+    }
+
+    @Test
+    @DisplayName("已登录设备缺少 CSRF 时不能改密")
+    void requiresPasswordCsrf() throws Exception {
+        mvc.perform(member(post("/api/v1/me/password")).contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY))
+                .andExpect(status().isForbidden());
     }
 
     @Test

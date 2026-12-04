@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,7 @@ import com.studentunion.identity.infrastructure.admin.AdminIdentityReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;
 
@@ -39,8 +41,11 @@ class IdentityAdminController {
     private final AdminIdentityReader reads;
     private final IdentityGovernanceService writes;
     private final CurrentUserResolver actors;
+    private final PasswordMaintenance passwords;
 
-    IdentityAdminController(AdminIdentityReader reads, IdentityGovernanceService writes, CurrentUserResolver actors) {
+    IdentityAdminController(AdminIdentityReader reads, IdentityGovernanceService writes, CurrentUserResolver actors,
+            PasswordMaintenance passwords) {
+        this.passwords = passwords;
         this.reads = reads;
         this.writes = writes;
         this.actors = actors;
@@ -51,8 +56,10 @@ class IdentityAdminController {
             @RequestParam(required = false) @Nullable AccountStatus status,
             @RequestParam(required = false) @Nullable ActorRole role,
             @RequestParam(required = false) @Nullable Boolean telegramBound,
+            @RequestParam(required = false) @Nullable String reviewCityCode,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return reads.users(q, status, role, telegramBound, PageParameters.of(page, size));
+        CityCode city = reviewCityCode == null ? null : new CityCode(reviewCityCode);
+        return reads.users(q, status, role, telegramBound, city, PageParameters.of(page, size));
     }
 
     @GetMapping("/users/{userId}")
@@ -75,6 +82,13 @@ class IdentityAdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void activateUser(@PathVariable UUID userId, @Valid @RequestBody VersionedGovernanceReason request) {
         writes.activate(userId, request.expectedVersion(), request.reason(), actors.resolve());
+    }
+
+    @Operation(operationId = "resetUserPassword", summary = "重置目标账号密码并吊销全部设备会话")
+    @PostMapping("/users/{userId}/password/reset")
+    RevokedSessions resetPassword(@PathVariable UUID userId, @Valid @RequestBody ResetPasswordRequest request) {
+        return new RevokedSessions(passwords.reset(userId, request.newPassword(), request.expectedVersion(),
+                request.reason(), actors.resolve()));
     }
 
     @PostMapping("/users/{userId}/sessions/revoke-all")

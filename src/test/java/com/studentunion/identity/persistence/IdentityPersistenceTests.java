@@ -199,7 +199,7 @@ class IdentityPersistenceTests {
                 CLIENT).user().userId();
         auth.bindTelegram(invitee, callback("619825475210984563"));
 
-        assertThat(adminReads.users("619825475210984563", AccountStatus.ACTIVE, ActorRole.MEMBER, true, PageQuery.of(0)).items())
+        assertThat(adminReads.users("619825475210984563", AccountStatus.ACTIVE, ActorRole.MEMBER, true, null, PageQuery.of(0)).items())
                 .singleElement().satisfies(row -> assertThat(row.userId()).isEqualTo(invitee));
         governance.unbindTelegram(invitee, adminReads.detail(invitee).version(), "复核解绑", ADMIN);
 

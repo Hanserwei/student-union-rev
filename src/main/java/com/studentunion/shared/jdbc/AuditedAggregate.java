@@ -19,6 +19,11 @@ public abstract class AuditedAggregate {
     @LastModifiedBy private @Nullable String modifiedBy;
     @LastModifiedDate private @Nullable Instant modifiedAt;
 
+    /** 返回服务端首次保存聚合的时间，尚未写入数据库时为空。 */
+    public @Nullable Instant createdAt() {
+        return createdAt;
+    }
+
     /** 返回最近一次持久化的乐观锁版本，尚未保存的聚合为空。 */
     public @Nullable Long version() {
         return version;

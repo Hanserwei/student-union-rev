@@ -9,6 +9,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ErrorCode;
 
 /**
  * 请求城市解析策略，显式城市请求头优先，其次使用完整域名映射和默认城市。
@@ -52,6 +54,18 @@ public final class CityContextResolver {
         }
         // 当前部署未信任代理转发头，域名映射仅依据容器解析的 serverName。
         return cityDomains.getOrDefault(normalizeHost(request.getServerName()), defaultCity);
+    }
+
+    /**
+     * 将显式城市路径转换为鉴权所需的领域值，不读取请求头或站点默认值。
+     * @throws BusinessException 路径城市格式非法，对外返回 INVALID_CITY_CODE
+     */
+    public static CityCode fromPath(String value) {
+        try {
+            return new CityCode(value);
+        } catch (IllegalArgumentException invalid) {
+            throw new BusinessException(ErrorCode.INVALID_CITY_CODE, "路径中的城市代码无效");
+        }
     }
 
     private static String normalizeHost(String host) {

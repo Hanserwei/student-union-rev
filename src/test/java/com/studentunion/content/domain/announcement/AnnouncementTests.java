@@ -1,14 +1,21 @@
 package com.studentunion.content.domain.announcement;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import com.studentunion.content.domain.EditorialArticle;
+import com.studentunion.content.domain.Publication;
 
-@DisplayName("公告新近标记")
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+
+@DisplayName("公告展示规则")
 class AnnouncementTests {
 
     @ParameterizedTest
@@ -18,5 +25,15 @@ class AnnouncementTests {
         Instant start = Instant.parse("2026-01-03T00:00:00Z");
 
         assertThat(Announcement.isNew(start, start.plusSeconds(secondsSincePublication))).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("公告取消置顶时也须提交合法位置")
+    void rejectsNegativePosition() {
+        var current = new Announcement(UUID.randomUUID(), null, AnnouncementCategory.OFFICIAL,
+                new EditorialArticle("站务", "摘要", "正文", null), null, "编辑", null, new String[0], new String[0],
+                List.of(), true, 0, Publication.startingAt(Instant.EPOCH));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> current.repin(false, -1));
     }
 }

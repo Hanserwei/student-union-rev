@@ -38,6 +38,12 @@ class JdbcRegionQueries implements RegionQueryPort {
     }
 
     @Override
+    public boolean cityExists(CityCode city) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM city WHERE code = :city)")
+                .param("city", city.value()).query(Boolean.class).single();
+    }
+
+    @Override
     public List<CitySummary> enabledCities() {
         return jdbc.sql(CITIES + " ORDER BY sort_order, code").query(CitySummary.class).list();
     }

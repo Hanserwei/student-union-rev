@@ -22,8 +22,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.studentunion.identity.application.admin.IdentityGovernanceService;
 import com.studentunion.identity.infrastructure.admin.AdminIdentityReader;
+import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
@@ -31,6 +34,7 @@ import com.studentunion.shared.web.testsupport.TestEndpointsController;
 import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,6 +52,7 @@ class IdentityAdminWebTests {
             {"reason":"账号复核","expectedVersion":0}
             """;
     @Autowired MockMvc mvc;
+    @MockitoBean PasswordMaintenance passwords;
     @MockitoBean IdentityGovernanceService writes;
     @MockitoBean AdminIdentityReader reads;
 
@@ -58,6 +63,10 @@ class IdentityAdminWebTests {
                 Arguments.of(HttpMethod.GET, USER, "", 200),
                 Arguments.of(HttpMethod.POST, USER + "/suspend", VERSIONED, 204),
                 Arguments.of(HttpMethod.POST, USER + "/activate", VERSIONED, 204),
+                Arguments.of(HttpMethod.POST, USER + "/password/reset",
+                        """
+                        {"newPassword":"Changed123","expectedVersion":1,"reason":"忘记密码"}
+                        """, 200),
                 Arguments.of(HttpMethod.POST, USER + "/sessions/revoke-all", "{\"reason\":\"设备复核\"}", 200),
                 Arguments.of(HttpMethod.PUT, USER + "/roles",
                         "{\"roles\":[\"MEMBER\"],\"reason\":\"岗位调整\",\"expectedVersion\":0}", 204),
@@ -105,6 +114,16 @@ class IdentityAdminWebTests {
         mvc.perform(request(method, path).with(user(ADMIN.toString()).roles(ActorRole.ADMIN.roleName()))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("城市筛选按照显式参数传给账号读模型")
+    void filtersByReviewCity() throws Exception {
+        mvc.perform(request(HttpMethod.GET, USERS).param("reviewCityCode", "cq")
+                        .with(user(ADMIN.toString()).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isOk());
+
+        verify(reads).users(null, null, null, null, new CityCode("cq"), PageQuery.of(0));
     }
 
     @Test

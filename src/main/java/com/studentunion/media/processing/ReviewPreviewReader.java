@@ -38,7 +38,9 @@ public class ReviewPreviewReader {
     /** 读取私有 PNG；对象不属于该报告、过期或尚未处理时统一隐藏。 */
     @Transactional
     public byte[] read(UUID reportId, UUID assetId, CityCode city, CurrentUser actor) {
-        if (!authorization.mayReview(actor, city)) {
+        try {
+            authorization.requireReview(actor, city);
+        } catch (ForbiddenException denied) {
             audit.denied("READ_CONTENT", assetId, reportId, actor, city, "缺少城市审核授权");
             throw new ForbiddenException("无权读取该凭证");
         }

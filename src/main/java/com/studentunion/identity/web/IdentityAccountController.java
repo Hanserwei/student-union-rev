@@ -6,11 +6,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +33,7 @@ import com.studentunion.identity.application.profile.MyAccount;
 import com.studentunion.identity.application.profile.MyInvites;
 import com.studentunion.identity.application.session.SessionService;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;
 import com.studentunion.shared.web.city.CityContextHolder;
@@ -43,8 +47,11 @@ class IdentityAccountController {
     private final SessionCookies cookies;
     private final AccountQueries accounts;
     private final FavoriteService favorites;
+    private final PasswordMaintenance passwords;
+
     IdentityAccountController(CurrentUserResolver currentUser, AuthService auth, SessionService sessions,
-            SessionCookies cookies, AccountQueries accounts, FavoriteService favorites) {
+            SessionCookies cookies, AccountQueries accounts, FavoriteService favorites, PasswordMaintenance passwords) {
+        this.passwords = passwords;
         this.currentUser = currentUser;
         this.auth = auth;
         this.sessions = sessions;
@@ -65,6 +72,14 @@ class IdentityAccountController {
     @GetMapping("/me")
     MyAccount me() {
         return accounts.me(userId());
+    }
+
+    @Operation(operationId = "changeMyPassword", summary = "修改本人密码并登出其他设备")
+    @PostMapping("/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changePassword(@Valid @RequestBody ChangePasswordRequest body, HttpServletRequest request) {
+        String token = cookies.read(request).orElseThrow(() -> new BadCredentialsException("当前会话已失效"));
+        passwords.change(userId(), token, body.currentPassword(), body.newPassword(), body.confirmNewPassword());
     }
 
     @PostMapping("/me/telegram/bind")

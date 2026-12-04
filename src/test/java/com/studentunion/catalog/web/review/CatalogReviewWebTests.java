@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.studentunion.catalog.application.admin.listing.ListingWorkspace;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.ListingReviewStats;
+import com.studentunion.catalog.application.review.ListingReviewPreviews;
 import com.studentunion.catalog.application.review.ListingReviews;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
 import com.studentunion.catalog.domain.listing.Listing;
@@ -29,6 +30,7 @@ import com.studentunion.catalog.domain.profile.MediaType;
 import com.studentunion.catalog.infrastructure.admin.listing.AdminListingReader;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaFile;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaStorage;
+import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.AccessLevel;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
@@ -58,7 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(ListingReviewController.class)
 @Import({WebSliceTestConfig.class, TestEndpointsController.class, CurrentUserResolver.class,
-        ReviewCityAuthorizer.class, ListingReviews.class})
+        ReviewCityAuthorizer.class, ListingReviews.class, ListingReviewPreviews.class})
 @DisplayName("档案审核城市授权与实拍预览")
 class CatalogReviewWebTests {
     private static final UUID ACTOR = UUID.randomUUID();
@@ -66,7 +68,9 @@ class CatalogReviewWebTests {
     private static final CityCode CD = new CityCode("cd");
     private static final CityCode CQ = new CityCode("cq");
     private static final String LISTINGS = "/api/v1/review/listings";
+    private static final String PREVIEW = "/api/v1/review/cities/{city}/listings/{id}/real-shots/{media}/original";
     @Autowired MockMvc mvc;
+    @MockitoBean AdminAuditRecorder audit;
     @MockitoBean ListingWorkspace workspace;
     @MockitoBean AdminListingReader reader;
     @MockitoBean MemberMediaStorage files;
@@ -130,6 +134,54 @@ class CatalogReviewWebTests {
                         .with(user(ACTOR.toString()).roles("REVIEWER")).header("X-City-Code", "cd"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().bytes(bytes));
+    }
+
+    @Test
+    @DisplayName("原生视频请求按路径城市与字节范围读取实拍，沿用私有缓存策略")
+    void rangePreviewByCity() throws Exception {
+        UUID media = UUID.randomUUID();
+        Listing listing = mock(Listing.class);
+        when(workspace.require(ID, CD)).thenReturn(listing);
+        when(listing.media()).thenReturn(Set.of(new ListingMedia(media, AccessLevel.MEMBER_ONLY, MediaType.VIDEO,
+                null, null, 0)));
+        when(files.read(media, false, "VIDEO")).thenReturn(new MemberMediaFile(
+                new ByteArrayResource(new byte[]{1, 2, 3, 4, 5}), new org.springframework.http.MediaType("video", "mp4")));
+
+        mvc.perform(get(PREVIEW, "cd", ID, media).header("Range", "bytes=1-3").header("X-City-Code", "BAD!")
+                        .with(user(ACTOR.toString()).roles("REVIEWER")))
+                .andExpect(status().isPartialContent())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Content-Range", "bytes 1-3/5"))
+                .andExpect(content().contentType("video/mp4"))
+                .andExpect(content().bytes(new byte[]{2, 3, 4}));
+    }
+
+    @Test
+    @DisplayName("审核员更改 URL 城市时在读取档案或文件前被拒绝")
+    void deniesUnauthorizedPreviewCity() throws Exception {
+        mvc.perform(get(PREVIEW, "cq", ID, UUID.randomUUID()).header("X-City-Code", "cd")
+                        .with(user(ACTOR.toString()).roles("REVIEWER")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(workspace, files);
+    }
+
+    @Test
+    @DisplayName("管理员使用错误城市预览实拍仍返回 404")
+    void previewHidesListingInAnotherCity() throws Exception {
+        when(workspace.require(ID, CQ)).thenThrow(new ResourceNotFoundException("档案不存在"));
+
+        mvc.perform(get(PREVIEW, "cq", ID, UUID.randomUUID()).with(user(ACTOR.toString()).roles("ADMIN")))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(files);
+    }
+
+    @Test
+    @DisplayName("非法实拍城市路径返回 INVALID_CITY_CODE")
+    void rejectsInvalidPreviewCity() throws Exception {
+        mvc.perform(get(PREVIEW, "BAD!", ID, UUID.randomUUID()).with(user(ACTOR.toString()).roles("ADMIN")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CITY_CODE"));
+        verifyNoInteractions(workspace, files);
     }
 
     @ParameterizedTest

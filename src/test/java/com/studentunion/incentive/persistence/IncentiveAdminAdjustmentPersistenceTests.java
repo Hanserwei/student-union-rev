@@ -191,13 +191,36 @@ class IncentiveAdminAdjustmentPersistenceTests {
     }
 
     @Test
-    @DisplayName("停用用户不能新调账且不创建账户")
-    void requiresActiveMember() {
-        UUID user = member();
-        jdbc.sql("UPDATE user_account SET status='SUSPENDED' WHERE id=?").param(user).update();
+    @DisplayName("不存在的用户不能新调账且不创建账户")
+    void requiresExistingMember() {
+        UUID user = UUID.randomUUID();
 
         assertThatThrownBy(() -> adjust(user, POINTS, CREDIT, 5)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(queries.account(user)).isEqualTo(new AdminAccountSnapshot(user, 0, 0, 0, 0, 0));
+    }
+
+    @ParameterizedTest
+    @EnumSource(AdjustmentKind.class)
+    @DisplayName("风控停用账号后仍可追回相应账本的余额，重放返回同一借记回执")
+    void debitSuspendedAccount(AdjustmentKind kind) {
+        UUID user = member();
+        adjust(user, kind, CREDIT, 15);
+        jdbc.sql("UPDATE user_account SET status='SUSPENDED' WHERE id=?").param(user).update();
+        ManualAdjustment debit = command(kind, DEBIT, 9);
+
+        AdjustmentReceipt receipt = adjustments.adjust(user, debit, actor);
+
+        assertThat(receipt.balanceBefore()).isEqualTo(15);
+        assertThat(receipt.balanceAfter()).isEqualTo(6);
+        assertThat(adjustments.adjust(user, debit, actor)).isEqualTo(receipt);
+        assertThat(auditCount(user)).isEqualTo(2);
+        if (kind == POINTS) {
+            assertThat(queries.points(user, PageQuery.of(0)).items()).filteredOn("entryType", "MANUAL_DEBIT")
+                    .extracting("id").containsExactly(receipt.ledgerEntryId());
+        } else {
+            assertThat(queries.reputation(user, PageQuery.of(0)).items()).filteredOn("eventType", "MANUAL_DEBIT")
+                    .extracting("id").containsExactly(receipt.ledgerEntryId());
+        }
     }
 
     @Test

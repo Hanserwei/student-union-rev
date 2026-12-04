@@ -21,6 +21,12 @@ class JdbcUserProfileLookup implements UserProfileLookup {
     }
 
     @Override
+    public boolean accountExists(UUID userId) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM user_account WHERE id=?)")
+                .param(userId).query(Boolean.class).single();
+    }
+
+    @Override
     public Map<UUID, PublicAuthorSummary> findPublicAuthors(Collection<UUID> userIds) {
         if (userIds.isEmpty()) {
             return Map.of();

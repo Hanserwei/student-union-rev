@@ -2,6 +2,7 @@ package com.studentunion.content.web.admin;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -39,6 +40,7 @@ class AdminEntertainmentController {
         this.writes = writes;
     }
 
+    @Operation(operationId = "listAdminEntertainments")
     @GetMapping
     PageResult<AdminEntertainmentCard> list(
             @RequestParam(required = false) @Nullable String cityCode,
@@ -56,22 +58,26 @@ class AdminEntertainmentController {
         return reads.detail(id);
     }
 
+    @Operation(operationId = "createAdminEntertainment")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ContentRevision create(@Valid @RequestBody EntertainmentDraft request) {
         return writes.create(request);
     }
 
+    @Operation(operationId = "editAdminEntertainment")
     @PutMapping("/{id}")
     ContentRevision edit(@PathVariable UUID id, @Valid @RequestBody EntertainmentDraft request) {
         return writes.edit(id, request);
     }
 
+    @Operation(operationId = "publishAdminEntertainment")
     @PostMapping("/{id}/publish")
     ContentRevision publish(@PathVariable UUID id, @Valid @RequestBody PublicationRequest request) {
         return writes.publish(id, request.cityCode(), request.expectedVersion(), request.publishedAt());
     }
 
+    @Operation(operationId = "unpublishAdminEntertainment")
     @PostMapping("/{id}/unpublish")
     ContentRevision unpublish(@PathVariable UUID id, @Valid @RequestBody ContentVersionRequest request) {
         return writes.unpublish(id, request.cityCode(), request.expectedVersion());

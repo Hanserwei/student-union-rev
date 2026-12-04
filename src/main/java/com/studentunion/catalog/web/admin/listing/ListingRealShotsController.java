@@ -1,8 +1,10 @@
 package com.studentunion.catalog.web.admin.listing;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -33,6 +35,7 @@ class ListingRealShotsController {
         this.actors = actors;
     }
 
+    @Operation(operationId = "uploadListingRealShot")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     RealShotCreated upload(@PathVariable UUID listingId, @RequestPart MultipartFile file,
@@ -41,10 +44,14 @@ class ListingRealShotsController {
             @RequestParam @PositiveOrZero int sortOrder, @RequestParam @PositiveOrZero long expectedVersion,
             @RequestParam(required = false) @Nullable String cityCode)
             throws IOException {
-        return shots.attach(listingId, expectedVersion, mediaType, sortOrder, file.getBytes(),
-                thumbnail == null ? null : thumbnail.getBytes(), ListingCityParameter.resolve(cityCode, null), actors.resolve());
+        try (InputStream original = file.getInputStream();
+                @Nullable InputStream preview = thumbnail == null ? null : thumbnail.getInputStream()) {
+            return shots.attach(listingId, expectedVersion, mediaType, sortOrder, original, preview,
+                    ListingCityParameter.resolve(cityCode, null), actors.resolve());
+        }
     }
 
+    @Operation(operationId = "removeListingRealShot")
     @DeleteMapping("/{mediaId}")
     ListingChangeResult remove(@PathVariable UUID listingId, @PathVariable UUID mediaId,
             @RequestParam @PositiveOrZero long expectedVersion,

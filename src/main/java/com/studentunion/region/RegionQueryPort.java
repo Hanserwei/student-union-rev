@@ -12,6 +12,9 @@ import com.studentunion.shared.error.ResourceNotFoundException;
 /** 跨模块查询城市有效性与行政区归属，站点选取只决定数据范围。 */
 public interface RegionQueryPort {
 
+    /** 校验后台稿件的城市归属，已登记的停用城市也可预先编辑。 */
+    boolean cityExists(CityCode city);
+
     /** 返回可切换城市，按配置顺序及代码稳定排列。 */
     List<CitySummary> enabledCities();
 

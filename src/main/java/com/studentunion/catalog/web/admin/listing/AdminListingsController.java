@@ -2,6 +2,7 @@ package com.studentunion.catalog.web.admin.listing;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
@@ -68,6 +69,7 @@ class AdminListingsController {
         return listings.stats(ListingCityParameter.resolve(cityCode, null));
     }
 
+    @Operation(operationId = "createAdminListing")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ListingChangeResult create(@RequestParam(required = false) @Nullable String cityCode,

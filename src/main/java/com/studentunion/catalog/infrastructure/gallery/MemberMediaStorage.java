@@ -1,12 +1,12 @@
 package com.studentunion.catalog.infrastructure.gallery;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,6 +44,9 @@ public final class MemberMediaStorage {
         this.root = root.toAbsolutePath().normalize();
         imageLimit = DataSize.parse(environment.getProperty("app.catalog.member-image-limit", "10MB")).toBytes();
         videoLimit = DataSize.parse(environment.getProperty("app.catalog.member-video-limit", "50MB")).toBytes();
+        if (imageLimit < 0 || videoLimit < 0) {
+            throw new IllegalArgumentException("实拍上传上限不能为负数");
+        }
         demo = environment.acceptsProfiles(Profiles.of("dev & seed & !prod"));
     }
 
@@ -70,27 +73,20 @@ public final class MemberMediaStorage {
     }
 
     /**
-     * 以全新服务端标识发布原件和可选缩略图，避免并发上传覆盖其他事务持有的文件。
+     * 以全新服务端标识发布原件和可选缩略图。调用方负责关闭输入流；任一变体失败时清理整个新目录。
      * @throws ContentTooLargeException 原件或缩略图超过对应的尺寸上限
      * @throws ServiceUnavailableException 私有目录不可用或文件系统不支持原子移动
      */
-    public void write(UUID mediaId, String mediaType, byte[] originalBytes, byte @Nullable [] thumbnailBytes) {
-        requireSize(originalBytes.length, "VIDEO".equals(mediaType) ? videoLimit : imageLimit);
-        String original = GalleryFileFormat.extension(originalBytes, mediaType);
-        @Nullable String thumbnail = null;
-        if (thumbnailBytes != null) {
-            requireSize(thumbnailBytes.length, imageLimit);
-            thumbnail = GalleryFileFormat.extension(thumbnailBytes, "IMAGE");
-        }
-
+    public void write(UUID mediaId, String mediaType, InputStream original, @Nullable InputStream thumbnail) {
+        long originalLimit = "VIDEO".equals(mediaType) ? videoLimit : imageLimit;
         Path directory = directory(mediaId);
         try {
             ensureDirectory(root);
             Files.createDirectory(directory);
             try {
-                writeAtomic(directory, "original." + original, originalBytes);
-                if (thumbnail != null && thumbnailBytes != null) {
-                    writeAtomic(directory, "thumbnail." + thumbnail, thumbnailBytes);
+                GalleryUploadWriter.write(directory, "original", mediaType, original, originalLimit);
+                if (thumbnail != null) {
+                    GalleryUploadWriter.write(directory, "thumbnail", "IMAGE", thumbnail, imageLimit);
                 }
             } catch (IOException | RuntimeException partialWrite) {
                 deleteQuietly(mediaId);
@@ -99,12 +95,6 @@ public final class MemberMediaStorage {
         } catch (IOException unavailable) {
             log.error("会员实拍 {} 写入私有目录失败", mediaId, unavailable);
             throw new ServiceUnavailableException("会员实拍存储暂时不可用");
-        }
-    }
-
-    private static void requireSize(long length, long maximum) {
-        if (length > maximum) {
-            throw new ContentTooLargeException("实拍或缩略图超过允许的体积");
         }
     }
 
@@ -131,17 +121,6 @@ public final class MemberMediaStorage {
                     throw new IOException("私有目录包含非目录路径组件");
                 }
             }
-        }
-    }
-
-    private static void writeAtomic(Path directory, String fileName, byte[] bytes) throws IOException {
-        Path temporary = Files.createTempFile(directory, ".upload-", ".tmp");
-        try {
-            Files.write(temporary, bytes, LinkOption.NOFOLLOW_LINKS);
-            Files.move(temporary, directory.resolve(fileName), StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
         }
     }
 

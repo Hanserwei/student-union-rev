@@ -3,6 +3,7 @@ package com.studentunion.incentive.web.admin;
 import java.util.List;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,6 +39,12 @@ class TaskAdminController {
 
     @GetMapping
     List<AdminTask> listAdminTasks() { return reader.tasks(); }
+
+    @GetMapping("/{id}")
+    @Operation(operationId = "getAdminTask")
+    AdminTask detail(@PathVariable UUID id) {
+        return reader.task(id);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

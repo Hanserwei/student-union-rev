@@ -41,6 +41,7 @@ import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -144,6 +145,43 @@ class ContentAdminWebTests {
     void rejectsMissingCsrf() throws Exception {
         mvc.perform(put(ROOT + "faqs/{id}", UUID.randomUUID()).with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
                 .andExpect(status().isForbidden());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"notices,ADMIN,200", "notices,REVIEWER,403", "notices,MEMBER,403", "notices,GUEST,401",
+            "faqs,ADMIN,200", "faqs,REVIEWER,403", "faqs,MEMBER,403", "faqs,GUEST,401"})
+    @DisplayName("通知和问答的编辑详情仅对管理员开放")
+    void detailRoles(String resource, ActorRole role, int httpStatus) throws Exception {
+        MockHttpServletRequestBuilder request = get(ROOT + "{resource}/{id}", resource, UUID.randomUUID());
+        if (role != ActorRole.GUEST) {
+            request.with(user(ADMIN).roles(role.roleName()));
+        }
+
+        mvc.perform(request).andExpect(status().is(httpStatus));
+    }
+
+    @Test
+    @DisplayName("管理员调整公告置顶仍须提交 SPA CSRF")
+    void repinCsrf() throws Exception {
+        mvc.perform(patch(ROOT + "announcements/{id}/pin", UUID.randomUUID())
+                        .with(user(ADMIN).roles(ActorRole.ADMIN.roleName())).contentType("application/json")
+                        .content("""
+                                {"pinned":true,"pinOrder":2,"expectedVersion":0}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"pinned\":true,\"pinOrder\":0}",
+            "{\"pinned\":true,\"expectedVersion\":0}",
+            "{\"pinned\":true,\"pinOrder\":-1,\"expectedVersion\":0}",
+            "{\"pinOrder\":0,\"expectedVersion\":0}"})
+    @DisplayName("缺少置顶标记、位置、版本或位置为负时拒绝修改")
+    void rejectInvalidRepin(String body) throws Exception {
+        mvc.perform(write(patch(ROOT + "announcements/{id}/pin", UUID.randomUUID()), ActorRole.ADMIN)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
     }
 
     private MockHttpServletRequestBuilder write(MockHttpServletRequestBuilder request, ActorRole role) throws Exception {

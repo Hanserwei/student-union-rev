@@ -6,8 +6,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** 作者公开资料读取端口，仅提供有效账号获准展示的字段。 */
+/** 账号归属与作者公开资料的只读端口，停用账号仍可核对历史账本归属。 */
 public interface UserProfileLookup {
+    /** 检查账号行是否存在，包含已停用账号，供历史账务调整核验归属。 */
+    boolean accountExists(UUID userId);
+
     /** 批量读取有效作者；缺失或已停用的账号不进入结果。 */
     Map<UUID, PublicAuthorSummary> findPublicAuthors(Collection<UUID> userIds);
 

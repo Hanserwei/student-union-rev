@@ -1,5 +1,6 @@
 package com.studentunion.catalog.application.admin.listing;
 
+import java.io.InputStream;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -32,7 +33,7 @@ public class ListingRealShots {
 
     /** 服务器分配全新 UUID；乐观锁竞争失败只清理本次上传，不影响已提交的原件。 */
     public RealShotCreated attach(UUID id, long version, MediaType type, int sortOrder,
-            byte[] original, byte @Nullable [] thumbnail, @Nullable CityCode city, CurrentUser actor) {
+            InputStream original, @Nullable InputStream thumbnail, @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
         UUID mediaId = UUID.randomUUID();
         listing.addMemberMedia(new ListingMedia(mediaId, AccessLevel.MEMBER_ONLY, type, null, null,

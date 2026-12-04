@@ -27,6 +27,11 @@ public class AccountGovernanceStore {
                 .query((rs, row) -> true).single();
     }
 
+    /** 在治理锁内探测全部管理员角色，停用的管理员也阻止冷启动重新建号。 */
+    public boolean hasAdministrator() {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM user_role WHERE role='ADMIN')").query(Boolean.class).single();
+    }
+
     /** 同一账号的治理操作都以根行作为锁锚点，锁成功后再读取角色等从表。 */
     public void lockAccount(UUID id) {
         jdbc.sql("SELECT id FROM user_account WHERE id=? FOR UPDATE").param(id).query(UUID.class)

@@ -2,6 +2,7 @@ package com.studentunion.content.web.admin;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,7 @@ class AdminNoticeController {
         this.writes = writes;
     }
 
+    @Operation(operationId = "listAdminNotices")
     @GetMapping
     PageResult<AdminNotice> list(
             @RequestParam(defaultValue = "ALL") NoticeScope scope, @RequestParam(required = false) @Nullable String cityCode,
@@ -47,12 +49,20 @@ class AdminNoticeController {
         return reads.notices(scope, cityCode, enabled, activeNow, PageParameters.of(page, size));
     }
 
+    @GetMapping("/{id}")
+    @Operation(operationId = "getAdminNotice")
+    AdminNotice detail(@PathVariable UUID id) {
+        return reads.notice(id);
+    }
+
+    @Operation(operationId = "createAdminNotice")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ContentRevision create(@Valid @RequestBody NoticeDraft request) {
         return writes.create(request);
     }
 
+    @Operation(operationId = "editAdminNotice")
     @PutMapping("/{id}")
     ContentRevision edit(@PathVariable UUID id, @Valid @RequestBody NoticeDraft request) {
         return writes.edit(id, request);

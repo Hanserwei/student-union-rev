@@ -3,6 +3,7 @@ package com.studentunion.auction.web;
 import java.util.Objects;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.jspecify.annotations.Nullable;
@@ -48,6 +49,7 @@ class AuctionController {
         return queries.lobby(tab, PageParameters.of(page, size));
     }
 
+    @Operation(operationId = "getAuctionDetail")
     @GetMapping("/auctions/{auctionId}")
     AuctionDetail detail(@PathVariable UUID auctionId) {
         return queries.detail(auctionId, userId());
@@ -65,6 +67,7 @@ class AuctionController {
         return bids.placeBid(auctionId, userId(), bid.bidAmount());
     }
 
+    @Operation(operationId = "listMyAuctions")
     @GetMapping("/me/auctions")
     PageResult<MyAuction> mine(@RequestParam(defaultValue = "ALL") MyAuctionTab tab,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {

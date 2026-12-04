@@ -1,5 +1,6 @@
 package com.studentunion.region.domain;
 
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -8,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,7 +20,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.studentunion.region.CitySummary;
 import com.studentunion.region.DistrictSummary;
 import com.studentunion.region.RegionQueryPort;
+import com.studentunion.region.application.ReviewCitiesQuery;
+import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
@@ -42,6 +47,8 @@ class RegionPersistenceTests {
     @Autowired CityRepository cities;
     @Autowired DistrictRepository districts;
     @Autowired RegionQueryPort regions;
+    @Autowired ReviewCitiesQuery reviewCities;
+    @Autowired JdbcClient jdbc;
 
     @Test
     @DisplayName("停用站点后不能再查询城市配置或行政区")
@@ -54,6 +61,24 @@ class RegionPersistenceTests {
 
         assertThat(regions.enabledCities()).isEmpty();
         assertThatThrownBy(() -> regions.enabledDistricts(CD)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("审核员分城目录过滤停用站点，并依次按配置顺序和城市代码排序")
+    void orderedReviewCities() {
+        UUID reviewer = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO city(code,name,site_domain,enabled,sort_order) VALUES
+                    ('sh','上海','sh.example.org',true,0), ('cd','成都','cd.example.org',true,1),
+                    ('cq','重庆','cq.example.org',true,1), ('zz','郑州','zz.example.org',false,0)
+                """).update();
+        jdbc.sql("INSERT INTO user_account(id,username,display_name,invite_code,status) VALUES (?,'auditor','审核员','CODE','ACTIVE')")
+                .param(reviewer).update();
+        jdbc.sql("INSERT INTO user_role(user_id,role) VALUES (?,'REVIEWER')").param(reviewer).update();
+        jdbc.sql("INSERT INTO reviewer_city_grant(user_id,city_code) SELECT ?,code FROM city").param(reviewer).update();
+
+        CurrentUser actor = new CurrentUser(reviewer.toString(), Set.of(ActorRole.REVIEWER));
+        assertThat(reviewCities.forReviewer(actor)).extracting(CitySummary::cityCode).containsExactly("sh", "cd", "cq");
     }
 
     @Test

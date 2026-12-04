@@ -62,6 +62,8 @@ class IncentiveAdminWebTests {
 
     static Stream<IncentiveOperation> operations() {
         return Stream.of(new IncentiveOperation(HttpMethod.GET, "/activities", null, 200),
+                new IncentiveOperation(HttpMethod.GET, "/activities/" + ID, null, 200),
+                new IncentiveOperation(HttpMethod.GET, "/tasks/" + ID, null, 200),
                 new IncentiveOperation(HttpMethod.GET, "/stats", null, 200),
                 new IncentiveOperation(HttpMethod.POST, "/activities", ACTIVITY, 201),
                 new IncentiveOperation(HttpMethod.PUT, "/activities/" + ID, ACTIVITY, 200),

@@ -45,8 +45,8 @@ public class ManualAdjustmentService {
     }
 
     /**
-     * 为有效账号记一笔分录；重试在余额和账号状态校验前识别，停用后仍可取回历史回执。
-     * @throws ResourceNotFoundException 新记账时目标账号不存在或已停用
+     * 允许对停用账号处理争议账目；重试直接取回原分录的回执。
+     * @throws ResourceNotFoundException 新记账时目标账号不存在
      * @throws ConflictException 已入账的幂等键与指令不匹配
      */
     @Transactional
@@ -55,8 +55,8 @@ public class ManualAdjustmentService {
         if (journal.posted(key)) {
             return replay(userId, command);
         }
-        if (profiles.findPublicAuthor(userId).isEmpty()) {
-            throw new ResourceNotFoundException("未找到有效的目标会员");
+        if (!profiles.accountExists(userId)) {
+            throw new ResourceNotFoundException("目标会员不存在");
         }
         // 与自动奖励及竞拍保持相同锁序，开户、不同目标并发误用同一键也只会产生一条分录。
         IncentiveAccount account = ledger.lock(userId);

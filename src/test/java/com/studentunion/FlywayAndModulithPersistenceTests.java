@@ -1,5 +1,6 @@
 package com.studentunion;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -31,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
@@ -107,6 +110,18 @@ class FlywayAndModulithPersistenceTests {
                 .expectBody()
                 .jsonPath("$.paths['/api/v1/public/ping']").exists()
                 .jsonPath("$.paths['/api/v1/public/listings'].parameters[0].name").isEqualTo(CITY_HEADER);
+    }
+
+    @Test
+    @DisplayName("交付快照与运行中开发实例的全部 API 路径、请求和响应模型一致")
+    void matchesVersionedContract() {
+        JsonMapper json = JsonMapper.builder().build();
+        JsonNode expected = json.readTree(Path.of("docs", "openapi-v1.json").toFile());
+        byte[] body = client().get().uri("/v3/api-docs").exchange().expectStatus().isOk()
+                .expectBody().returnResult().getResponseBody();
+        JsonNode actual = json.readTree(body);
+
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test

@@ -38,7 +38,9 @@ public class ContentEditContext {
             return null;
         }
         CityCode city = new CityCode(code);
-        regions.requireEnabledCity(city);
+        if (!regions.cityExists(city)) {
+            throw new ResourceNotFoundException("稿件所属城市不存在");
+        }
         return city;
     }
 
