@@ -24,4 +24,14 @@ public class MediaProcessingQueue {
                 VALUES (:id, :asset, 'SANITIZE_AND_PROCESS', 'PENDING', :now, :now, :now)
                 """).param("id", UUID.randomUUID()).param("asset", assetId).param("now", Timestamp.from(now)).update();
     }
+
+    /** 在调用方持有资产和任务行锁的事务中清空重试计数，令处理器可立即重新领取。 */
+    public void requeue(UUID jobId, UUID assetId, Instant now) {
+        Timestamp timestamp = Timestamp.from(now);
+        jdbc.sql("""
+                UPDATE media_processing_job SET status='PENDING', attempts=0, last_error=NULL, next_run_at=?, updated_at=?
+                WHERE id=?
+                """).params(timestamp, timestamp, jobId).update();
+        jdbc.sql("UPDATE media_asset SET processing_status='PENDING', version=version+1 WHERE id=?").param(assetId).update();
+    }
 }

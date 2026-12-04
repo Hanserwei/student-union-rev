@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
+import com.studentunion.catalog.application.admin.listing.view.AdminListingStats;
 import com.studentunion.catalog.application.admin.listing.view.ListingReviewStats;
 import com.studentunion.catalog.infrastructure.ListingKeyword;
 import com.studentunion.shared.domain.CityCode;
@@ -28,6 +29,22 @@ public class AdminListingReader {
 
     AdminListingReader(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** 汇总显式城市下的档案及专区；省略城市时计入全站数据。 */
+    public AdminListingStats adminStats(@Nullable CityCode city) {
+        return jdbc.sql("""
+                SELECT count(*) AS total_listings,
+                       count(*) FILTER (WHERE publish_status = 'PUBLISHED') AS published_listings,
+                       count(*) FILTER (WHERE publish_status = 'DRAFT') AS draft_listings,
+                       count(*) FILTER (WHERE publish_status = 'UNPUBLISHED') AS unpublished_listings,
+                       count(*) FILTER (WHERE compliance_status = 'PENDING') AS pending_compliance_listings,
+                       count(*) FILTER (WHERE compliance_status = 'REVOKED') AS revoked_listings,
+                       count(*) FILTER (WHERE availability_status = 'OPEN') AS open_availability_listings,
+                       (SELECT count(*) FROM collection WHERE publish_status = 'PUBLISHED'
+                          AND (CAST(:city AS text) IS NULL OR city_code = :city)) AS published_collections
+                FROM listing WHERE CAST(:city AS text) IS NULL OR city_code = :city
+                """).param("city", city == null ? null : city.value()).query(AdminListingStats.class).single();
     }
 
     /** 按显式条件查询所有状态，查询文本使用字面子串匹配。 */

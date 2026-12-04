@@ -75,7 +75,7 @@ public class AdminAuditRecorder {
         Object name = value instanceof Enum<?> state ? state.name() : value;
         boolean valid = switch (key) {
             case "version" -> value instanceof Long || value instanceof Integer;
-            case "mediaId", "eventId", "ledgerEntryId", "winnerUserId" -> value instanceof UUID;
+            case "mediaId", "eventId", "ledgerEntryId", "winnerUserId", "jobId", "publicationId" -> value instanceof UUID;
             case "pinned", "enabled", "complianceVerified", "evidenceVerified", "authorizedMediaBonus" -> value instanceof Boolean;
             case "publishStatus", "complianceStatus", "availabilityStatus" ->
                     named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
@@ -86,8 +86,10 @@ public class AdminAuditRecorder {
             case "direction" -> named(name, "CREDIT", "DEBIT");
             case "amount" -> value instanceof Long amount && amount > 0;
             case "statDate" -> date(value);
-            case "revokedSessionCount", "settledCount", "refundedCount" ->
+            case "revokedSessionCount", "settledCount", "refundedCount",
+                    "purgedExpiredCount", "purgedOrphanCount", "resubmittedCount" ->
                     value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
+            case "jobStatus" -> named(name, "PENDING", "PROCESSING", "SUCCEEDED", "FAILED");
             case "tierLevel" -> value instanceof Integer tier && tier >= 1 && tier <= 4;
             case "auctionStatus" -> named(name, "SCHEDULED", "ACTIVE", "SETTLED", "CANCELLED");
             case "refundedPointsTotal" -> value instanceof Long total && total >= 0;

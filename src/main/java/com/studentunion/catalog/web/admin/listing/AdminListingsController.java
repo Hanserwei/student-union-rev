@@ -2,6 +2,7 @@ package com.studentunion.catalog.web.admin.listing;
 
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import com.studentunion.catalog.application.admin.listing.ListingAdministration;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingDetail;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
+import com.studentunion.catalog.application.admin.listing.view.AdminListingStats;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
@@ -57,6 +59,13 @@ class AdminListingsController {
     AdminListingDetail adminListingDetail(@PathVariable UUID listingId,
             @RequestParam(required = false) @Nullable String cityCode) {
         return listings.detail(listingId, ListingCityParameter.resolve(cityCode, null));
+    }
+
+    @GetMapping("/stats")
+    AdminListingStats adminListingStats(
+            @Parameter(description = "显式城市代码，省略时汇总全站，合法但无匹配项时各项为零。")
+            @RequestParam(required = false) @Nullable String cityCode) {
+        return listings.stats(ListingCityParameter.resolve(cityCode, null));
     }
 
     @PostMapping

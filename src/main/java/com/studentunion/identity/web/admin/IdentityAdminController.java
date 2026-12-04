@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.studentunion.identity.application.admin.IdentityGovernanceService;
 import com.studentunion.identity.application.admin.view.AdminReferralEntry;
 import com.studentunion.identity.application.admin.view.AdminUserDetail;
+import com.studentunion.identity.application.admin.view.AdminUserStats;
 import com.studentunion.identity.application.admin.view.AdminUserSummary;
 import com.studentunion.identity.domain.account.AccountStatus;
 import com.studentunion.identity.domain.referral.ReferralStatus;
@@ -57,6 +58,11 @@ class IdentityAdminController {
     @GetMapping("/users/{userId}")
     AdminUserDetail user(@PathVariable UUID userId) {
         return reads.detail(userId);
+    }
+
+    @GetMapping("/users/stats")
+    AdminUserStats adminUserStats() {
+        return reads.stats();
     }
 
     @PostMapping("/users/{userId}/suspend")

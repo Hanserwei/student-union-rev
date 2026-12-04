@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -23,6 +24,7 @@ import com.studentunion.auction.application.admin.AuctionChangeReceipt;
 import com.studentunion.auction.application.admin.view.AdminAuctionBid;
 import com.studentunion.auction.application.admin.view.AdminAuctionDetail;
 import com.studentunion.auction.application.admin.view.AdminAuctionHold;
+import com.studentunion.auction.application.admin.view.AdminAuctionStats;
 import com.studentunion.auction.application.admin.view.AdminAuctionSummary;
 import com.studentunion.auction.application.admin.view.AuctionQualificationEntry;
 import com.studentunion.auction.domain.AuctionStatus;
@@ -55,6 +57,12 @@ class AuctionAdminController {
     @GetMapping("/{auctionId}")
     AdminAuctionDetail adminAuctionDetail(@PathVariable UUID auctionId) {
         return reads.detail(auctionId);
+    }
+
+    @GetMapping("/stats")
+    @Operation(description = "按实际截止时间统计开放及待结算场次。HELD 持仓总积分为任意精度整数。")
+    AdminAuctionStats adminAuctionStats() {
+        return reads.stats();
     }
 
     @PostMapping

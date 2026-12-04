@@ -4,6 +4,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.identity.application.admin.view.AdminReferralEntry;
 import com.studentunion.identity.application.admin.view.AdminTelegramBinding;
 import com.studentunion.identity.application.admin.view.AdminUserDetail;
+import com.studentunion.identity.application.admin.view.AdminUserStats;
 import com.studentunion.identity.application.admin.view.AdminUserSummary;
 import com.studentunion.identity.domain.account.AccountStatus;
 import com.studentunion.identity.domain.referral.ReferralStatus;
@@ -59,6 +62,28 @@ public class AdminIdentityReader {
     AdminIdentityReader(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
         this.clock = clock;
+    }
+
+    /** 分别聚合账号、角色、第三方绑定及邀请，防止多角色或多次邀请放大账号数。 */
+    public AdminUserStats stats() {
+        Instant now = clock.instant();
+        return jdbc.sql("""
+                SELECT accounts.*, roles.*, referrals.*,
+                       (SELECT count(*) FROM external_identity WHERE provider = 'TELEGRAM') AS telegram_bound_users
+                FROM (SELECT count(*) AS total_users,
+                             count(*) FILTER (WHERE status = 'ACTIVE') AS active_users,
+                             count(*) FILTER (WHERE status = 'SUSPENDED') AS suspended_users,
+                             count(*) FILTER (WHERE created_at BETWEEN :since AND :now) AS new_users_last24h
+                      FROM user_account) accounts
+                CROSS JOIN (SELECT count(*) FILTER (WHERE role = :reviewer) AS reviewer_count,
+                                   count(*) FILTER (WHERE role = :admin) AS admin_count
+                            FROM user_role) roles
+                CROSS JOIN (SELECT count(*) FILTER (WHERE status = 'QUALIFIED') AS qualified_referrals,
+                                   count(*) FILTER (WHERE status = 'PENDING_TELEGRAM_BINDING') AS pending_referrals
+                            FROM user_referral) referrals
+                """).param("now", Timestamp.from(now)).param("since", Timestamp.from(now.minus(Duration.ofDays(1))))
+                .param("reviewer", ActorRole.REVIEWER.roleName()).param("admin", ActorRole.ADMIN.roleName())
+                .query(AdminUserStats.class).single();
     }
 
     /** 在同一组筛选条件下返回总数与当前页，普通文本搜索按字面匹配而非 LIKE 通配模式。 */

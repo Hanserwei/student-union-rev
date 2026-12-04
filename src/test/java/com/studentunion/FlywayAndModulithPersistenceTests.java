@@ -133,6 +133,24 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
+    @DisplayName("运维契约声明 SPA 写鉴权，私有任务与事件回执只引用元数据投影")
+    void documentsOperations() {
+        String retry = "$.paths['/api/v1/admin/media/jobs/{jobId}/retry'].post";
+        String resubmit = "$.paths['/api/v1/admin/system/events/{publicationId}/resubmit'].post";
+        String result = ".responses['200'].content['application/json'].schema['$ref']";
+
+        client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
+                .jsonPath(retry + ".security[0].MemberSession").isArray()
+                .jsonPath(retry + ".security[0].SpaCsrf").isArray()
+                .jsonPath(retry + result).isEqualTo("#/components/schemas/MediaJobSummary")
+                .jsonPath("$.components.schemas.MediaJobSummary.properties.objectKey").doesNotExist()
+                .jsonPath("$.components.schemas.MediaJobSummary.properties.claimTokenHash").doesNotExist()
+                .jsonPath(resubmit + ".security[0].SpaCsrf").isArray()
+                .jsonPath(resubmit + result).isEqualTo("#/components/schemas/PublicationMetadata")
+                .jsonPath("$.components.schemas.PublicationMetadata.properties.serializedEvent").doesNotExist();
+    }
+
+    @Test
     @DisplayName("空的最高出价与公开封面通过 OpenAPI 3.1 null 联合类型表示")
     void documentsNullableProperties() {
         client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
@@ -141,10 +159,10 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V15 顺序执行并建立发布、浏览、会话、凭证与资金索引")
+    @DisplayName("V1 至 V16 顺序执行并建立发布、浏览、会话、凭证、资金与运维索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
+                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",
@@ -156,7 +174,9 @@ class FlywayAndModulithPersistenceTests {
                         "media_asset_orphan_idx", "report_public_listing_idx", "report_author_idx",
                         "points_ledger_user_time_idx", "reputation_event_user_time_idx", "speech_daily_stat_order_idx",
                         "speech_daily_ranking_user_idx", "auction_session_due_idx", "auction_bid_board_idx",
-                        "auction_participant_state_idx", "admin_audit_time_idx", "admin_audit_target_idx", "admin_audit_actor_idx");
+                        "auction_participant_state_idx", "admin_audit_time_idx", "admin_audit_target_idx", "admin_audit_actor_idx",
+                        "media_access_audit_time_idx", "media_access_audit_report_time_idx", "media_access_audit_actor_time_idx",
+                        "media_asset_orphan_purge_idx", "event_publication_incomplete_time_idx");
     }
 
     @Test

@@ -56,6 +56,18 @@ class RegionAdminWebTests {
     @MockitoBean DistrictRepository districts;
 
     @ParameterizedTest
+    @CsvSource({"GUEST,401", "MEMBER,403", "REVIEWER,403", "ADMIN,200"})
+    @DisplayName("城市工作台统计仅向管理员开放")
+    void statsPermissions(ActorRole role, int expected) throws Exception {
+        MockHttpServletRequestBuilder call = get("/api/v1/admin/regions/stats");
+        if (role != ActorRole.GUEST) {
+            call.with(user(ADMIN).roles(role.roleName()));
+        }
+
+        mvc.perform(call).andExpect(status().is(expected));
+    }
+
+    @ParameterizedTest
     @CsvSource({"MEMBER,''", "REVIEWER,''", "MEMBER,/cd/districts", "REVIEWER,/cd/districts"})
     @DisplayName("会员和审核员均不能浏览运营目录")
     void rejectsOtherRoles(ActorRole role, String path) throws Exception {

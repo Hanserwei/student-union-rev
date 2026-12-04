@@ -25,7 +25,7 @@ class LocalFileObjectStorageTests {
     void requiresOwnerOnlyDirectory() throws Exception {
         Path root = Files.createDirectory(temp.resolve("evidence"));
         Files.setPosixFilePermissions(root, PosixFilePermissions.fromString("rwxr-xr-x"));
-        var properties = new MediaProperties(root, DataSize.ofMegabytes(1), Duration.ofDays(1));
+        var properties = new MediaProperties(root, DataSize.ofMegabytes(1), Duration.ofDays(1), Duration.ofHours(1));
         var storage = new LocalFileObjectStorage(properties);
 
         assertThatThrownBy(() -> storage.put("2026/12/ea0d557e-7865-40d4-8ad5-4f558c0e80ca.png", new byte[]{1}))

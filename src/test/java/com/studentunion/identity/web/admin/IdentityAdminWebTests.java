@@ -54,6 +54,7 @@ class IdentityAdminWebTests {
     static Stream<Arguments> routes() {
         return Stream.of(
                 Arguments.of(HttpMethod.GET, USERS, "", 200),
+                Arguments.of(HttpMethod.GET, USERS + "/stats", "", 200),
                 Arguments.of(HttpMethod.GET, USER, "", 200),
                 Arguments.of(HttpMethod.POST, USER + "/suspend", VERSIONED, 204),
                 Arguments.of(HttpMethod.POST, USER + "/activate", VERSIONED, 204),

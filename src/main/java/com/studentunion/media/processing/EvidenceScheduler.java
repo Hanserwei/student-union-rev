@@ -22,6 +22,9 @@ class EvidenceScheduler {
         for (int i = 0; i < 20 && lifecycle.purgeNext(); i++) {
             // 每份材料分别提交事务，保证失败恢复时可以从上次进度续跑。
         }
+        for (int i = 0; i < 20 && lifecycle.purgeNextOrphan(); i++) {
+            // 单独预留孤立上传的配额，持续积压的过期队列不会挤占本轮清理。
+        }
         for (int i = 0; i < 20 && lifecycle.processNext(); i++) {
             // 队列空时立即结束本轮。
         }

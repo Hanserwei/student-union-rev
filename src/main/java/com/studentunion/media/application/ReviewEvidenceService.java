@@ -15,6 +15,7 @@ import com.studentunion.media.ReviewEvidenceClaim;
 import com.studentunion.media.ReviewEvidencePort;
 import com.studentunion.media.ReviewEvidenceSummary;
 import com.studentunion.media.audit.EvidenceAuditLog;
+import com.studentunion.media.domain.BinaryObjectStorage;
 import com.studentunion.media.domain.MediaAsset;
 import com.studentunion.media.domain.MediaAssetRepository;
 import com.studentunion.media.infrastructure.EvidenceMetadataReader;
@@ -33,15 +34,17 @@ import com.studentunion.shared.web.city.CityContextHolder;
 class ReviewEvidenceService implements ReviewEvidencePort {
 
     private final MediaAssetRepository assets;
+    private final BinaryObjectStorage objects;
     private final EvidenceMetadataReader reader;
     private final EvidenceAuditLog audit;
     private final CurrentUserResolver actors;
     private final ReviewCityAuthorizer authorization;
     private final Clock clock;
 
-    ReviewEvidenceService(MediaAssetRepository assets, EvidenceMetadataReader reader, EvidenceAuditLog audit,
-            CurrentUserResolver actors, ReviewCityAuthorizer authorization, Clock clock) {
+    ReviewEvidenceService(MediaAssetRepository assets, BinaryObjectStorage objects, EvidenceMetadataReader reader,
+            EvidenceAuditLog audit, CurrentUserResolver actors, ReviewCityAuthorizer authorization, Clock clock) {
         this.assets = assets;
+        this.objects = objects;
         this.reader = reader;
         this.audit = audit;
         this.actors = actors;
@@ -69,6 +72,11 @@ class ReviewEvidenceService implements ReviewEvidencePort {
                 MediaAsset asset = assets.lockById(claim.assetId())
                         .orElseThrow(() -> new ForbiddenException("无权认领该审核凭证"));
                 city = asset.bind(reportId, claim.claimToken(), uploaderUserId, city, clock.instant());
+                // 若销毁原件后进程崩溃，数据库标记可能尚未提交。持锁并验证认领权后才探测原件，
+                // 避免缺件资产绑入报告并退出孤立清理队列。
+                if (!objects.exists(asset.objectKey())) {
+                    throw new ForbiddenException("无权认领该审核凭证");
+                }
                 assets.save(asset);
                 audit.granted("BIND_REPORT", claim.assetId(), reportId, actor, city);
             } catch (ForbiddenException exception) {

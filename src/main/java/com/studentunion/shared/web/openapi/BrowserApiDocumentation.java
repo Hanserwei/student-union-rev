@@ -27,7 +27,10 @@ final class BrowserApiDocumentation {
 
     static void apply(OpenAPI api, String cookieName) {
         // 同源部署时，导出的快照也能在另一个环境使用，不固化联调端口。
-        api.setInfo(new Info().title("Student Union 浏览、运营与审核接口").version("1.0"));
+        api.setInfo(new Info().title("Student Union 浏览、运营与审核接口").version("1.0")
+                .description("管理端 /api/v1/admin/** 要求 ADMIN 会话，按显式参数选择城市。"
+                        + "审核端 /api/v1/review/** 要求 REVIEWER 或 ADMIN 并校验站点授权。"
+                        + "浏览器写请求同时提交 XSRF-TOKEN Cookie 和 X-XSRF-TOKEN 请求头。"));
         api.setServers(List.of(new Server().url("/")));
         Components components = api.getComponents();
         components.addSchemas(ApiProblemSchema.NAME, ApiProblemSchema.create());

@@ -31,7 +31,11 @@ class AdminAuditRecorderTests {
                 Arguments.of("statDate", "2024-02-29"), Arguments.of("settledCount", 0L),
                 Arguments.of("tierLevel", 4), Arguments.of("auctionStatus", "CANCELLED"),
                 Arguments.of("refundedCount", 0), Arguments.of("refundedPointsTotal", 0L),
-                Arguments.of("winnerUserId", UUID.randomUUID()));
+                Arguments.of("winnerUserId", UUID.randomUUID()), Arguments.of("jobId", UUID.randomUUID()),
+                Arguments.of("publicationId", UUID.randomUUID()), Arguments.of("purgedExpiredCount", 0),
+                Arguments.of("purgedOrphanCount", 1L), Arguments.of("resubmittedCount", 100),
+                Arguments.of("jobStatus", "PENDING"), Arguments.of("jobStatus", "PROCESSING"),
+                Arguments.of("jobStatus", "SUCCEEDED"), Arguments.of("jobStatus", "FAILED"));
     }
 
     @ParameterizedTest
@@ -58,7 +62,11 @@ class AdminAuditRecorderTests {
                 Arguments.of("statDate", "2026-02-30"), Arguments.of("ledgerEntryId", "secret"),
                 Arguments.of("direction", "REFUND"), Arguments.of("adjustmentKind", "FROZEN"),
                 Arguments.of("tierLevel", 0), Arguments.of("tierLevel", 5), Arguments.of("settledCount", -1),
-                Arguments.of("refundedPointsTotal", -1L), Arguments.of("auctionStatus", "UNKNOWN"));
+                Arguments.of("refundedPointsTotal", -1L), Arguments.of("auctionStatus", "UNKNOWN"),
+                Arguments.of("jobId", UUID.randomUUID().toString()), Arguments.of("publicationId", 42),
+                Arguments.of("jobStatus", "READY"), Arguments.of("purgedExpiredCount", -1L),
+                Arguments.of("purgedOrphanCount", -1), Arguments.of("resubmittedCount", 1.0),
+                Arguments.of("serializedEvent", "{}"), Arguments.of("objectKey", "private"));
     }
 
     @ParameterizedTest

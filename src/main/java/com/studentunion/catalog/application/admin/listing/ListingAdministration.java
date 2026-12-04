@@ -13,6 +13,7 @@ import com.studentunion.catalog.AvailabilityStatus;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingDetail;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
+import com.studentunion.catalog.application.admin.listing.view.AdminListingStats;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.infrastructure.admin.listing.AdminListingReader;
@@ -43,6 +44,12 @@ public class ListingAdministration {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<AdminListingRow> search(AdminListingFilter filter, PageQuery page) {
         return reader.search(filter, page);
+    }
+
+    /** 按运营列表的城市范围汇总工作台数据；格式合法且无匹配项的筛选返回零。 */
+    @Transactional(readOnly = true)
+    public AdminListingStats stats(@Nullable CityCode city) {
+        return reader.adminStats(city);
     }
 
     /** 同一快照内读取档案与全部从属资料。 */

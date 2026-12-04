@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.region.application.admin.view.AdminCity;
 import com.studentunion.region.application.admin.view.AdminDistrict;
+import com.studentunion.region.application.admin.view.AdminRegionStats;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
@@ -31,6 +32,17 @@ public class AdminRegionReader {
 
     AdminRegionReader(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** 在同一快照内分别统计两级目录，行政区数量不会放大所属城市的计数。 */
+    public AdminRegionStats stats() {
+        return jdbc.sql("""
+                SELECT c.total_cities, c.enabled_cities, d.total_districts, d.enabled_districts
+                FROM (SELECT count(*) AS total_cities, count(*) FILTER (WHERE enabled) AS enabled_cities
+                      FROM city) c
+                CROSS JOIN (SELECT count(*) AS total_districts, count(*) FILTER (WHERE enabled) AS enabled_districts
+                            FROM district) d
+                """).query(AdminRegionStats.class).single();
     }
 
     /** 未指定城市时列出全站，同序条目按稳定代码排列。 */

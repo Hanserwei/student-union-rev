@@ -12,12 +12,13 @@ import org.springframework.util.unit.DataSize;
 public record MediaProperties(
         @DefaultValue("./var/private-review-evidence") Path privateEvidenceRoot,
         @DefaultValue("10MB") DataSize maxFileSize,
-        @DefaultValue("30d") Duration retention) {
+        @DefaultValue("30d") Duration retention,
+        @DefaultValue("24h") Duration orphanRetention) {
 
-    /** 上限必须适合内存有界读取，保留期限须为正数。 */
+    /** 上限必须适合内存有界读取，常规与未认领保留期独立配置且均须为正数。 */
     public MediaProperties {
         if (maxFileSize.toBytes() < 1 || maxFileSize.toBytes() >= Integer.MAX_VALUE
-                || retention.isNegative() || retention.isZero()) {
+                || !retention.isPositive() || !orphanRetention.isPositive()) {
             throw new IllegalArgumentException("私有凭证存储上限或保留期限无效");
         }
     }

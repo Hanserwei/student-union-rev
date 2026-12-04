@@ -28,7 +28,7 @@ public class EvidenceMetadataReader {
                 FROM media_asset
                 WHERE access_level = 'PRIVATE_REVIEW_EVIDENCE'
                   AND bound_owner_type = 'REPORT' AND bound_owner_id = :reportId
-                  AND city_code = :city AND retention_expires_at > :now
+                  AND purged_at IS NULL AND city_code = :city AND retention_expires_at > :now
                 ORDER BY created_at, id
                 """).param("reportId", reportId).param("city", city.value()).param("now", Timestamp.from(now))
                 .query((row, index) -> new ReviewEvidenceSummary(row.getObject("id", UUID.class),

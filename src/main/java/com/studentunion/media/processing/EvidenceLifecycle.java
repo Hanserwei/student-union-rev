@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -77,12 +78,29 @@ public class EvidenceLifecycle {
                   AND retention_expires_at<=? AND purged_at IS NULL
                 ORDER BY retention_expires_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """).param(now).query(ExpiredObject.class).optional();
+        return purge(found, now);
+    }
+
+    /** 超出认领窗口的未绑定上传逐份销毁，与报告绑定竞争同一资产行锁。 */
+    @Transactional
+    public boolean purgeNextOrphan() {
+        Instant now = clock.instant();
+        Optional<ExpiredObject> found = jdbc.sql("""
+                SELECT id,object_key FROM media_asset WHERE access_level='PRIVATE_REVIEW_EVIDENCE'
+                  AND bound_owner_id IS NULL AND purged_at IS NULL AND created_at<=?
+                ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+                """).param(Timestamp.from(now.minus(properties.orphanRetention()))).query(ExpiredObject.class).optional();
+        return purge(found, Timestamp.from(now));
+    }
+
+    private boolean purge(Optional<ExpiredObject> found, Timestamp now) {
         if (found.isEmpty()) {
             return false;
         }
         ExpiredObject expired = found.get();
         objects.delete(expired.objectKey());
         objects.delete(BinaryObjectStorage.previewKey(expired.objectKey()));
+        // V6 规定未绑定私有资产必须保留 claim_token_hash。purged_at 永久阻断认领并保留审计关联。
         jdbc.sql("UPDATE media_asset SET purged_at=?, version=version+1 WHERE id=?").params(now, expired.id()).update();
         jdbc.sql("DELETE FROM media_processing_job WHERE asset_id=?").param(expired.id()).update();
         return true;

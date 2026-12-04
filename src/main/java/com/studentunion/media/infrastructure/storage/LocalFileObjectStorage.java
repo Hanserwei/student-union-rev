@@ -5,9 +5,11 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Set;
@@ -56,6 +58,18 @@ final class LocalFileObjectStorage implements BinaryObjectStorage {
             return bytes;
         } catch (IOException failure) {
             throw new UncheckedIOException("私有对象读取失败", failure);
+        }
+    }
+
+    @Override
+    public boolean exists(String objectKey) {
+        try {
+            return Files.readAttributes(resolve(objectKey), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isRegularFile();
+        } catch (NoSuchFileException missing) {
+            return false;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("无法核对私有原件", failure);
         }
     }
 

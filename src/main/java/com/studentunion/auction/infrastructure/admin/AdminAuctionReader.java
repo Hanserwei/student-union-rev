@@ -3,6 +3,7 @@ package com.studentunion.auction.infrastructure.admin;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.auction.application.admin.view.AdminAuctionBid;
 import com.studentunion.auction.application.admin.view.AdminAuctionDetail;
 import com.studentunion.auction.application.admin.view.AdminAuctionHold;
+import com.studentunion.auction.application.admin.view.AdminAuctionStats;
 import com.studentunion.auction.application.admin.view.AdminAuctionSummary;
 import com.studentunion.auction.application.admin.view.AuctionQualificationEntry;
 import com.studentunion.auction.domain.AuctionRules;
@@ -36,10 +38,26 @@ import com.studentunion.shared.error.ResourceNotFoundException;
 public class AdminAuctionReader {
     private final JdbcClient jdbc;
     private final UserProfileLookup profiles;
+    private final Clock clock;
 
-    AdminAuctionReader(JdbcClient jdbc, UserProfileLookup profiles) {
+    AdminAuctionReader(JdbcClient jdbc, UserProfileLookup profiles, Clock clock) {
         this.jdbc = jdbc;
         this.profiles = profiles;
+        this.clock = clock;
+    }
+
+    /** 实际截止时刻即进入待交割，持仓独立聚合以避免重复计算场次。 */
+    public AdminAuctionStats stats() {
+        return jdbc.sql("""
+                SELECT count(*) FILTER (WHERE status = 'SCHEDULED') AS scheduled_count,
+                       count(*) FILTER (WHERE status = 'ACTIVE' AND :now < effective_ends_at) AS active_open_count,
+                       count(*) FILTER (WHERE status = 'ACTIVE' AND :now >= effective_ends_at) AS due_pending_settlement_count,
+                       count(*) FILTER (WHERE status = 'SETTLED') AS settled_count,
+                       count(*) FILTER (WHERE status = 'CANCELLED') AS cancelled_count,
+                       (SELECT coalesce(sum(frozen_points), 0) FROM auction_participant_hold
+                        WHERE settlement_state = 'HELD') AS total_held_points
+                FROM auction_session
+                """).param("now", Timestamp.from(clock.instant())).query(AdminAuctionStats.class).single();
     }
 
     /** 以创建时间的半开区间筛选全站场次，同一时刻按 UUID 降序分页。 */

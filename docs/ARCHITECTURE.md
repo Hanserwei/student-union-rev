@@ -274,3 +274,53 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 | 场次操作 | `POST /auctions/{auctionId}/activate`、`POST /auctions/{auctionId}/cancel`、`POST /auctions/{auctionId}/settle` | 上架、取消并退款、到期手结 |
 | 竞价与持仓 | `GET /auctions/{auctionId}/bids`、`GET /auctions/{auctionId}/holds` | 分页核对出价与担保状态 |
 | 中标资格 | `GET /auctions/qualifications` | 按会员、场次和资格编码筛选发放台账 |
+
+## 管理端第三阶段（Phase B3）
+
+本阶段新增 11 个 GET 和 4 个 POST。全站 OpenAPI 3.1 快照包含 154 条路径、174 个 HTTP 操作，其中 C 端 54 个、审核端 14 个、管理端 106 个。新增操作均位于 `/api/v1/admin` 下并要求 ADMIN 会话。管理端忽略 `X-City-Code`。支持分城的查询显式接收 `cityCode`，省略即查询全站。四个 POST 均校验 SPA CSRF，要求填写 1–500 字的非空白 `reason`，并以服务端请求标识关联 `admin_audit_log`。分页复用零基页号、默认 20 条、最多 100 条和最大偏移 10,000 的契约。
+
+### 私有凭证的访问与销毁
+
+处理任务仅关联私有审核资产。列表和重试回执均使用字段白名单，提供任务状态、尝试次数、稳定的故障类别、下次执行时间，以及城市、报告归属、处理状态和保留期。审核员读取预览仍须通过原有报告对象鉴权。访问审计按记录上的城市和角色还原当时的授权决定，可通过 `traceId` 关联请求。
+
+仅允许重试仍在保留期、尚未销毁的 FAILED 任务。服务锁定资产与任务后，将尝试次数归零、错误清空、任务和资产处理状态恢复为 PENDING，写入 `MEDIA_JOB_RETRIED` 后一并提交。后台扫描器随后领取任务。
+
+已到保留期的凭证和长期未认领的私有上传共用逐条销毁流程。孤立上传的保留时长由 `app.media.orphan-retention` 配置，默认 24 小时，独立于整个凭证的 `app.media.retention`（默认 30 天）。扫描器使用 `FOR UPDATE SKIP LOCKED`，每轮对两类资产各处理最多 20 份。销毁原件、预览和处理任务后保留资产行、递增版本并写入 `purged_at`。依据 V6 约束，未绑定资产上的认领摘要必须保留。绑定在持有同一资产锁时检查销毁标记和到期时间，并在令牌核验后检查原件存在。删除文件后若数据库事务中断，缺件资产仍留在清理队列。达到孤立扫描阈值但原件完好的上传，在扫描器领取前仍可绑定。
+
+人工维护按过期、孤立顺序扫描，两个队列各有独立的 `limit` 配额。两类条件可以重叠，一次实际销毁只计入领取它的队列。每份单独提交，进程中断后可从剩余资产继续，整批完成后独立提交一条 `MEDIA_MAINTENANCE_PURGE` 审计。响应中的两个 `hasMore` 来自清理后的候选查询，因此关闭孤立清理时也能看到积压。
+
+### Modulith 发布记录与重投
+
+`shared.system` 直接从发布表查询投递元数据。列表和重投回执均显式选择发布 ID、监听器、事件类型、状态、发布时间、最近重投时间和尝试次数。事件正文可能包含消费者专用的业务信息，仅框架投递路径需要反序列化。健康统计将超过五分钟仍无进展的 PUBLISHED、RESUBMITTED 记录标为积压，以最近重投时间或初次发布时间为起点。完成量按过去 24 小时的 UTC 完成时间计算。
+
+单条重投先检查记录存在且仍未完成，遇到 PROCESSING 返回 409，防止正在执行的监听器再收到同一请求。已处于 RESUBMITTED 的记录由框架继续处理，人工重复认领同样返回 409。批量重投按原始发布时间筛选 FAILED，使用发布时间及 UUID 升序选择最多 100 条。手工重投通过 Spring Modulith 2.2 的 `IncompleteEventPublications` 将选定的发布交给原监听器，业务消费者继续使用已有的幂等记录。该版本按谓词筛选前会加载未完成发布集合，100 条上限约束每次实际投递量。
+
+每次认领在短事务内持锁复核状态与尝试次数，行锁在调用监听器前释放。无法被当前版本读取的旧载荷保持原状态，单条返回 409，批量跳过。批量响应中的 `matchedCount` 为本批选中的条数，`resubmittedCount` 为框架实际接受数，`hasMore` 表示选取时发现了第 101 条候选。消费者实际完成时间可晚于运维回执。单条与批量操作分别独立记录 `MODULITH_EVENT_RESUBMITTED` 和 `MODULITH_FAILED_EVENTS_RESUBMITTED`。
+
+### 工作台与迁移
+
+六个业务工作台各自在本模块的只读事务中以单条 SQL 汇总，前端可独立刷新每个工作台。时间窗口使用注入的 UTC 时钟。地区分别统计城市与行政区的启用状态。档案按管理端可见的全部生命周期状态统计，合法但没有匹配数据的城市返回零。指定城市的 CMS 统计包括该城及全站通知与 FAQ，公告和娱乐按该城归属计算。通知与激励活动使用左闭右开的生效窗口。用户角色、绑定和邀请分别聚合，避免同一账号重复计数。未结算发言日按有采样、已结束且缺失结算记录的 UTC 自然日去重。竞拍在实际截止瞬间即计入待交割，冻结积分只累计 HELD 持仓。
+
+V16 增加五个索引。凭证访问审计支持全站、报告和操作者三条倒序时间线，未绑定且待销毁的私有资产按创建时间及 UUID 顺序扫描，未完成事件按发布时间及 UUID 顺序分页。后台结构化审计增量接纳任务或发布 UUID、四种任务状态及非负的销毁和重投计数。
+
+### B3 管理端 API 清单
+
+以下路径相对 `/api/v1/admin`。完整类型、可空字段、鉴权方式与 RFC 9457 错误响应见[版本化 OpenAPI 契约](openapi-v1.json)。
+
+| 方法 | 路径 | 查询或操作 |
+| --- | --- | --- |
+| GET | `/media/jobs` | 按 status、cityCode、assetId 筛选，最近更新的任务在前 |
+| POST | `/media/jobs/{jobId}/retry` | 以 reason 重置失败任务，返回更新后的摘要 |
+| GET | `/media/audit-logs` | 按 assetId、reportId、actorUserId、cityCode、action、granted 和 [from, to) 筛选，最近访问在前 |
+| POST | `/media/maintenance/purge-expired` | limit 默认 50、范围 1–200，includeOrphans 默认 true，返回两类实际销毁数及剩余提示 |
+| GET | `/media/stats` | 按可选 cityCode 汇总等待、处理中和失败任务、两类待销毁资产、过去 24 小时的拒绝访问 |
+| GET | `/system/events/incomplete` | 按 status、eventType、listenerId 精确筛选，最早发布的事件在前 |
+| GET | `/system/events/stats` | 未完成、失败、处理中、停滞和过去 24 小时完成量 |
+| POST | `/system/events/{publicationId}/resubmit` | 以 reason 重投一条发布，返回最新元数据快照 |
+| POST | `/system/events/resubmit-failed` | olderThanSeconds 默认 0、范围 0–86400，返回 matchedCount、resubmittedCount 和 hasMore |
+| GET | `/regions/stats` | 城市与行政区总数及启用数 |
+| GET | `/listings/stats` | 按可选 cityCode 汇总档案发布、合规、营业状态及已发布专区 |
+| GET | `/content/stats` | 按可选 cityCode 汇总生效通知、公告、FAQ 和娱乐内容 |
+| GET | `/users/stats` | 账号状态、Telegram 绑定、角色、过去 24 小时注册及邀请资格 |
+| GET | `/incentives/stats` | 账户数、可用及冻结积分、活动、任务、历史日榜积压及最近结算日期 |
+| GET | `/auctions/stats` | 场次状态、到期待交割场次及仍冻结的持仓积分 |

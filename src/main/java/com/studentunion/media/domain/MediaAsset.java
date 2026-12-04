@@ -32,6 +32,7 @@ public final class MediaAsset extends AuditedAggregate {
     private final @Nullable UUID uploaderUserId;
     private final @Nullable Instant retentionExpiresAt;
     private final @Nullable CityCode cityCode;
+    private final @Nullable Instant purgedAt;
     private String processingStatus = "PENDING";
     private @Nullable String claimTokenHash;
     private @Nullable String boundOwnerType;
@@ -40,7 +41,8 @@ public final class MediaAsset extends AuditedAggregate {
     @PersistenceCreator
     private MediaAsset(UUID id, AccessLevel accessLevel, String storageScope, String objectKey, String contentType,
             long sizeBytes, String sha256, @Nullable Integer width, @Nullable Integer height,
-            @Nullable UUID uploaderUserId, @Nullable Instant retentionExpiresAt, @Nullable CityCode cityCode) {
+            @Nullable UUID uploaderUserId, @Nullable Instant retentionExpiresAt, @Nullable CityCode cityCode,
+            @Nullable Instant purgedAt) {
         this.id = id;
         this.accessLevel = accessLevel;
         this.storageScope = storageScope;
@@ -53,26 +55,32 @@ public final class MediaAsset extends AuditedAggregate {
         this.uploaderUserId = uploaderUserId;
         this.retentionExpiresAt = retentionExpiresAt;
         this.cityCode = cityCode;
+        this.purgedAt = purgedAt;
     }
 
     /** 使用已识别的图片信息登记一次待处理上传，调用方仅向聚合传入令牌指纹。 */
     public static MediaAsset privateEvidence(UUID id, String key, ImageMetadata image, long size, String sha256,
             @Nullable UUID uploader, String tokenHash, Instant expiresAt, CityCode city) {
         MediaAsset asset = new MediaAsset(id, AccessLevel.PRIVATE_REVIEW_EVIDENCE, "private-review-evidence",
-                key, image.contentType(), size, sha256, image.width(), image.height(), uploader, expiresAt, city);
+                key, image.contentType(), size, sha256, image.width(), image.height(), uploader, expiresAt, city, null);
         asset.claimTokenHash = tokenHash;
         return asset;
+    }
+
+    /** 仅供持有资产锁的媒体用例核对原件，存储标识不得进入外部投影。 */
+    public String objectKey() {
+        return objectKey;
     }
 
     /**
      * 同时检查凭证本身的归属与持有证明，避免只凭可观察到的资产 ID 盗用上传。
      * @return 通过校验的存储归属城市
-     * @throws ForbiddenException 已认领、已过期、非同城、上传主体或令牌不符
+     * @throws ForbiddenException 已认领、已销毁、已过期、非同城、上传主体或令牌不符
      */
     public CityCode bind(UUID reportId, String token, @Nullable UUID uploader, @Nullable CityCode reportCity, Instant now) {
         if (accessLevel != AccessLevel.PRIVATE_REVIEW_EVIDENCE || cityCode == null || claimTokenHash == null || boundOwnerId != null
                 || (reportCity != null && !reportCity.equals(cityCode))
-                || retentionExpiresAt == null || !now.isBefore(retentionExpiresAt)
+                || purgedAt != null || retentionExpiresAt == null || !now.isBefore(retentionExpiresAt)
                 || (uploaderUserId != null && !uploaderUserId.equals(uploader)) || processingStatus.equals("FAILED")
                 || !MessageDigest.isEqual(claimTokenHash.getBytes(StandardCharsets.US_ASCII),
                         OpaqueTokens.hash(token).getBytes(StandardCharsets.US_ASCII))) {

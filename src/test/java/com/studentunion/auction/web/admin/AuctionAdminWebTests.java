@@ -56,7 +56,7 @@ class AuctionAdminWebTests {
     @MockitoBean AuctionAdminService writes;
 
     private static Stream<String> routes() {
-        return Stream.of("GET ", "POST ", "GET /{id}", "PUT /{id}", "POST /{id}/activate",
+        return Stream.of("GET ", "GET /stats", "POST ", "GET /{id}", "PUT /{id}", "POST /{id}/activate",
                 "POST /{id}/cancel", "POST /{id}/settle", "GET /{id}/bids", "GET /{id}/holds", "GET /qualifications");
     }
 
@@ -66,7 +66,7 @@ class AuctionAdminWebTests {
 
     @ParameterizedTest
     @MethodSource("permissions")
-    @DisplayName("十个端点均在认证及管理角色边界内，所有合法写请求附带真实 SPA 令牌")
+    @DisplayName("场次运营端点均须管理员权限，所有合法写请求附带真实 SPA 令牌")
     void matrix(String route, ActorRole role) throws Exception {
         String[] parts = route.split(" ", -1);
         String method = parts[0];

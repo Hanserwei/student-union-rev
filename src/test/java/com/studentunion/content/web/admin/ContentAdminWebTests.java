@@ -27,14 +27,18 @@ import com.studentunion.content.domain.notice.SiteNoticeRepository;
 import com.studentunion.content.infrastructure.admin.AdminAnnouncementReader;
 import com.studentunion.content.infrastructure.admin.AdminBulletinReader;
 import com.studentunion.content.infrastructure.admin.AdminEntertainmentReader;
+import com.studentunion.content.infrastructure.admin.ContentStatsReader;
 import com.studentunion.region.RegionQueryPort;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.testsupport.TestEndpointsController;
 import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
+import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -42,7 +46,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AdminNoticeController.class, AdminFaqController.class, AdminAnnouncementController.class, AdminEntertainmentController.class})
+@WebMvcTest({AdminNoticeController.class, AdminFaqController.class, AdminAnnouncementController.class,
+        AdminEntertainmentController.class, ContentStatsController.class})
 @Import({WebSliceTestConfig.class, TestEndpointsController.class, CurrentUserResolver.class, ContentEditContext.class,
         AnnouncementEditor.class, EntertainmentEditor.class, FaqEditor.class, NoticeEditor.class})
 @DisplayName("CMS 管理员内容编辑与访问约束")
@@ -54,6 +59,7 @@ class ContentAdminWebTests {
     @MockitoBean AdminAnnouncementReader announcements;
     @MockitoBean AdminEntertainmentReader entertainments;
     @MockitoBean AdminBulletinReader bulletins;
+    @MockitoBean ContentStatsReader stats;
     @MockitoBean AnnouncementRepository announcementWrites;
     @MockitoBean EntertainmentPostRepository entertainmentWrites;
     @MockitoBean SiteNoticeRepository noticeWrites;
@@ -62,7 +68,7 @@ class ContentAdminWebTests {
     @MockitoBean AdminAuditRecorder audit;
 
     @ParameterizedTest
-    @ValueSource(strings = {"notices", "announcements", "faqs", "entertainments"})
+    @ValueSource(strings = {"notices", "announcements", "faqs", "entertainments", "stats"})
     @DisplayName("游客访问任一 CMS 类别均须先登录")
     void guest(String path) throws Exception {
         mvc.perform(get(ROOT + path)).andExpect(status().isUnauthorized());
@@ -77,11 +83,29 @@ class ContentAdminWebTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"notices", "announcements", "faqs", "entertainments"})
+    @ValueSource(strings = {"notices", "announcements", "faqs", "entertainments", "stats"})
     @DisplayName("管理员可读取尚未发布的内容目录")
     void adminReads(String path) throws Exception {
         mvc.perform(get(ROOT + path).with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
                 .andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MEMBER", "REVIEWER"})
+    @DisplayName("会员与审核员均无内容工作台统计权限")
+    void statsRequireAdmin(ActorRole role) throws Exception {
+        mvc.perform(get(ROOT + "stats").with(user(ADMIN).roles(role.roleName())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("内容工作台只采用显式城市筛选")
+    void statsCityFilter() throws Exception {
+        mvc.perform(get(ROOT + "stats").param("cityCode", "cd").header(CITY_HEADER, "cq")
+                        .with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isOk());
+
+        verify(stats).stats(new CityCode("cd"));
     }
 
     @Test

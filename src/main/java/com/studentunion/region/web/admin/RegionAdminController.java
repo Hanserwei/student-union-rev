@@ -20,12 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.studentunion.region.application.admin.RegionAdminService;
 import com.studentunion.region.application.admin.view.AdminCity;
 import com.studentunion.region.application.admin.view.AdminDistrict;
+import com.studentunion.region.application.admin.view.AdminRegionStats;
 import com.studentunion.region.infrastructure.AdminRegionReader;
 import com.studentunion.shared.domain.CityCode;
 
 /** 站点运营由管理员完成，操作归属只取显式编码。 */
 @RestController
-@RequestMapping("/api/v1/admin/regions/cities")
+@RequestMapping("/api/v1/admin/regions")
 class RegionAdminController {
     private final AdminRegionReader reads;
     private final RegionAdminService writes;
@@ -35,42 +36,47 @@ class RegionAdminController {
         this.writes = writes;
     }
 
-    @GetMapping
+    @GetMapping("/stats")
+    AdminRegionStats adminRegionStats() {
+        return reads.stats();
+    }
+
+    @GetMapping("/cities")
     List<AdminCity> cities(@RequestParam(required = false) @Nullable String cityCode) {
         return reads.cities(cityCode == null ? null : new CityCode(cityCode));
     }
 
-    @PostMapping
+    @PostMapping("/cities")
     @ResponseStatus(HttpStatus.CREATED)
     AdminCity create(@Valid @RequestBody CityCreation request) {
         return writes.createCity(new CityCode(request.code()), request.name(), request.siteDomain(),
                 request.supportContactUrl(), request.enabled(), request.sortOrder(), request.expectedVersion());
     }
 
-    @PutMapping("/{cityCode}")
+    @PutMapping("/cities/{cityCode}")
     AdminCity edit(@PathVariable String cityCode, @Valid @RequestBody CityRevision request) {
         return writes.editCity(new CityCode(cityCode), request.name(), request.siteDomain(),
                 request.supportContactUrl(), request.sortOrder(), request.expectedVersion());
     }
 
-    @PatchMapping("/{cityCode}/status")
+    @PatchMapping("/cities/{cityCode}/status")
     AdminCity changeCityStatus(@PathVariable String cityCode, @Valid @RequestBody CityStatusChange request) {
         return writes.status(new CityCode(cityCode), request.enabled(), request.expectedVersion(), request.reason());
     }
 
-    @GetMapping("/{cityCode}/districts")
+    @GetMapping("/cities/{cityCode}/districts")
     List<AdminDistrict> adminDistricts(@PathVariable String cityCode) {
         return reads.districts(new CityCode(cityCode));
     }
 
-    @PostMapping("/{cityCode}/districts")
+    @PostMapping("/cities/{cityCode}/districts")
     @ResponseStatus(HttpStatus.CREATED)
     AdminDistrict createDistrict(@PathVariable String cityCode, @Valid @RequestBody DistrictCreation request) {
         return writes.createDistrict(new CityCode(cityCode), request.code(), request.name(),
                 request.enabled(), request.sortOrder(), request.expectedVersion());
     }
 
-    @PutMapping("/{cityCode}/districts/{districtId}")
+    @PutMapping("/cities/{cityCode}/districts/{districtId}")
     AdminDistrict editDistrict(@PathVariable String cityCode, @PathVariable UUID districtId,
             @Valid @RequestBody DistrictRevision request) {
         return writes.editDistrict(new CityCode(cityCode), districtId, request.name(), request.enabled(),

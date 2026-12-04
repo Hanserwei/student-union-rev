@@ -23,6 +23,7 @@ import com.studentunion.incentive.application.operations.BadgeAdminService;
 import com.studentunion.incentive.application.operations.TaskAdminService;
 import com.studentunion.incentive.application.ranking.RankingAdminService;
 import com.studentunion.incentive.infrastructure.operations.IncentiveConfigReader;
+import com.studentunion.incentive.infrastructure.operations.IncentiveStatsReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
@@ -34,7 +35,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({ActivityAdminController.class, TaskAdminController.class, BadgeAdminController.class, RankingAdminController.class})
+@WebMvcTest({ActivityAdminController.class, TaskAdminController.class, BadgeAdminController.class,
+        RankingAdminController.class, IncentiveStatsController.class})
 @Import({WebSliceTestConfig.class, TestEndpointsController.class})
 @DisplayName("激励运营管理端 HTTP 契约")
 class IncentiveAdminWebTests {
@@ -56,9 +58,11 @@ class IncentiveAdminWebTests {
     @MockitoBean BadgeAdminService badges;
     @MockitoBean RankingAdminService rankings;
     @MockitoBean IncentiveConfigReader reader;
+    @MockitoBean IncentiveStatsReader stats;
 
     static Stream<IncentiveOperation> operations() {
         return Stream.of(new IncentiveOperation(HttpMethod.GET, "/activities", null, 200),
+                new IncentiveOperation(HttpMethod.GET, "/stats", null, 200),
                 new IncentiveOperation(HttpMethod.POST, "/activities", ACTIVITY, 201),
                 new IncentiveOperation(HttpMethod.PUT, "/activities/" + ID, ACTIVITY, 200),
                 new IncentiveOperation(HttpMethod.POST, "/activities/" + ID + "/publish", VERSION, 200),

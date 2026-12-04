@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,12 +20,15 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import com.studentunion.catalog.application.admin.listing.ListingAdministration;
 import com.studentunion.catalog.application.admin.listing.ListingRealShots;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.RealShotCreated;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
@@ -32,10 +36,12 @@ import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.testsupport.TestEndpointsController;
 import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
+import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -61,6 +67,36 @@ class CatalogAdminWebTests {
     @Autowired MockMvc mvc;
     @MockitoBean ListingAdministration operations;
     @MockitoBean ListingRealShots shots;
+
+    @ParameterizedTest
+    @CsvSource({"GUEST,401", "MEMBER,403", "REVIEWER,403", "ADMIN,200"})
+    @DisplayName("档案汇总仅向管理员开放")
+    void statsPermissions(ActorRole role, int expected) throws Exception {
+        MockHttpServletRequestBuilder call = get(LISTINGS + "/stats");
+        if (role != ActorRole.GUEST) {
+            call.with(user(ID).roles(role.roleName()));
+        }
+
+        mvc.perform(call).andExpect(status().is(expected));
+    }
+
+    @Test
+    @DisplayName("档案统计以显式城市筛选，请求头不改变管理员选择")
+    void statsCityFilter() throws Exception {
+        mvc.perform(get(LISTINGS + "/stats").param("cityCode", "cd").header(CITY_HEADER, "cq")
+                        .with(user(ID).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isOk());
+
+        verify(operations).stats(new CityCode("cd"));
+    }
+
+    @Test
+    @DisplayName("档案统计拒绝格式非法的城市代码")
+    void statsRejectInvalidCity() throws Exception {
+        mvc.perform(get(LISTINGS + "/stats").param("cityCode", "BAD!")
+                        .with(user(ID).roles(ActorRole.ADMIN.roleName())))
+                .andExpect(status().isBadRequest());
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"REVIEWER", "MEMBER"})
