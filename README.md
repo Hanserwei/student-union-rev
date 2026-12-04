@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V16 的表结构和索引，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V17 的表结构和索引，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -63,6 +63,10 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 | POST | `/public/auth/telegram/login` | 公开，提交 Widget 原始字段，返回登录结果或一次性注册令牌 |
 | POST | `/auth/logout` | 会员，吊销当前会话并清除 Cookie |
 | GET | `/me` | 会员，个人资料、角色、邀请与收藏摘要 |
+| PATCH | `/me/display-name` | 会员，以 `displayName` 修改卡片标题和公开署名。昵称可重复，成功返回 204 |
+| POST | `/me/avatar/telegram` | 会员，使用当前绑定的最近一次经验证的 Telegram 头像，成功返回 204，无可用照片返回 409 |
+| PUT | `/me/avatar` | 会员，使用 multipart 字段 `file` 上传不超过 5 MiB 的 JPEG 或 PNG，成功返回 204 |
+| GET | `/public/avatars/{avatarId}` | 公开读取当前上传的头像，返回处理后的 PNG；替换后的旧标识返回 404 |
 | POST | `/me/telegram/bind` | 会员，绑定已签名的 Telegram 身份 |
 | GET | `/me/invites` | 会员，邀请码、生效数、待绑定数与脱敏记录分页 |
 | GET | `/me/favorites` | 会员，当前仍可公开的收藏卡片分页 |
@@ -96,9 +100,30 @@ curl --fail -sS -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $(xsrf)" -X POST "$api/aut
 rm -f "$jar"
 ```
 
-会话默认保存 7 天，Cookie 名为 `SU_SESSION`，使用 `HttpOnly`、`SameSite=Lax` 和 `Path=/`。生产默认要求 HTTPS。登录和注销都会清理原有 CSRF Cookie，之后的写请求应先 GET 公开探针取得新值。Telegram 通过 `app.identity.telegram.bot-token` 注入 Bot 密钥。注册页先 GET `/api/v1/public/auth/registration-challenge`。开启 Turnstile 时用返回的 `siteKey` 和 `action` 渲染挑战，取得的令牌随注册请求以 `captchaToken` 提交。后端通过 `app.identity.captcha.enabled=true`、`site-key` 与 `secret-key` 配置（后两者使用同一前缀）。中国域名组件可配 `app.identity.captcha.china-endpoint=true`。校验失败时重新获取挑战；服务暂不可用时客户端收到 503。 [Turnstile 官方接入说明](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
+会话默认保存 7 天，Cookie 名为 `SU_SESSION`，使用 `HttpOnly`、`SameSite=Lax` 和 `Path=/`。生产默认要求 HTTPS。登录和注销都会清理原有 CSRF Cookie，之后的写请求应先 GET 公开探针取得新值。Telegram 通过 `app.identity.telegram.bot-token` 注入 Bot 密钥。
 
 私有凭证根目录由 `app.media.private-evidence-root` 指定，需要独立于静态资源及反向代理的公开目录。预建目录应由服务账号拥有，权限为 `0700`。默认保留期 30 天，单文件上限 10 MB，每篇报告最多认领 9 张。种子的历史凭证已过保留期，联调库只保存核验记录。
+
+### 注册保护与代理
+
+`prod` 默认开启 Turnstile。启动前须配置 `app.identity.captcha.site-key` 和 `app.identity.captcha.secret-key`，缺少任一项会终止启动。开发环境按需设置 `app.identity.captcha.enabled=true`。前端从 `GET /api/v1/public/auth/registration-challenge` 读取公开的 `siteKey`、`action`、`chinaEndpoint`。服务端核对注册专用动作并校验一次性令牌，验证依赖不可用时注册返回 503。 [Turnstile 服务端校验](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
+
+全球组件使用 `challenges.cloudflare.com`。启用 `app.identity.captcha.china-endpoint=true` 须配置 Enterprise 中国区域组件及配套密钥，浏览器脚本和后端 Siteverify 都使用 `challenges.cloudflare-cn.com`，后端验证流量须从中国大陆地址发出。 [Cloudflare 中国区域接入要求](https://developers.cloudflare.com/turnstile/get-started/turnstile-in-china/)
+
+每个应用进程默认允许每个来源 IP 在首次尝试后的 10 分钟内提交 10 次注册。成功、字段错误和挑战失败均计数。最多同时记录 10,000 个地址，达到容量时新地址须等待最早窗口结束。超过配额返回 429 `RATE_LIMITED`，`Retry-After` 给出等待秒数。`app.identity.registration-rate-limit` 下可配置 `max-attempts`、`window`、`max-addresses`。共享出口用户共用配额，多实例分别计数，重启进程会重置窗口。
+
+直连部署沿用 `server.forward-headers-strategy=none`，按 TCP 对端地址计数。单层 Nginx 与 Java 在同一受信任主机时，将 Java 绑定至 `127.0.0.1`，设 `server.forward-headers-strategy=native`、`server.tomcat.remoteip.internal-proxies=127.0.0.1/32`。在 Nginx 的 API 反代位置设置以下头，让容器取得实际连接地址，同时保留真实的 HTTPS 与主机信息。经过 CDN 或多级代理时须先在入口验证上游地址并恢复真实客户端地址。
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header Forwarded "";
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-Host $host;
+proxy_set_header X-Forwarded-Port $server_port;
+```
+
+纯内网部署应先确认浏览器与后端分别能够访问所选区域的脚本与验证服务。完全离线且没有站点密钥时，先在所有入口关闭注册 POST 并限制应用端口只能从这些入口访问，再显式将 `app.identity.captcha.enabled=false` 启动服务，已有账号仍可登录。恢复公开注册前须先启用验证并检查挑战端点。若需离线自助注册，可扩展 `HumanVerificationPort` 接入自托管挑战，配套服务端随机签发、短时有效、一次性原子核销、独立尝试次数以及可访问的替代交互。简单算术题容易自动求解，PoW 会增加低端手机耗时，二者均需保留 IP 配额。当前实现没有离线供应商；网络错误始终保留验证要求。
 
 ## 会员页和审核联调
 

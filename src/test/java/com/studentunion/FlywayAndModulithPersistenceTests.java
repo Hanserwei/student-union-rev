@@ -174,10 +174,10 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V16 顺序执行并建立发布、浏览、会话、凭证、资金与运维索引")
+    @DisplayName("V1 至 V17 顺序执行并建立发布、浏览、会话、凭证、资金与运维索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
-                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+                .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",

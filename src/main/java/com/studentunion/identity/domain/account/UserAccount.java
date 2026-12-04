@@ -11,8 +11,8 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
 
+import com.studentunion.identity.ProfileAvatarUrl;
 import com.studentunion.shared.domain.ActorRole;
-import com.studentunion.shared.domain.ExternalUrl;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ErrorCode;
@@ -37,7 +37,7 @@ public final class UserAccount extends AuditedAggregate {
         this.id = id;
         this.username = username;
         this.displayName = displayName;
-        this.avatarUrl = avatarUrl == null ? null : new ExternalUrl(avatarUrl).value();
+        this.avatarUrl = avatarUrl == null ? null : new ProfileAvatarUrl(avatarUrl).value();
         this.inviteCode = inviteCode;
         this.status = Objects.requireNonNull(status, "账号状态不能为空");
         this.roles = Set.copyOf(roles);

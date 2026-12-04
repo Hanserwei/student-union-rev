@@ -22,6 +22,8 @@ public enum ErrorCode {
     REQUEST_REJECTED,
     /** 请求或文件超过配置的容量。 */
     CONTENT_TOO_LARGE,
+    /** 客户端已用尽当前窗口的操作配额。 */
+    RATE_LIMITED,
     /** 外部依赖暂时不可用，客户端可在稍后重试。 */
     SERVICE_UNAVAILABLE,
     /** 服务端内部异常，仅通过追踪标识提供诊断关联。 */

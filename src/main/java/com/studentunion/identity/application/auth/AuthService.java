@@ -69,6 +69,7 @@ public class AuthService {
             if (!bindings.owner(profile.externalUserId()).equals(owner)) {
                 throw new BadCredentialsException("无法认证账号");
             }
+            bindings.refreshPhoto(owner.orElseThrow(), profile);
             return candidate;
         }));
         return new TelegramSignIn(signedIn, null, null);

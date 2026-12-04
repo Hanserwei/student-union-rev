@@ -34,6 +34,7 @@ import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -83,6 +84,7 @@ class IdentityAuthWebTests {
                 .andExpect(cookie().httpOnly("SU_SESSION", true))
                 .andExpect(cookie().secure("SU_SESSION", true))
                 .andExpect(cookie().path("SU_SESSION", "/"))
+                .andExpect(cookie().domain("SU_SESSION", nullValue()))
                 .andExpect(cookie().maxAge("SU_SESSION", 7 * 24 * 60 * 60))
                 .andExpect(cookie().maxAge(CsrfTestTokens.COOKIE_NAME, 0))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
@@ -114,7 +116,7 @@ class IdentityAuthWebTests {
     @DisplayName("未绑定的 Telegram 账号返回一次性注册凭据及展示预览")
     void telegramPending() throws Exception {
         when(auth.telegramLogin(any(), any())).thenReturn(new TelegramSignIn(null, "pending",
-                new TelegramProfile("3434", "handle", "演示", null)));
+                new TelegramProfile("3434", "handle", "演示", null, WebSliceTestConfig.NOW)));
         mvc.perform(postJson("telegram/login", "{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REGISTRATION_REQUIRED"))

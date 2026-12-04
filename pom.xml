@@ -18,6 +18,7 @@
     <properties>
         <java.version>25</java.version>
         <spring-modulith.version>2.2.0</spring-modulith.version>
+        <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <springdoc.version>3.2.1</springdoc.version>
     </properties>
 
@@ -90,11 +91,17 @@
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc.version}</version>
         </dependency>
+        <!-- 头像的 APP1 读取复用 WebP 已携带的 JPEG 段解析器。 -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-metadata</artifactId>
+            <version>${twelvemonkeys.version}</version>
+        </dependency>
         <!-- JDK 自带的 ImageIO 解码器缺少 WebP；审核预览需要与 PNG、JPEG 使用同一像素重编码边界。 -->
         <dependency>
             <groupId>com.twelvemonkeys.imageio</groupId>
             <artifactId>imageio-webp</artifactId>
-            <version>3.15.3</version>
+            <version>${twelvemonkeys.version}</version>
             <scope>runtime</scope>
         </dependency>
         <dependency>

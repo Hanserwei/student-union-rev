@@ -2706,6 +2706,7 @@
               "CONFLICT",
               "REQUEST_REJECTED",
               "CONTENT_TOO_LARGE",
+              "RATE_LIMITED",
               "SERVICE_UNAVAILABLE",
               "INTERNAL_ERROR"
             ],
@@ -3478,6 +3479,19 @@
           "incrementalFreezeAmount",
           "totalFrozenForSession",
           "triggeredExtensionSeconds"
+        ],
+        "type": "object"
+      },
+      "ChangeDisplayNameRequest": {
+        "properties": {
+          "displayName": {
+            "description": "去除首尾 Unicode 空格后为 1–32 个码点，可重复。支持中文与 emoji，须为单行可见文本。",
+            "pattern": "^(?=.*[\\p{L}\\p{N}\\p{P}\\p{S}])(?:[\\u200C\\u200D]|[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]){1,32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName"
         ],
         "type": "object"
       },
@@ -7909,6 +7923,9 @@
               }
             ]
           },
+          "chinaEndpoint": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -7924,6 +7941,7 @@
           }
         },
         "required": [
+          "chinaEndpoint",
           "enabled"
         ],
         "type": "object"
@@ -22478,6 +22496,298 @@
         }
       ]
     },
+    "/api/v1/me/avatar": {
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "uploadMyAvatar",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "上传本人的 JPEG 或 PNG 头像",
+        "tags": [
+          "account-avatar-controller"
+        ]
+      }
+    },
+    "/api/v1/me/avatar/telegram": {
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "useMyTelegramAvatar",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "使用当前绑定已验证的 Telegram 头像",
+        "tags": [
+          "member-profile-controller"
+        ]
+      }
+    },
+    "/api/v1/me/display-name": {
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "changeMyDisplayName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeDisplayNameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "修改本人公开昵称",
+        "tags": [
+          "member-profile-controller"
+        ]
+      }
+    },
     "/api/v1/me/favorites": {
       "get": {
         "operationId": "favorites",
@@ -24311,6 +24621,25 @@
             },
             "description": "Conflict"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "再次尝试注册前应等待的秒数",
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "500": {
             "content": {
               "application/problem+json": {
@@ -24481,6 +24810,88 @@
           "identity-auth-controller"
         ]
       }
+    },
+    "/api/v1/public/avatars/{avatarId}": {
+      "get": {
+        "operationId": "getPublicAvatar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "avatarId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "example": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "读取会员当前的公开头像",
+        "tags": [
+          "account-avatar-controller"
+        ]
+      },
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ]
     },
     "/api/v1/public/collections": {
       "get": {

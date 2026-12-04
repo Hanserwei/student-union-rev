@@ -69,7 +69,7 @@ flowchart LR
 
 ## Web 与安全
 
-- `shared.web.city` 管理城市上下文，依次使用 `X-City-Code`、配置的请求域名映射、`app.default-city`。域名统一按小写处理并移除末尾点号，应用禁用未受信任的代理转发头解析。显式传入格式错误的城市代码返回 HTTP 400。城市值作用于当前 Servlet 分派线程，异步任务显式传递所需城市，异步重新分派由过滤器重新绑定。城市代码属于路由输入，服务端仍须独立校验跨地区访问权限。
+- `shared.web.city` 管理城市上下文，依次使用 `X-City-Code`、配置的请求域名映射、`app.default-city`。域名统一按小写处理并移除末尾点号，应用默认禁用代理转发头解析，显式启用 Tomcat 原生解析时需把内部代理收窄到入口地址。显式传入格式错误的城市代码返回 HTTP 400。城市值作用于当前 Servlet 分派线程，异步任务显式传递所需城市，异步重新分派由过滤器重新绑定。城市代码属于路由输入，服务端仍须独立校验跨地区访问权限。
 - `shared.web.trace.RequestIdFilter` 在城市及安全过滤器之前建立服务端 UUID，异步重新分派复用同一标识。API 错误由 `shared.web.problem` 统一输出 `application/problem+json` 和 RFC 9457。扩展字段包括 `code`、UTC `timestamp`、`traceId` 和 `fieldErrors`。响应头 `X-Request-Id` 与 `traceId` 一致，`instance` 使用 `urn:uuid:<traceId>`。内部异常细节保留在服务端日志，领域状态冲突通过 `ConflictException` 返回 HTTP 409。公开探针及其响应 DTO 位于 `shared.web.probe`。
 - `shared.security.SecurityConfig` 集中定义路由和方法级安全。公开接口为 `/api/v1/public/**`、`/actuator/health/**` 和 `/actuator/info`。Swagger UI 和 OpenAPI 文档仅在满足 `dev & !prod` 时放行。管理接口需要 `ROLE_ADMIN`，审核接口需要 `ROLE_REVIEWER` 或 `ROLE_ADMIN`，其余 `/api/v1/**` 需要认证。角色名及权限字符串由 `ActorRole` 统一维护。
 - 第一阶段采用 `STATELESS` 安全策略，每次请求独立验证身份。保留浏览器 CSRF 防护，使用 Spring Security 的 `csrf.spa()` 配置 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 和 SPA 请求处理器。客户端通过安全的 GET 请求（例如公开探针）获取 `XSRF-TOKEN` Cookie，提交 POST、PUT、PATCH、DELETE 等请求时将 Cookie 值同时放入 `X-XSRF-TOKEN` 请求头。Cookie 方式保存 CSRF Token，无需创建 HttpSession。CSRF Token 仅用于跨站请求校验。
@@ -103,8 +103,13 @@ app:
 
 ## 第三阶段账号、凭证与报告
 
+会员资料写入按会话中的账号 UUID 定位，可修改公开昵称与头像。用户名在注册时确定，供密码登录使用。公开署名读取当前昵称，排行榜和竞拍按既有规则脱敏，匿名报告隐藏作者。Telegram 头像取自该会员绑定时或后续登录时经签名验证的照片；按授权时间更新快照，会员手动选择后才用于站内展示。
+
+V17 将上传的会员头像保存在 PostgreSQL。服务端限制原图字节数、边长和像素，按 JPEG 拍摄方向校正像素后仅保存最长边 256 像素的 PNG，清除原图元数据。每次替换都在同一事务中更新账号资料与图片，公开地址使用本次生成的 UUID。读接口仅返回有效账号当前的图片并发送 `Cache-Control: no-store`，共享作者投影同时支持现有 HTTPS 头像和该同源图片路径。
+
 - `identity → catalog` 用于校验收藏目标及批量读取公开卡片。调用方只引用 `catalog` 根包。车库经 `region` 的公开端口批量核对地名与城市启用状态。收藏总数、当前页和关联档案卡片均以当前可见性为准。
 - 服务端仅保存会话、Telegram 注册回流令牌和凭证认领令牌的 SHA-256 摘要。普通登录失败使用统一的 401 响应。Telegram Login Widget 验证原始字段的 HMAC 和授权时效，再通过唯一约束防重放。注册、绑定及邀请生效共享事务。签名字段与算法见 [Telegram Login Widget](https://core.telegram.org/widgets/login-legacy)。
+- 注册 POST 通过 CSRF 后，由 MVC 拦截器按 Servlet 可信来源地址获取进程内配额。到期窗口按首次创建顺序清理，达到地址容量时保留已有计数。取得配额后再解析请求、访问 Turnstile 和开启账号事务。生产默认开启挑战，全球及中国区的前后端入口由同一注册配置决定。代理示例、限流参数及纯内网选项见 [注册部署说明](../README.md#注册保护与代理)。
 - 上传审核凭证会登记私有资产、待处理任务及访问审计。存储键由服务端生成。报告提交与凭证归属绑定共享数据库事务，绑定须核对访问级别、城市、上传者及一次性认领令牌。审核元数据读取还须匹配报告归属和审核授权，拒绝访问的审计记录独立提交。
 - 报告聚合的初始状态为待审，成年区间来自服务端表单字典。审核通过时必须确认成年资格、合法内容及授权，单独记录凭证核验结果。公开列表与详情要求报告和档案同时公开且合规。匿名及游客的公开投影剥离作者字段，实名展示仅使用公开昵称与头像，驳回原因限作者本人及授权审核用例。
 - 报告审核和私有凭证读取共用服务端城市授权。`app.review.reviewer-cities[审核员UUID][0]=cd` 将该审核员授权到成都。管理员可跨城处理，读取具体对象时仍按城市及报告标识收窄范围。

@@ -18,19 +18,19 @@ import com.studentunion.identity.application.auth.RegistrationChallenge;
 class CaptchaConfig {
     @Bean
     RegistrationChallenge registrationChallenge(@Value("${app.identity.captcha.enabled:false}") boolean enabled,
-            @Value("${app.identity.captcha.site-key:}") String siteKey) {
+            @Value("${app.identity.captcha.site-key:}") String siteKey,
+            @Value("${app.identity.captcha.china-endpoint:false}") boolean chinaEndpoint) {
         if (enabled && siteKey.isBlank()) {
             throw new IllegalStateException("启用注册验证需要配置公开 site-key");
         }
-        return enabled ? new RegistrationChallenge(true, siteKey, RegistrationChallenge.ACTION)
-                : new RegistrationChallenge(false, null, null);
+        return enabled ? new RegistrationChallenge(true, siteKey, RegistrationChallenge.ACTION, chinaEndpoint)
+                : new RegistrationChallenge(false, null, null, false);
     }
 
     @Bean
     @ConditionalOnMissingBean(HumanVerificationPort.class)
     HumanVerificationPort humanVerification(RegistrationChallenge challenge,
-            @Value("${app.identity.captcha.secret-key:}") String secretKey,
-            @Value("${app.identity.captcha.china-endpoint:false}") boolean chinaEndpoint) {
+            @Value("${app.identity.captcha.secret-key:}") String secretKey) {
         if (!challenge.enabled()) {
             return (token, ip) -> {};
         }
@@ -41,7 +41,7 @@ class CaptchaConfig {
         var factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(Duration.ofSeconds(5));
         // 固定受信任的供应商域名；不向用户可控地址发送站点密钥。
-        String endpoint = chinaEndpoint ? "https://challenges.cloudflare-cn.com" : "https://challenges.cloudflare.com";
+        String endpoint = challenge.chinaEndpoint() ? "https://challenges.cloudflare-cn.com" : "https://challenges.cloudflare.com";
         return new TurnstileVerifier(RestClient.builder().requestFactory(factory).baseUrl(endpoint).build(), secretKey);
     }
 }

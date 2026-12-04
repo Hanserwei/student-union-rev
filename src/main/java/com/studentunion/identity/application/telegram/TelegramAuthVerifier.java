@@ -54,7 +54,7 @@ final class TelegramAuthVerifier {
             throw invalid();
         }
         Instant authDate = authDate(payload.get("auth_date"));
-        return new VerifiedTelegram(profile(payload), HexFormat.of().formatHex(digest), authDate,
+        return new VerifiedTelegram(profile(payload, authDate), HexFormat.of().formatHex(digest),
                 authDate.plus(properties.authWindow()));
     }
 
@@ -72,7 +72,7 @@ final class TelegramAuthVerifier {
         }
     }
 
-    private static TelegramProfile profile(Map<String, String> fields) {
+    private static TelegramProfile profile(Map<String, String> fields, Instant authDate) {
         String id = fields.get("id");
         String first = fields.get("first_name");
         if (id == null || !id.matches("[1-9][0-9]{0,19}") || first == null || first.isBlank()) {
@@ -83,7 +83,7 @@ final class TelegramAuthVerifier {
         String avatar = fields.get("photo_url");
         try {
             return new TelegramProfile(id, fields.get("username"), name,
-                    avatar == null || avatar.isEmpty() ? null : new ExternalUrl(avatar).value());
+                    avatar == null || avatar.isEmpty() ? null : new ExternalUrl(avatar).value(), authDate);
         } catch (IllegalArgumentException unsafeAvatar) {
             throw invalid();
         }

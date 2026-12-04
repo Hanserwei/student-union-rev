@@ -36,7 +36,8 @@ public class TelegramProofs {
         int inserted = jdbc.sql("""
                 INSERT INTO telegram_auth_replay_guard(payload_hash,external_user_id,auth_date,expires_at)
                 VALUES(?,?,?,?) ON CONFLICT DO NOTHING
-                """).params(proof.payloadHash(), proof.profile().externalUserId(), Timestamp.from(proof.authDate()), Timestamp.from(proof.expiresAt())).update();
+                """).params(proof.payloadHash(), proof.profile().externalUserId(), Timestamp.from(proof.profile().authDate()),
+                        Timestamp.from(proof.expiresAt())).update();
         if (inserted == 0) {
             throw new BusinessException("Telegram 授权已使用");
         }
@@ -49,9 +50,10 @@ public class TelegramProofs {
         Instant now = clock.instant();
         jdbc.sql("""
                 INSERT INTO telegram_pending_binding(id,token_hash,external_user_id,external_username,
-                    external_display_name,external_avatar_url,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?)
+                    external_display_name,external_avatar_url,photo_auth_date,expires_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)
                 """).params(UUID.randomUUID(), OpaqueTokens.hash(raw), profile.externalUserId(), profile.username(),
-                        profile.displayName(), profile.avatarUrl(), Timestamp.from(now.plus(Duration.ofMinutes(15))), Timestamp.from(now)).update();
+                        profile.displayName(), profile.avatarUrl(), Timestamp.from(profile.authDate()),
+                        Timestamp.from(now.plus(Duration.ofMinutes(15))), Timestamp.from(now)).update();
         return raw;
     }
 
@@ -60,9 +62,11 @@ public class TelegramProofs {
         return jdbc.sql("""
                 UPDATE telegram_pending_binding SET consumed_at=:now
                 WHERE token_hash=:hash AND consumed_at IS NULL AND expires_at>:now
-                RETURNING external_user_id, external_username, external_display_name, external_avatar_url
+                RETURNING external_user_id, external_username, external_display_name, external_avatar_url,
+                    coalesce(photo_auth_date, date_trunc('second', created_at))
                 """).param("now", Timestamp.from(clock.instant())).param("hash", OpaqueTokens.hash(raw))
-                .query((rs, row) -> new TelegramProfile(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)))
+                .query((rs, row) -> new TelegramProfile(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getTimestamp(5).toInstant()))
                 .optional().orElseThrow(() -> new BusinessException("注册绑定凭据无效或已过期"));
     }
 }

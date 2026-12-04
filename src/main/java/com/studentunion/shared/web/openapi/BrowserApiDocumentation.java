@@ -10,6 +10,7 @@ import io.swagger.v3.oas.models.PathItem.HttpMethod;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
@@ -24,6 +25,8 @@ import org.springframework.http.HttpStatus;
 final class BrowserApiDocumentation {
     private static final String SESSION = "MemberSession";
     private static final String CSRF = "SpaCsrf";
+    private static final Set<String> PROFILE_WRITES = Set.of(
+            "/api/v1/me/display-name", "/api/v1/me/avatar", "/api/v1/me/avatar/telegram");
     private static final Set<HttpMethod> WRITES = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
 
     private BrowserApiDocumentation() {}
@@ -66,6 +69,11 @@ final class BrowserApiDocumentation {
                     .description("仅对通过 CORS 白名单的跨域握手返回。写请求同时携带 Cookie 并回传此值。")
                     .schema(new StringSchema()));
         }
+        if (method == HttpMethod.GET && path.equals("/api/v1/public/avatars/{avatarId}")) {
+            ApiResponse png = operation.getResponses().get("200");
+            png.getContent().get("image/png").setSchema(new StringSchema().format("binary"));
+            png.addHeaderObject("Cache-Control", new Header().schema(new StringSchema().example("no-store")));
+        }
         boolean member = !path.startsWith("/api/v1/public/");
         boolean write = WRITES.contains(method);
         var requirement = new SecurityRequirement();
@@ -91,13 +99,23 @@ final class BrowserApiDocumentation {
         }
         if (write && (path.endsWith("/claim") || path.endsWith("/bids") || path.endsWith("/bind")
                 || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")
-                || path.endsWith("/register") || path.endsWith("/reports"))) {
+                || path.endsWith("/register") || path.endsWith("/reports") || PROFILE_WRITES.contains(path))) {
             problem(operation, HttpStatus.CONFLICT);
         }
-        if (path.endsWith("/register")) problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
+        if (path.endsWith("/register")) {
+            problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
+            problem(operation, HttpStatus.TOO_MANY_REQUESTS);
+            operation.getResponses().get("429").addHeaderObject("Retry-After", new Header()
+                    .description("再次尝试注册前应等待的秒数").schema(new IntegerSchema().format("int64")));
+        }
         if (method == HttpMethod.POST && (path.endsWith("/media/review-evidences")
                 || path.equals("/api/v1/admin/listings/{listingId}/real-shots"))) {
             problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+        }
+        if (method == HttpMethod.PUT && path.equals("/api/v1/me/avatar")) {
+            operation.getRequestBody().setRequired(true);
+            problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+            problem(operation, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         }
     }
 

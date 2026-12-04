@@ -1,15 +1,9 @@
 package com.studentunion.identity.persistence;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
-import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -236,12 +230,6 @@ class IdentityPersistenceTests {
     }
 
     private Map<String, String> callback(String id) throws Exception {
-        String date = Long.toString(clock.instant().getEpochSecond());
-        String data = "auth_date="+date+"\nfirst_name=Demo\nid="+id;
-        byte[] key = MessageDigest.getInstance("SHA-256").digest("integration-test-fixture".getBytes(StandardCharsets.UTF_8));
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(key, "HmacSHA256"));
-        String hash = HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
-        return new HashMap<>(Map.of("id",id, "first_name", "Demo", "auth_date",date, "hash",hash));
+        return SignedTelegramFixture.callback(id, clock.instant().getEpochSecond(), null);
     }
 }

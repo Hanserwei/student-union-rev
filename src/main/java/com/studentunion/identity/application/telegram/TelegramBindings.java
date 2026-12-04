@@ -33,6 +33,21 @@ public class TelegramBindings {
                 .param(externalId).query(UUID.class).optional();
     }
 
+    /**
+     * 在已核对归属并取得账号共享锁的登录事务中刷新绑定照片。按签发时间比较，避免延迟回调恢复旧照片；
+     * 同秒签发的响应没有可区分新旧的序号，保留先接受的快照。
+     */
+    public void refreshPhoto(UUID owner, TelegramProfile profile) {
+        jdbc.sql("""
+                UPDATE external_identity SET external_avatar_url=:photo, photo_auth_date=:issued,
+                    modified_at=:now, modified_by=:actor, version=version+1
+                WHERE user_id=:owner AND provider='TELEGRAM' AND external_user_id=:external
+                    AND coalesce(photo_auth_date, date_trunc('second', verified_at)) < :issued
+                """).param("photo", profile.avatarUrl()).param("issued", Timestamp.from(profile.authDate()))
+                .param("now", Timestamp.from(clock.instant())).param("actor", owner.toString())
+                .param("owner", owner).param("external", profile.externalUserId()).update();
+    }
+
     /** 仅接受已验签或由一次性回流令牌恢复的资料。绑定成功后立即激活该账号的待生效邀请。 */
     @Transactional
     public void bind(UUID owner, TelegramProfile profile) {
@@ -48,10 +63,11 @@ public class TelegramBindings {
         }
         int inserted = jdbc.sql("""
                 INSERT INTO external_identity(id,user_id,provider,external_user_id,external_username,external_display_name,
-                    external_avatar_url,verified_at,created_at,modified_at,created_by,modified_by)
-                VALUES(?,?,'TELEGRAM',?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
+                    external_avatar_url,photo_auth_date,verified_at,created_at,modified_at,created_by,modified_by)
+                VALUES(?,?,'TELEGRAM',?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
                 """).params(UUID.randomUUID(), owner, profile.externalUserId(), profile.username(), profile.displayName(),
-                        profile.avatarUrl(), verified, verified, verified, owner.toString(), owner.toString()).update();
+                        profile.avatarUrl(), Timestamp.from(profile.authDate()), verified, verified, verified,
+                        owner.toString(), owner.toString()).update();
         if (inserted == 0) {
             throw new ConflictException("Telegram 身份绑定冲突");
         }

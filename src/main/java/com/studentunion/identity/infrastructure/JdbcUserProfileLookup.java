@@ -9,9 +9,9 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.studentunion.identity.ProfileAvatarUrl;
 import com.studentunion.identity.PublicAuthorSummary;
 import com.studentunion.identity.UserProfileLookup;
-import com.studentunion.shared.domain.ExternalUrl;
 
 @Repository
 class JdbcUserProfileLookup implements UserProfileLookup {
@@ -38,7 +38,7 @@ class JdbcUserProfileLookup implements UserProfileLookup {
                 """).param("ids", userIds).query((rs, row) -> {
                     String avatar = rs.getString("avatar_url");
                     return new PublicAuthorSummary(rs.getObject("id", UUID.class), rs.getString("display_name"),
-                            avatar == null ? null : new ExternalUrl(avatar), rs.getBoolean("bound"));
+                            avatar == null ? null : new ProfileAvatarUrl(avatar), rs.getBoolean("bound"));
                 }).list().stream().collect(Collectors.toUnmodifiableMap(PublicAuthorSummary::userId, Function.identity()));
     }
 }
