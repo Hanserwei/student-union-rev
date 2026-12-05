@@ -3,7 +3,11 @@ package com.studentunion.shared.domain;
 import java.net.URI;
 import java.util.Objects;
 
-/** 允许客户端打开的绝对 HTTPS 链接。主机须可解析为 URI 主机，禁止嵌入身份凭据。 */
+/**
+ * 允许客户端打开的绝对 HTTPS 链接。主机须可解析为 URI 主机，禁止嵌入身份凭据。
+ *
+ * @param value 含合法主机的绝对 HTTPS 地址，保留路径、查询和片段，禁止嵌入用户凭据
+ */
 public record ExternalUrl(String value) {
 
     /**

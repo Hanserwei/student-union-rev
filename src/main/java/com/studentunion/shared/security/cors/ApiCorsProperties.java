@@ -11,7 +11,11 @@ import org.springframework.web.cors.CorsConfiguration;
 import com.studentunion.shared.web.city.CityContextResolver;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
-/** 允许携带会话 Cookie 的前端源，默认空名单。每一项均须是独立且完整的浏览器 Origin。 */
+/**
+ * 允许携带会话 Cookie 的前端源，默认空名单。每一项均须是独立且完整的浏览器 Origin。
+ *
+ * @param allowedOrigins 允许浏览器携带凭据访问 API 的完整源列表，默认空列表，仅开发环境可配置 HTTP localhost
+ */
 @ConfigurationProperties("app.cors")
 public record ApiCorsProperties(@DefaultValue List<String> allowedOrigins) {
 

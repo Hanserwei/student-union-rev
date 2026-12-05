@@ -7,7 +7,26 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.jspecify.annotations.Nullable;
 
-/** 标签的编辑输入，所有对外文案统一通过成年语义守卫。 */
-public record TagFields(@NotNull UUID groupId, @NotBlank String code, @NotBlank String name,
-        @NotNull String description, @Nullable String supportNote, boolean quickFilter,
-        @PositiveOrZero int sortOrder, boolean enabled, @Nullable Long expectedVersion) {}
+/**
+ * 标签的编辑输入，所有对外文案统一通过成年语义守卫。
+ *
+ * @param groupId 标签所属字典分组的标识
+ * @param code 标签的稳定字典编码，可供公开筛选或识别标签
+ * @param name 在卡片或筛选项上展示的标签名称
+ * @param description 供访客阅读的标签释义，须符合成年语义约束
+ * @param supportNote 随标签释义展示的扶持说明，未配置时为空
+ * @param quickFilter 该标签是否可在启用时作为车库快捷筛选入口
+ * @param sortOrder 标签的非负展示顺序，数值越小越靠前
+ * @param enabled 是否启用该标签，公开展示还要求所属分组已启用
+ * @param expectedVersion 创建字典项时可省略或传零，修订时须核对上次读取的版本号
+ */
+public record TagFields(
+        @NotNull UUID groupId,
+        @NotBlank String code,
+        @NotBlank String name,
+        @NotNull String description,
+        @Nullable String supportNote,
+        boolean quickFilter,
+        @PositiveOrZero int sortOrder,
+        boolean enabled,
+        @Nullable Long expectedVersion) {}

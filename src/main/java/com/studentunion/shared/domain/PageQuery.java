@@ -4,8 +4,8 @@ package com.studentunion.shared.domain;
  * CQRS-lite 偏移分页查询约束。页码从零开始，限制页长及最大偏移，
  * 防止任意深分页对数据库产生不可控的扫描开销。
  *
- * @param page 从零开始的页码
- * @param size 每页查询条数
+ * @param page 从零开始的页码，与页长相乘所得记录偏移最多为 10000
+ * @param size 每页请求的记录数，范围 1–100，未指定时使用 20
  */
 public record PageQuery(int page, int size) {
 

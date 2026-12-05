@@ -4,6 +4,13 @@ import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 import jakarta.validation.constraints.PositiveOrZero;
 
-/** 发布针对运营最后查看的档案版本。 */
-public record ListingVersionRequest(@NotNull @PositiveOrZero Long expectedVersion, @Nullable String cityCode) {
+/**
+ * 发布针对运营最后查看的档案版本。
+ *
+ * @param expectedVersion 客户端读取该聚合时取得的非负版本号，用于拒绝覆盖并发修改
+ * @param cityCode 可用于核对对象归属的显式城市代码，省略时由路径标识定位对象
+ */
+public record ListingVersionRequest(
+        @NotNull @PositiveOrZero Long expectedVersion,
+        @Nullable String cityCode) {
 }

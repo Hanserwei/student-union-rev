@@ -5,7 +5,12 @@ import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
-/** 内容的发布状态与预约生效时间。下架时保留原来的发布时间，供编辑追溯。 */
+/**
+ * 内容的发布状态与预约生效时间。下架时保留原来的发布时间，供编辑追溯。
+ *
+ * @param publishStatus 稿件当前处于草稿、已发布或已下架的状态
+ * @param publishedAt 稿件公开生效的 UTC 时刻，空值表示尚无发布安排，下架保留原生效时刻
+ */
 public record Publication(PublishStatus publishStatus, @Nullable Instant publishedAt) {
     /** 已发布内容必须具有明确的公开起始时刻。 */
     public Publication {

@@ -6,7 +6,11 @@ import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.shared.domain.ActorRole;
 
-/** 账号聚合拥有的角色行，游客角色没有站内授权记录。 */
+/**
+ * 账号聚合拥有的角色行，游客角色没有站内授权记录。
+ *
+ * @param role 授予账号的单项站内角色，可取 MEMBER、REVIEWER 或 ADMIN
+ */
 @Table("user_role")
 record AccountRole(ActorRole role) {
     AccountRole {

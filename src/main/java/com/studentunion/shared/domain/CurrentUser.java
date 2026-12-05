@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
  * 当前请求的领域主体，角色集合为不可变快照。
  * 匿名主体仅持有 GUEST，已认证主体必须具有有效标识并至少持有一个非匿名角色。
  *
- * @param principalId 服务端验证后的主体标识，匿名时为空
- * @param roles 主体持有的领域角色
+ * @param principalId 经服务端验证的主体标识，匿名访问时为空
+ * @param roles 本次请求的不可变角色集合，匿名仅含 GUEST，已认证主体至少一项站内角色
  */
 public record CurrentUser(@Nullable String principalId, Set<ActorRole> roles) {
 

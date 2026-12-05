@@ -127,11 +127,45 @@ public class ListingDetails {
         return new ResourceNotFoundException("当前城市中无此公开档案");
     }
 
-    /** 主行在单次查询中固化，随后在同一只读事务内加载已授权的子表。 */
-    private record Profile(UUID id, String code, String name, DistrictSummary district, String landmark,
-            AvailabilityStatus status, boolean badge, String summary, int age, String services, @Nullable Integer price,
-            Instant publishedAt, long realShotCount, @Nullable Integer heightCm, @Nullable String weightDescription,
-            @Nullable String cupDescription, @Nullable LocalDate publicVerifiedOn) {
+    /**
+     * 主行在单次查询中固化，随后在同一只读事务内加载已授权的子表。
+     *
+     * @param id 档案的稳定标识，展示编号变更后仍指向同一档案
+     * @param code 档案在所属城市当前使用的展示编号，用于生成详情路径
+     * @param name 档案对外展示的花名
+     * @param district 档案所属行政区的公开摘要，保留既有地址可解释性
+     * @param landmark 供访客辨认位置的公开地标文案
+     * @param status 档案的营业状态，与发布和合规核验分别维护
+     * @param badge 当前公开资料是否展示认证徽标，人工合规核验另行记录
+     * @param summary 用于档案公开介绍的摘要文案
+     * @param age 公开档案主体的周岁年龄，已通过成年资格核验
+     * @param services 随档案一同送审的服务说明，供详情页展示
+     * @param price 人民币档位的最低报价（整元），没有人民币档位时为空
+     * @param publishedAt 档案最近一次进入公开状态的 UTC 时刻
+     * @param realShotCount 该档案受保护的会员实拍数量，公开详情仅返回计数
+     * @param heightCm 获准展示的身高（厘米），必须为正整数，未提供时为空
+     * @param weightDescription 获准展示的体重描述，最多 80 个 Unicode 码点，未提供时为空
+     * @param cupDescription 获准展示的罩杯描述，最多 40 个 Unicode 码点，未提供时为空
+     * @param publicVerifiedOn 获准公开的认证日历日期，不含时刻或时区，未提供时为空
+     */
+    private record Profile(
+            UUID id,
+            String code,
+            String name,
+            DistrictSummary district,
+            String landmark,
+            AvailabilityStatus status,
+            boolean badge,
+            String summary,
+            int age,
+            String services,
+            @Nullable Integer price,
+            Instant publishedAt,
+            long realShotCount,
+            @Nullable Integer heightCm,
+            @Nullable String weightDescription,
+            @Nullable String cupDescription,
+            @Nullable LocalDate publicVerifiedOn) {
 
         static Profile read(ResultSet rs, VisibleListings scope) throws SQLException {
             return new Profile(rs.getObject("id", UUID.class), rs.getString("display_code"), rs.getString("stage_name"),

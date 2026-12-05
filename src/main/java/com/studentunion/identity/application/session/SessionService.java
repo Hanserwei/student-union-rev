@@ -96,5 +96,11 @@ public class SessionService {
                 .params(Timestamp.from(clock.instant()), userId, OpaqueTokens.hash(raw)).update();
     }
 
+    /**
+     * 一次会话认证查询返回的账号与授权角色行。
+     *
+     * @param userId 被当前有效会话认证的站内账号 UUID
+     * @param role 该账号当前持有的一项角色，与同账号的其余行合并建立主体
+     */
     private record SessionRole(UUID userId, ActorRole role) {}
 }

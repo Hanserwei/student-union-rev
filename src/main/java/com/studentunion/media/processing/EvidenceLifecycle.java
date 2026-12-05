@@ -106,6 +106,25 @@ public class EvidenceLifecycle {
         return true;
     }
 
-    private record Job(UUID id, String objectKey, int attempts, int maxAttempts) {}
+    /**
+     * 持锁领取的凭证处理任务。更新任务和资产时共用资产标识。
+     *
+     * @param id 被锁定的私有凭证资产 UUID，用于更新任务及资产记录
+     * @param objectKey 在私有存储中定位原件的服务端对象键
+     * @param attempts 领取本次处理前已执行的次数
+     * @param maxAttempts 允许的总尝试次数，决定本次失败后是否停止重试
+     */
+    private record Job(
+            UUID id,
+            String objectKey,
+            int attempts,
+            int maxAttempts) {}
+
+    /**
+     * 已持有行锁、可以销毁原件及预览的私有凭证。
+     *
+     * @param id 本次锁定并准备销毁的凭证资产 UUID
+     * @param objectKey 原件的私有存储键，预览键由它派生
+     */
     private record ExpiredObject(UUID id, String objectKey) {}
 }

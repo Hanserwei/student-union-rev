@@ -9,7 +9,11 @@ import com.studentunion.region.DistrictSummary;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ErrorCode;
 
-/** 搜索及候选共用关键词、匹配字段和相关性排序，百分号等字符按普通文本匹配。 */
+/**
+ * 搜索及候选共用关键词、匹配字段和相关性排序，百分号等字符按普通文本匹配。
+ *
+ * @param value 已去除首尾空白的检索词，长度为 1 至 80 个 Unicode 码点
+ */
 public record ListingKeyword(String value) {
 
     /** 去除首尾空白后须为 1 至 80 个 Unicode 码点，否则返回参数错误。 */

@@ -71,5 +71,12 @@ public class AccountQueries {
     private String inviteCode(UUID userId) {
         return jdbc.sql("SELECT invite_code FROM user_account WHERE id=?").param(userId).query(String.class).single();
     }
+
+    /**
+     * 同一读快照中当前邀请人的生效和待生效邀请数。
+     *
+     * @param qualified 当前邀请人已生效的邀请关系数
+     * @param pending 当前邀请人仍等待 Telegram 绑定的邀请关系数
+     */
     private record Counts(long qualified, long pending) {}
 }

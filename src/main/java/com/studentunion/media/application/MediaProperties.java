@@ -7,7 +7,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
 
-/** 私有凭证存储目录、上传限制、保留期限。 */
+/**
+ * 私有凭证存储目录、上传限制、保留期限。
+ *
+ * @param privateEvidenceRoot 服务端保存审核原件与预览的私有根目录，默认 ./var/private-review-evidence
+ * @param maxFileSize 单份原始凭证的最大字节量，默认 10 MB，须小于 Integer.MAX_VALUE
+ * @param retention 凭证自上传起的正数保留时长，默认 30 天，到期后进入销毁队列
+ * @param orphanRetention 未认领上传可保留的正数时长，默认 24 小时，达到阈值后可由扫描器销毁
+ */
 @ConfigurationProperties("app.media")
 public record MediaProperties(
         @DefaultValue("./var/private-review-evidence") Path privateEvidenceRoot,

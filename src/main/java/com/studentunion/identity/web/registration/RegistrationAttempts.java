@@ -49,5 +49,11 @@ final class RegistrationAttempts {
         return Math.ceilDiv(remaining, Duration.ofSeconds(1).toNanos());
     }
 
+    /**
+     * 单个来源地址的注册限流窗口，按单调时钟计算到期。
+     *
+     * @param startedAt 该来源首次占用配额的单调时钟读数，单位为纳秒
+     * @param attempts 当前计时窗口内已占用的提交次数，从首次提交的 1 开始累计
+     */
     private record Window(long startedAt, int attempts) {}
 }

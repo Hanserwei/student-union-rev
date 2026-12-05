@@ -5,9 +5,21 @@ import java.util.regex.Pattern;
 
 import com.studentunion.shared.error.BusinessException;
 
-/** 会员的一次人工订正。键按原值比较，原因只保留可向会员和审计员展示的文本。 */
-public record ManualAdjustment(AdjustmentKind kind, AdjustmentDirection direction, long amount,
-        String idempotencyKey, String reason) {
+/**
+ * 会员的一次人工订正。键按原值比较，原因只保留可向会员和审计员展示的文本。
+ *
+ * @param kind 本次人工订正的账本，POINTS 调整可用积分，REPUTATION 调整信誉
+ * @param direction 本次订正方向，CREDIT 增加余额，DEBIT 扣减余额
+ * @param amount 本次订正的正整数金额，按选定账本计为积分点数或信誉点数
+ * @param idempotencyKey 人工订正的全局请求键，1 至 80 个字符，禁止空白键及控制字符
+ * @param reason 供会员账单和后台审计使用的订正原因，非空白且最多 500 个字符，敏感内容会隐去
+ */
+public record ManualAdjustment(
+        AdjustmentKind kind,
+        AdjustmentDirection direction,
+        long amount,
+        String idempotencyKey,
+        String reason) {
 
     private static final Pattern SENSITIVE_REASON = Pattern.compile(
             "(?i)password|passwd|token|secret|bearer|cookie|authorization|密码|令牌|密钥|"

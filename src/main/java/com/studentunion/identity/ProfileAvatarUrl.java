@@ -6,7 +6,11 @@ import java.util.regex.Pattern;
 
 import com.studentunion.shared.domain.ExternalUrl;
 
-/** 可展示的会员头像。接受经校验的 HTTPS 外链和服务端生成的本站头像路径。 */
+/**
+ * 可展示的会员头像。接受经校验的 HTTPS 外链和服务端生成的本站头像路径。
+ *
+ * @param value 可公开展示的无凭据 HTTPS 地址，或本站头像端点以本次上传 UUID 命名的相对路径
+ */
 public record ProfileAvatarUrl(String value) {
     /** 上传头像只经此公开端点读取，标识每次替换时重新生成。 */
     public static final String UPLOAD_PATH = "/api/v1/public/avatars/";

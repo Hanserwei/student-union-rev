@@ -14,10 +14,30 @@ import com.studentunion.catalog.application.admin.collection.CollectionRevision;
 import com.studentunion.catalog.application.admin.collection.CollectionSelection;
 import com.studentunion.catalog.domain.collection.RuleMode;
 
-/** 创建草稿时只接收专区卡片与规则。 */
-record CreateCollectionRequest(@NotBlank String cityCode, @NotBlank String slug, @NotBlank String title,
-        @Nullable String description, @Nullable String coverUrl, @NotNull RuleMode ruleMode, @PositiveOrZero @Nullable Integer sortOrder,
-        @Nullable Set<@NotNull UUID> tagIds, @Nullable List<@NotNull @Valid CollectionSelection> manualListings,
+/**
+ * 创建草稿时只接收专区卡片与规则。
+ *
+ * @param cityCode 专区所属城市代码，手工选入的档案须归属同城
+ * @param slug 所属城市内唯一的专区路径段，供公开详情导航
+ * @param title 面向访客展示的专区标题
+ * @param description 专区展示说明，省略时使用空字符串
+ * @param coverUrl 专区封面的公开 HTTPS 地址，未配置时为空
+ * @param ruleMode 专区成员的选取方式，可按标签规则、手工选入或合并两种来源
+ * @param sortOrder 专区入口的非负展示顺序，越小越靠前，省略时取 0
+ * @param tagIds 标签规则使用的字典标识，省略时按空规则保存
+ * @param manualListings 手工选入的同城档案及其顺序，省略时按空集合保存
+ * @param expectedVersion 创建时可省略或传零，非零值将被视为版本冲突
+ */
+record CreateCollectionRequest(
+        @NotBlank String cityCode,
+        @NotBlank String slug,
+        @NotBlank String title,
+        @Nullable String description,
+        @Nullable String coverUrl,
+        @NotNull RuleMode ruleMode,
+        @PositiveOrZero @Nullable Integer sortOrder,
+        @Nullable Set<@NotNull UUID> tagIds,
+        @Nullable List<@NotNull @Valid CollectionSelection> manualListings,
         @Nullable Long expectedVersion) {
 
     CollectionRevision revision() {

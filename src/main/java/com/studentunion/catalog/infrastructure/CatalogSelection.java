@@ -5,8 +5,17 @@ import java.util.Map;
 
 import com.studentunion.catalog.application.browse.ListingFilter;
 
-/** 读模型内部的筛选与排序片段，动态文本仅由预定义 SQL 构成。 */
-record CatalogSelection(String predicate, String order, Map<String, ?> parameters) {
+/**
+ * 读模型内部的筛选与排序片段，动态文本仅由预定义 SQL 构成。
+ *
+ * @param predicate 筛选条件对应的参数化 SQL 片段，追加到可见档案查询
+ * @param order 由排序选项或搜索相关性确定的 SQL 排序表达式
+ * @param parameters 筛选占位符到实际绑定值的映射
+ */
+record CatalogSelection(
+        String predicate,
+        String order,
+        Map<String, ?> parameters) {
 
     /**
      * 匹配各选中分组的数量，保证组内 OR、组间 AND；失效的选项不能静默扩大查询范围。

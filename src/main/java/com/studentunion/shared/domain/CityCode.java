@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * 地区路由使用的强类型代码，仅允许 1 至 16 个小写 ASCII 字母或数字。
  * 代码格式合法并不代表主体有权访问对应地区。
  *
- * @param value 符合格式约束的城市代码
+ * @param value 标识路由或数据归属的城市代码，限 1–16 个小写 ASCII 字母或数字
  */
 public record CityCode(String value) {
 

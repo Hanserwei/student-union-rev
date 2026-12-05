@@ -10,10 +10,26 @@ import org.springframework.data.relational.core.mapping.Table;
 import com.studentunion.catalog.domain.CatalogValues;
 import com.studentunion.shared.domain.AccessLevel;
 
-/** 档案的公开或会员媒体。审核凭证需独立私存，不能进入具有浏览读取能力的聚合。 */
+/**
+ * 档案的公开或会员媒体。审核凭证需独立私存，不能进入具有浏览读取能力的聚合。
+ *
+ * @param id 档案下这项媒体资源的稳定标识
+ * @param accessLevel 图库的可见范围，仅接纳公开媒体或受保护的会员实拍
+ * @param mediaType 媒体业务类别，区分图片与视频
+ * @param url 公开媒体原件的 HTTPS 地址，会员实拍为空，由私有文件存储定位
+ * @param thumbnailUrl 公开媒体的 HTTPS 缩略图地址，会员实拍或未提供公开缩略图时为空
+ * @param sortOrder 媒体的非负展示顺序，数值越小越靠前
+ * @param privateThumbnail 会员实拍在私有存储中是否有独立缩略图文件
+ */
 @Table("listing_media")
-public record ListingMedia(@Id UUID id, AccessLevel accessLevel, MediaType mediaType, @Nullable String url,
-        @Nullable String thumbnailUrl, int sortOrder, boolean privateThumbnail) {
+public record ListingMedia(
+        @Id UUID id,
+        AccessLevel accessLevel,
+        MediaType mediaType,
+        @Nullable String url,
+        @Nullable String thumbnailUrl,
+        int sortOrder,
+        boolean privateThumbnail) {
 
     /**
      * @throws IllegalArgumentException 访问级别属于私有审核、链接不安全或排序有误

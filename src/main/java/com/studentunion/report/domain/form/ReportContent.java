@@ -8,10 +8,29 @@ import org.jspecify.annotations.Nullable;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ErrorCode;
 
-/** 经服务端校验的体验内容。年龄区间必须命中成年预设，审核员仍需独立核验成年资格和授权。 */
-public record ReportContent(String experienceText, int valueRating, int recommendationRating,
-        @Nullable String heightLabel, String ageBracket, @Nullable String bodyTypeLabel,
-        @Nullable String photoSimilarityLabel, List<String> serviceItems, @Nullable String weightLabel) {
+/**
+ * 经服务端校验的体验内容。年龄区间必须命中成年预设，审核员仍需独立核验成年资格和授权。
+ *
+ * @param experienceText 体验正文，去除首尾空白后须为 10 至 5000 个 Unicode 码点
+ * @param valueRating 投稿人对体验性价比给出的整数星级，范围为 1 至 5
+ * @param recommendationRating 投稿人给出的推荐程度，范围为 1 至 5 星
+ * @param heightLabel 身高的公开文字描述，最多 80 个 Unicode 码点，空值表示未填写
+ * @param ageBracket 主体的成年年龄段，须取自服务端表单的成年区间选项
+ * @param bodyTypeLabel 体型文字描述，最多 80 个 Unicode 码点，空值表示未填写
+ * @param photoSimilarityLabel 体验者填写的照片相似度说明，最多 80 个 Unicode 码点，空值表示未填写
+ * @param serviceItems 投稿人填写的服务项目，最多 16 个，每项最多 80 个 Unicode 码点，项目不得重复
+ * @param weightLabel 体重的公开文字描述，最多 80 个 Unicode 码点，空值表示未填写
+ */
+public record ReportContent(
+        String experienceText,
+        int valueRating,
+        int recommendationRating,
+        @Nullable String heightLabel,
+        String ageBracket,
+        @Nullable String bodyTypeLabel,
+        @Nullable String photoSimilarityLabel,
+        List<String> serviceItems,
+        @Nullable String weightLabel) {
 
     /** @throws BusinessException 正文、评分或任一结构化输入超出表单允许范围 */
     public ReportContent {

@@ -105,9 +105,33 @@ public class ListingCards {
         return new PageResult<>(cards, page, count);
     }
 
-    /** 标签在当前页选定之后批量读取，这份中间行只存在于组装分页的过程中。 */
-    private record CardRow(UUID id, String city, String code, String name, @Nullable String cover, @Nullable Integer price,
-            UUID districtId, String landmark, AvailabilityStatus status, boolean badge, Instant publishedAt) {
+    /**
+     * 标签在当前页选定之后批量读取，这份中间行只存在于组装分页的过程中。
+     *
+     * @param id 档案的稳定标识，展示编号变更后仍指向同一档案
+     * @param city 查询命中的档案归属城市，用于批量取得当前卡片的标签和地名
+     * @param code 档案在所属城市当前使用的展示编号，用于生成详情路径
+     * @param name 档案对外展示的花名
+     * @param cover 按公开媒体顺序选择的封面地址，没有可用封面时为空
+     * @param price 人民币档位的最低报价（整元），没有人民币档位时为空
+     * @param districtId 档案所在行政区的标识，须与档案归属同城
+     * @param landmark 供访客辨认位置的公开地标文案
+     * @param status 档案的营业状态，与发布和合规核验分别维护
+     * @param badge 当前公开资料是否展示认证徽标，人工合规核验另行记录
+     * @param publishedAt 档案最近一次进入公开状态的 UTC 时刻
+     */
+    private record CardRow(
+            UUID id,
+            String city,
+            String code,
+            String name,
+            @Nullable String cover,
+            @Nullable Integer price,
+            UUID districtId,
+            String landmark,
+            AvailabilityStatus status,
+            boolean badge,
+            Instant publishedAt) {
 
         static CardRow read(ResultSet rs) throws SQLException {
             return new CardRow(rs.getObject("id", UUID.class), rs.getString("city_code"), rs.getString("display_code"),

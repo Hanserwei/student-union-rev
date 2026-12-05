@@ -193,7 +193,23 @@ public class AdminAuctionReader {
         return value == null ? null : value.toInstant();
     }
 
-    private record RawBid(UUID id, UUID userId, long amount, long increment, int extension, Instant placedAt) {
+    /**
+     * 本页出价在补充出价人的公开资料前所需的数据库列。
+     *
+     * @param id 该笔出价记录的唯一标识
+     * @param userId 提交这笔出价的站内会员标识，用于关联其公开资料
+     * @param amount 该笔已接受出价的整数积分总额
+     * @param increment 本次相对本人原持仓追加冻结的整数积分
+     * @param extension 本笔出价实际增加的截止时间秒数，未延时为零
+     * @param placedAt 服务端受理这次有效出价的 UTC 时刻
+     */
+    private record RawBid(
+            UUID id,
+            UUID userId,
+            long amount,
+            long increment,
+            int extension,
+            Instant placedAt) {
         AdminAuctionBid withProfile(@Nullable PublicAuthorSummary profile) {
             return new AdminAuctionBid(id, userId, profile == null ? null : profile.displayName(),
                     profile == null || profile.avatarUrl() == null ? null : profile.avatarUrl().value(),

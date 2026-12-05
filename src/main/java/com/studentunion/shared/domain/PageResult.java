@@ -7,12 +7,15 @@ import java.util.Objects;
  * 通用分页读模型，保存当前页数据的不可变快照及查询时的总记录数。
  * 当前页记录数不得超过页长或总记录数。
  *
- * @param items 当前页记录
- * @param query 产生该页结果的分页条件
- * @param totalElements 查询匹配的总记录数
  * @param <T> 投影元素类型
+ * @param items 当前页的不可变投影列表，无匹配记录或页码超出结果时可为空列表
+ * @param query 取得当前页时使用的零基页码与页长
+ * @param totalElements 全部匹配记录数，允许为零，用于计算总页数
  */
-public record PageResult<T>(List<T> items, PageQuery query, long totalElements) {
+public record PageResult<T>(
+        List<T> items,
+        PageQuery query,
+        long totalElements) {
 
     /**
      * 固化当前页列表并校验分页结果的一致性。

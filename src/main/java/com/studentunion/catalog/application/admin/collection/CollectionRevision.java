@@ -12,9 +12,29 @@ import com.studentunion.catalog.domain.collection.RuleMode;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.BusinessException;
 
-/** 一次运营修订覆盖卡片与两类规则，城市来自请求的显式字段。 */
-public record CollectionRevision(CityCode city, String slug, String title, String description, @Nullable String coverUrl,
-        RuleMode ruleMode, int sortOrder, Set<UUID> tagIds, Map<UUID, Integer> manualListings) {
+/**
+ * 一次运营修订覆盖卡片与两类规则，城市来自请求的显式字段。
+ *
+ * @param city 本次专区修订的目标城市，限定手工成员的归属
+ * @param slug 所属城市内唯一的专区路径段，供公开详情导航
+ * @param title 面向访客展示的专区标题
+ * @param description 专区入口及详情中展示的专题说明
+ * @param coverUrl 专区封面的公开 HTTPS 地址，未配置时为空
+ * @param ruleMode 专区成员的选取方式，可按标签规则、手工选入或合并两种来源
+ * @param sortOrder 专区入口的非负展示顺序，数值越小越靠前
+ * @param tagIds 规则选入所需的标签标识，空规则没有标签匹配结果
+ * @param manualListings 手工选入的同城档案标识到非负展示顺序的映射
+ */
+public record CollectionRevision(
+        CityCode city,
+        String slug,
+        String title,
+        String description,
+        @Nullable String coverUrl,
+        RuleMode ruleMode,
+        int sortOrder,
+        Set<UUID> tagIds,
+        Map<UUID, Integer> manualListings) {
     /** 固化提交的集合，保证归属校验与聚合替换使用相同的成员快照。 */
     public CollectionRevision {
         tagIds = Set.copyOf(tagIds);

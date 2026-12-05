@@ -5,6 +5,20 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-/** 会员活动列表卡片，在 UTC 起止区间内可见。 */
-public record ActivityCard(UUID id, String title, String summary, @Nullable String coverUrl,
-        Instant startsAt, Instant endsAt) {}
+/**
+ * 会员活动列表卡片，在 UTC 起止区间内可见。
+ *
+ * @param id 运营活动的唯一标识，供列表跳转详情或管理修订使用
+ * @param title 运营活动展示给会员的非空白标题
+ * @param summary 会员在活动列表中看到的活动摘要
+ * @param coverUrl 活动展示封面的 HTTPS 地址，未设置封面时为空
+ * @param startsAt 活动生效的 UTC 起始时刻，包含该时刻
+ * @param endsAt 活动失效的 UTC 截止时刻，不包含该时刻，必须晚于起点
+ */
+public record ActivityCard(
+        UUID id,
+        String title,
+        String summary,
+        @Nullable String coverUrl,
+        Instant startsAt,
+        Instant endsAt) {}

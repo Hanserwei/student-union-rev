@@ -97,6 +97,23 @@ public class AuctionDetailReader {
         return new PublicBidder(profile.maskedDisplayName(), profile.avatarUrl() == null ? null : profile.avatarUrl().value());
     }
 
-    private record RawBid(UUID userId, long amount, Instant at) {}
+    /**
+     * 本页出价在补充出价人的公开资料前所需的数据库列。
+     *
+     * @param userId 提交这笔出价的站内会员标识，用于关联其公开资料
+     * @param amount 该笔已接受出价的整数积分总额
+     * @param at 服务端受理出价的 UTC 时刻
+     */
+    private record RawBid(
+            UUID userId,
+            long amount,
+            Instant at) {}
+
+    /**
+     * 查询个人出价资格时使用的场内担保快照。
+     *
+     * @param highest 本人在该场已被接受的最高整数积分报价
+     * @param frozen 本人在该场尚未释放的冻结积分，交割或退款后为零
+     */
     private record MyHold(long highest, long frozen) {}
 }

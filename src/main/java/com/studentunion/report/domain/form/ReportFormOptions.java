@@ -2,11 +2,37 @@ package com.studentunion.report.domain.form;
 
 import java.util.List;
 
-/** 供表单和领域校验共用的预设值。两个评分的辅助文案按一星至五星排列。 */
-public record ReportFormOptions(List<String> heightLabels, List<String> ageBrackets, List<String> bodyTypeLabels,
-        List<String> photoSimilarityLabels, List<String> serviceItems, List<String> valueRatingLabels,
-        List<String> recommendationRatingLabels, int maxEvidenceCount, List<String> weightLabels,
-        int maxLabelLength, int maxServiceItems, int minExperienceLength, int maxExperienceLength) {
+/**
+ * 供表单和领域校验共用的预设值。两个评分的辅助文案按一星至五星排列。
+ *
+ * @param heightLabels 身高描述的回填建议，投稿人也可自行填写文字
+ * @param ageBrackets 表单接受的成年年龄区间，起点为 18 周岁
+ * @param bodyTypeLabels 体型描述的回填建议，支持手填其他合规描述
+ * @param photoSimilarityLabels 照片相似程度的回填建议，支持手填
+ * @param serviceItems 服务项目的回填建议，可另外录入符合长度与数量要求的项目
+ * @param valueRatingLabels 性价比评分的五档提示文字，依次对应一至五星
+ * @param recommendationRatingLabels 推荐程度的五档提示文字，依次对应一至五星
+ * @param maxEvidenceCount 单篇可认领的审核凭证数量上限，单位为张
+ * @param weightLabels 体重描述的回填建议，支持手填
+ * @param maxLabelLength 单项结构化文本输入的长度上限，单位为 Unicode 码点
+ * @param maxServiceItems 单篇报告可提交的不同服务项目数量上限
+ * @param minExperienceLength 去除首尾空白后体验正文所需的最少 Unicode 码点数
+ * @param maxExperienceLength 去除首尾空白后体验正文允许的最多 Unicode 码点数
+ */
+public record ReportFormOptions(
+        List<String> heightLabels,
+        List<String> ageBrackets,
+        List<String> bodyTypeLabels,
+        List<String> photoSimilarityLabels,
+        List<String> serviceItems,
+        List<String> valueRatingLabels,
+        List<String> recommendationRatingLabels,
+        int maxEvidenceCount,
+        List<String> weightLabels,
+        int maxLabelLength,
+        int maxServiceItems,
+        int minExperienceLength,
+        int maxExperienceLength) {
     /** 可手填的单行项目按 Unicode 字符计长，年龄仍仅接受已成年区间。 */
     public static final int MAX_LABEL_LENGTH = 80;
     /** 服务项目去重后的录入上限。 */

@@ -13,9 +13,29 @@ import com.studentunion.report.application.view.ReportAuthor;
 import com.studentunion.report.application.view.PublicVerification;
 import com.studentunion.report.application.view.ReportListing;
 
-/** 公开详情的 SQL 候选行，关联档案仍待应用层核验。 */
-public record PublicDetailRow(PublicSummaryRow report, UUID listingId, @Nullable String height, String age,
-        @Nullable String bodyType, @Nullable String similarity, List<String> services, @Nullable String weight, PublicVerification verification) {
+/**
+ * 公开详情的 SQL 候选行，关联档案仍待应用层核验。
+ *
+ * @param report 已满足报告自身公开条件的候选行，仍须核验关联档案可见性
+ * @param listingId 被评价档案的稳定标识，按报告所属城市核对归属
+ * @param height 投稿人填写的身高描述，未提供时为空
+ * @param age 经服务端成年区间字典校验的年龄段
+ * @param bodyType 投稿人填写的体型描述，未提供时为空
+ * @param similarity 投稿人对照片相似度的描述，未提供时为空
+ * @param services 报告中获准公开的服务项目文字，未填写时为空列表
+ * @param weight 投稿人填写的体重描述，未提供时为空
+ * @param verification 允许公开的核验时间与署名，不包含审核账号或私有凭证
+ */
+public record PublicDetailRow(
+        PublicSummaryRow report,
+        UUID listingId,
+        @Nullable String height,
+        String age,
+        @Nullable String bodyType,
+        @Nullable String similarity,
+        List<String> services,
+        @Nullable String weight,
+        PublicVerification verification) {
     static PublicDetailRow read(ResultSet rs) throws SQLException {
         Timestamp verifiedAt = rs.getTimestamp("verified_at");
         return new PublicDetailRow(PublicSummaryRow.read(rs), rs.getObject("listing_id", UUID.class), rs.getString("height_label"),
