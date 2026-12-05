@@ -30,6 +30,7 @@ import com.studentunion.report.ReportApprovedEvent;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.DomainEvent;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -42,7 +43,7 @@ import static org.awaitility.Awaitility.await;
 class IncentiveEventAndRankingPersistenceTests {
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired ApplicationEventPublisher events;
     @Autowired TransactionTemplate transaction;

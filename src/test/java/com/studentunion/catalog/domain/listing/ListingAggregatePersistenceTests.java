@@ -42,6 +42,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -56,7 +57,7 @@ class ListingAggregatePersistenceTests {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     private static final CityCode CITY = new CityCode("cd");
     private static final DistrictId DISTRICT = new DistrictId(UUID.randomUUID());

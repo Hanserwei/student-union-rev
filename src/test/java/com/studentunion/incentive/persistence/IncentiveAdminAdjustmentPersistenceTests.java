@@ -40,6 +40,7 @@ import static com.studentunion.incentive.domain.adjustment.AdjustmentDirection.C
 import static com.studentunion.incentive.domain.adjustment.AdjustmentDirection.DEBIT;
 import static com.studentunion.incentive.domain.adjustment.AdjustmentKind.POINTS;
 import static com.studentunion.incentive.domain.adjustment.AdjustmentKind.REPUTATION;
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -51,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class IncentiveAdminAdjustmentPersistenceTests {
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired JdbcClient jdbc;
     @Autowired ManualAdjustmentService adjustments;

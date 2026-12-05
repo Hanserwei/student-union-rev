@@ -40,6 +40,7 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.BusinessException;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
@@ -52,7 +53,7 @@ import static org.mockito.Mockito.when;
 class SpeechRankingPersistenceTests {
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final Instant NOW = Instant.parse("2026-01-10T10:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2026, 1, 10);
     @Autowired RankingAdminService admin;

@@ -33,6 +33,7 @@ import com.studentunion.identity.application.session.SessionService;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -46,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("本人昵称、固定登录名和头像的事务边界")
 class ProfileMaintenancePersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final ClientContext CLIENT = new ClientContext("127.0.0.1", null);
     private static final String PHOTO = "https://t.me/i/userpic/example.jpg";
     @Autowired MockMvc mvc;

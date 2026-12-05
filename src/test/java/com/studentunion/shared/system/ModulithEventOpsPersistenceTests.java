@@ -39,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
@@ -65,7 +66,7 @@ class ModulithEventOpsPersistenceTests {
     private static final UUID ADMIN = UUID.randomUUID();
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired JdbcClient jdbc;
     @Autowired MockMvc mvc;

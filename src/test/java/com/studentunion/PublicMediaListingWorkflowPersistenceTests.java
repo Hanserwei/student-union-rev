@@ -32,6 +32,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -49,7 +50,7 @@ class PublicMediaListingWorkflowPersistenceTests {
     private static final String ADMIN = "00000000-0000-0000-0000-000000000091";
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     @TempDir static Path publicRoot;
 
     @DynamicPropertySource

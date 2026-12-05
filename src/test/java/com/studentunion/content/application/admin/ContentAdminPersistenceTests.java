@@ -40,6 +40,7 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -52,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("CMS 运营读写与数据库版本审计")
 class ContentAdminPersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
 
     private static final CityCode CD = new CityCode("cd");

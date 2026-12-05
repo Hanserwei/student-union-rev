@@ -29,6 +29,8 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
+
 /** 各组测试使用独立 PostgreSQL 生命周期；每个用例从新建待上架场次和可推进的 UTC 时钟开始。 */
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -37,7 +39,7 @@ import com.studentunion.shared.domain.PageQuery;
 @ActiveProfiles({"dev", "test"})
 abstract class AuctionAdminFixture {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     static final Instant START = Instant.parse("2026-06-01T10:00:00Z");
     static final Instant END = START.plusSeconds(600);

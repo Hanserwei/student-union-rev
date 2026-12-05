@@ -33,6 +33,7 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 
 import static com.studentunion.catalog.application.browse.ListingSort.PRICE_ASC;
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -47,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class CatalogDiscoveryPersistenceTests {
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     private static final CityCode CD = new CityCode("cd");
     private static final PageQuery PAGE = PageQuery.of(0);

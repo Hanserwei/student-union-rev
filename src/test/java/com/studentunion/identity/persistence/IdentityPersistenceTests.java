@@ -38,6 +38,7 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.OpaqueTokens;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -49,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class IdentityPersistenceTests {
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final ClientContext CLIENT = new ClientContext("127.0.0.1", null);
     private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
     @Autowired IdentityGovernanceService governance;

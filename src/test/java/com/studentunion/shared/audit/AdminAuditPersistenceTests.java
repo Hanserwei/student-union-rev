@@ -26,6 +26,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -35,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("后台审计与业务事务共同提交且历史不可覆盖")
 class AdminAuditPersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final CurrentUser ACTOR = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
     @Autowired AdminAuditRecorder recorder;
     @Autowired AdminAuditQueryService reads;

@@ -50,6 +50,7 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.shared.security.ReviewerCityGrantLookup;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,7 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("会员治理与即时审核授权")
 class IdentityGovernancePersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final CurrentUser ADMIN = actor(UUID.randomUUID(), ActorRole.ADMIN);
     private static final CityCode CQ = new CityCode("cq");
     private static final ClientContext CLIENT = new ClientContext("127.0.0.1", null);

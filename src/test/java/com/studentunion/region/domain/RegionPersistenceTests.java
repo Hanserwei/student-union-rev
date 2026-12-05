@@ -27,6 +27,7 @@ import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -40,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RegionPersistenceTests {
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     private static final CityCode CD = new CityCode("cd");
 

@@ -32,6 +32,7 @@ import com.studentunion.identity.application.profile.AccountQueries;
 import com.studentunion.identity.application.session.ClientContext;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -47,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("本人上传与公开头像替换")
 class AccountAvatarPersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired MockMvc mvc;
     @Autowired AuthService auth;

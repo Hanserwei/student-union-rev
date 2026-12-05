@@ -47,6 +47,7 @@ import com.studentunion.shared.security.OpaqueTokens;
 import com.studentunion.shared.security.ReviewerCityFixture;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -62,7 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MediaIsolationPersistenceTests {
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     @TempDir static Path temp;
     private static final CityCode CD = new CityCode("cd");
     private static final UUID REVIEWER_ID = UUID.randomUUID();

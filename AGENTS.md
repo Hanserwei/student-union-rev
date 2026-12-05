@@ -11,7 +11,7 @@
 1. **基础运行环境**
    - Java：**25 LTS**，默认开启虚拟线程（`spring.threads.virtual.enabled=true`）。
    - 构建工具：Maven，统一通过仓库内的 `./mvnw` 执行构建与验证。
-   - 核心框架：Spring Boot `4.2.0`（Spring Framework 7.1 / Jakarta EE 11 / Servlet 6.1）、Spring Modulith `2.2.0`、Spring Data JDBC、PostgreSQL 17/18、Flyway、Springdoc OpenAPI `3.2.1`。
+   - 核心框架：Spring Boot `4.2.0`（Spring Framework 7.1 / Jakarta EE 11 / Servlet 6.1）、Spring Modulith `2.2.0`、Spring Data JDBC、PostgreSQL（开发与测试固定 `19.0`，生产基线 `17/18`）、Flyway、Springdoc OpenAPI `3.2.1`。
 
 2. **严格禁止项（严禁混用 Spring Boot 3.x / 历史旧写法）**
    - ❌ 禁止引入 `spring-boot-starter-web`（必须使用 `spring-boot-starter-webmvc`）或 Undertow（统一使用默认 Tomcat）。

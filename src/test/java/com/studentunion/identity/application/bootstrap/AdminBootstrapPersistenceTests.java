@@ -21,6 +21,7 @@ import com.studentunion.identity.application.auth.AuthService;
 import com.studentunion.identity.application.session.ClientContext;
 import com.studentunion.shared.domain.ActorRole;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -33,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("空库首名管理员冷启动")
 class AdminBootstrapPersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     @Autowired AdminBootstrapRunner runner;
     @Autowired JdbcClient jdbc;
     @Autowired AuthService auth;

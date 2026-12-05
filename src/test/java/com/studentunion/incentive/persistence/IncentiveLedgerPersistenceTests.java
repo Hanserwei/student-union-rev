@@ -27,6 +27,7 @@ import com.studentunion.incentive.PointsAccountPort;
 import com.studentunion.incentive.PointsStanding;
 import com.studentunion.shared.error.BusinessException;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -38,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class IncentiveLedgerPersistenceTests {
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired PointsAccountPort accounts;
     @Autowired JdbcClient jdbc;

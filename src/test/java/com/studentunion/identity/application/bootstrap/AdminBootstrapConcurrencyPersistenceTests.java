@@ -29,6 +29,7 @@ import com.studentunion.identity.domain.account.UserAccountRepository;
 import com.studentunion.identity.domain.account.UserCredentialRepository;
 import com.studentunion.identity.infrastructure.admin.AccountGovernanceStore;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -40,7 +41,7 @@ import static org.awaitility.Awaitility.await;
 @DisplayName("并发冷启动的治理锁和事务快照")
 class AdminBootstrapConcurrencyPersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired AccountGovernanceStore store;
     @Autowired UserAccountRepository accounts;

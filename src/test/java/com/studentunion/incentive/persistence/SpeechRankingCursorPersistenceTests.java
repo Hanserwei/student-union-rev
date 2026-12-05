@@ -23,6 +23,7 @@ import com.studentunion.incentive.application.ranking.view.LeaderboardEntry;
 import com.studentunion.incentive.application.ranking.view.LeaderboardView;
 import com.studentunion.incentive.application.ranking.SpeechRankingQueryService;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -32,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("实时榜单跨页排序与资格过滤")
 class SpeechRankingCursorPersistenceTests {
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final LocalDate TODAY = LocalDate.of(2026, 2, 3);
     @Autowired JdbcClient jdbc;
     @Autowired SpeechRankingQueryService rankings;

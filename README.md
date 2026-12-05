@@ -4,7 +4,7 @@ Java 25、Spring Boot 4.2.0、Spring Data JDBC 与 Spring Modulith 2.2.0 后端�
 
 ## 本地启动
 
-在安装 Java 25 的机器上启动 PostgreSQL 17，再用 Maven Wrapper 运行应用。使用独立的本地开发数据库加载联调数据。
+在安装 Java 25 的机器上启动 PostgreSQL 19.0，再用 Maven Wrapper 运行应用。Compose 将新开发数据库存入 `postgres-19-data` 卷，挂载点为 `/var/lib/postgresql`。
 
 ```sh
 docker compose up -d postgres
@@ -188,7 +188,7 @@ curl -fsS http://localhost:8080/v3/api-docs | python -m json.tool --sort-keys --
 ./mvnw clean test
 ```
 
-默认执行架构守卫、领域单元测试、MockMvc 切片和 PostgreSQL 持久化测试。架构文档生成到 `target/spring-modulith-docs`。Testcontainers 使用独立的 PostgreSQL 17，自动化测试使用专属样本。容器服务不可用时持久化测试自动跳过。Rootless Podman 可在启动用户级 `podman.socket` 后运行以下命令。
+默认执行架构守卫、领域单元测试、MockMvc 切片和 PostgreSQL 持久化测试。架构文档生成到 `target/spring-modulith-docs`。Testcontainers 使用独立的 PostgreSQL 19.0 容器和专属样本。Flyway 12.11.0 会提示 19.0 高于其已验证版本，并继续执行迁移校验。容器服务不可用时持久化测试自动跳过。Rootless Podman 可在启动用户级 `podman.socket` 后运行以下命令。
 
 ```sh
 DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/podman/podman.sock" TESTCONTAINERS_RYUK_DISABLED=true ./mvnw clean test

@@ -36,6 +36,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -56,7 +57,7 @@ class ContentMaintenancePersistenceTests {
     private static final Instant PUBLISHED = Instant.parse("2026-01-01T00:00:00Z");
 
     @Container @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired JdbcClient jdbc;
     @Autowired FaqEditor faqs;

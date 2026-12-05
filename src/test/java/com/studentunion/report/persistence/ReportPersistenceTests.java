@@ -42,6 +42,7 @@ import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -63,7 +64,7 @@ class ReportPersistenceTests {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     private static final UUID AUTHOR = UUID.fromString("00000000-0000-0000-0000-000000000011");
     private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-000000000022");
