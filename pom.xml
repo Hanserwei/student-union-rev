@@ -20,6 +20,7 @@
         <spring-modulith.version>2.2.0</spring-modulith.version>
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <springdoc.version>3.2.1</springdoc.version>
+        <aws-sdk.version>2.60.0</aws-sdk.version>
     </properties>
 
     <dependencyManagement>
@@ -35,6 +36,27 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- R2 使用同步 S3 客户端和 JDK HTTP 传输，上传和业务层只依赖 media 的公开存储端口。 -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>${aws-sdk.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache5-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
+            <version>${aws-sdk.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

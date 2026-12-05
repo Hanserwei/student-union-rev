@@ -1,1 +1,2 @@
 com.studentunion.media.infrastructure.publicstorage.PublicStorageAutoConfiguration
+com.studentunion.media.infrastructure.r2.R2StorageAutoConfiguration

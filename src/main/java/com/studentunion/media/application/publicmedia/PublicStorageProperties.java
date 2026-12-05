@@ -30,6 +30,10 @@ public record PublicStorageProperties(@DefaultValue("local") String provider, @N
         if (imageMaxSize.toBytes() < 1 || videoMaxSize.toBytes() < 1) {
             throw new IllegalArgumentException("公开图片与视频的大小上限必须为正数");
         }
+        // 部署模板允许基址留空，本地模式此时返回本站路径。
+        if ("".equals(publicBaseUrl)) {
+            publicBaseUrl = null;
+        }
         if (publicBaseUrl != null) {
             new ExternalUrl(publicBaseUrl);
             URI base = URI.create(publicBaseUrl);

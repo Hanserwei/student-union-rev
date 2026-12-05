@@ -22,6 +22,15 @@ spring:
 app:
   default-city: ${APP_DEFAULT_CITY:cd}
   city-domains: {}
+  media:
+    public-storage:
+      provider: ${PUBLIC_STORAGE_PROVIDER:local}
+      public-base-url: ${PUBLIC_STORAGE_BASE_URL:}
+      r2:
+        account-id: ${R2_ACCOUNT_ID:}
+        bucket: ${R2_BUCKET:}
+        access-key-id: ${R2_ACCESS_KEY_ID:}
+        secret-access-key: ${R2_SECRET_ACCESS_KEY:}
 
 server:
   request:

@@ -217,21 +217,26 @@ app:
 
 `shared.domain.PublicMediaUrl` 接受无凭据的绝对 HTTPS 地址和上述严格格式的本站路径。档案 PUBLIC 媒体、CMS 公开素材、专区、活动和竞拍封面可直接保存回执地址。默认本地地址为 `/api/v1/public/media/<对象键>`。设置 `public-base-url` 后，本地适配器在基址后追加对象键。`prod` 启动时要求明确提供 HTTPS 基址，基址含凭据、查询或片段会导致配置绑定失败。
 
-#### 接入外部适配器
+#### Cloudflare R2 与其他存储适配器
 
-为 R2、S3、OSS 或 COS 新建适配器，实现两个方法并注册 `PublicObjectStorage` Bean。厂商 SDK 和凭据只进入适配器。将 `put` 映射为仅当键不存在时创建，`delete` 在键缺失时也成功。适配器返回可匿名长期读取的 HTTPS 地址，回执禁止用户凭据、查询和片段。存储凭据仅由适配器持有。以下为注册自定义 R2 实现后的部署示例。
+设置 `app.media.public-storage.provider=r2` 会选择内置 R2 适配器。后端使用 AWS SDK for Java 2.x 向 `https://<account-id>.r2.cloudflarestorage.com` 发送 S3 签名请求，区域固定为 `auto`。该端点适用于默认管辖区的 Bucket。客户端使用独立的 `public-base-url/<对象键>` 匿名读取。公开地址不含存储凭据、查询和片段。[R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/) · [R2 管辖区端点](https://developers.cloudflare.com/r2/api/tokens/)
 
 ```yaml
 app:
   media:
     public-storage:
       provider: r2
-      public-base-url: https://media.example.org
-      image-max-size: 10MB
-      video-max-size: 50MB
+      public-base-url: ${PUBLIC_STORAGE_BASE_URL}
+      r2:
+        account-id: ${R2_ACCOUNT_ID}
+        bucket: ${R2_BUCKET}
+        access-key-id: ${R2_ACCESS_KEY_ID}
+        secret-access-key: ${R2_SECRET_ACCESS_KEY}
 ```
 
-部署方可用 `@ConditionalOnProperty(prefix = "app.media.public-storage", name = "provider", havingValue = "r2")` 选择自己的 Bean。内置配置用 `@ConditionalOnMissingBean(PublicObjectStorage.class)` 提供本地实现。启用外部实现时，公开文件由对应源站或 CDN 提供，本地 GET 路由随本地适配器退出。指定非本地 provider 却缺少实现时启动失败。Controller 和使用回执的业务模块共享同一个接口契约。
+每个已校验的文件流单独执行一次 `PutObject`，传递服务端确定的 MIME 类型、精确字节数和 `If-None-Match: *`。R2 原子检查对象键并写入，已存在的键返回 412，后端映射为 409。缩略图或审计失败时，以 `DeleteObject` 补偿本次已经确认写入的对象。公开 Bucket 的权限和保留策略必须允许删除这些对象。Bucket、访问凭据、自定义域名及验收步骤见部署说明。[R2 条件写入](https://developers.cloudflare.com/r2/api/s3/conditional-operations/) · [R2 部署说明](../README.md#部署-cloudflare-r2)
+
+其他厂商（如 S3、OSS 或 COS）可实现 `PublicObjectStorage` 并注册 Bean。部署方可用 `@ConditionalOnProperty` 按 `provider` 选择适配器，自定义 Bean 优先于内置实现。仅本地适配器注册本站文件读取路由。厂商依赖和密钥保留在基础设施层，上传用例、Controller 及使用回执的业务模块只依赖现有契约。
 
 #### 审计与孤立文件
 

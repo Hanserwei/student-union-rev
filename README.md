@@ -118,7 +118,26 @@ curl --fail-with-body -b "$jar" -H "X-XSRF-TOKEN: $(xsrf)" \
 
 成功返回 201。将响应的 `url` 和可空的 `thumbnailUrl` 原样填入表单。响应还含 `mediaType`、`objectKey`、`thumbnailObjectKey`、`contentType`、`sizeBytes` 和 UTC `uploadedAt`。本地默认将对象写入 `./var/public-media`，返回 `/api/v1/public/media/<用途>/<年>/<月>/<UUID>.<扩展名>`。文件上传后即可公开读取，运营人员应只上传已获准公开的素材。档案发布仍执行原有合规审核。
 
-`app.media.public-storage` 下可配置 `provider`、`local-root`、`public-base-url`、`image-max-size` 和 `video-max-size`。生产环境必须提供无凭据的绝对 HTTPS 基址，例如同站部署可设为 `https://www.example.org/api/v1/public/media`。切换至 CDN 或对象存储时，注册实现 `com.studentunion.media.PublicObjectStorage` 的 Bean，并将公开源站指向独占的 Bucket。实现要求与接入示例见[公开对象存储与表单上传](docs/ARCHITECTURE.md#公开对象存储与表单上传)。
+本地存储可通过 `app.media.public-storage.local-root` 调整目录。图片和视频上限分别由同一配置下的 `image-max-size` 和 `video-max-size` 控制。生产环境必须提供无凭据的绝对 HTTPS 基址。使用本地存储和同源反代时，可设 `PUBLIC_STORAGE_BASE_URL=https://www.example.org/api/v1/public/media`。
+
+#### 部署 Cloudflare R2
+
+1. 在 R2 创建一个 `PUBLIC` 素材专用 Bucket，使用默认管辖区。会员实拍和私有审核凭证继续使用各自的私有存储。
+2. 在 Bucket 的 **Settings → Custom Domains** 绑定同一 Cloudflare 账户下的媒体域名，例如 `media.example.org`，等待状态变为 **Active**。生产使用此域名对外提供匿名 HTTPS 读取。Cloudflare 提供的 `r2.dev` 公共开发地址可用于联调，有速率限制。[R2 公开 Bucket 文档](https://developers.cloudflare.com/r2/buckets/public-buckets/)
+3. 在 **R2 → Manage API Tokens** 为后端创建 R2 API Token，权限选 **Object Read & Write**，范围仅选上面的 Bucket。将创建结果中的 **Access Key ID** 和 **Secret Access Key** 保存到部署平台的密钥管理中。后端使用这对 S3 密钥签名。[R2 凭据与权限](https://developers.cloudflare.com/r2/api/tokens/)
+
+将下表六项环境变量注入后端进程并重新启动。
+
+| 环境变量 | 填写内容 |
+| --- | --- |
+| `PUBLIC_STORAGE_PROVIDER` | `r2` |
+| `PUBLIC_STORAGE_BASE_URL` | 匿名读基址，如 `https://media.example.org`。直连 Bucket 自定义域名时使用域名根地址。 |
+| `R2_ACCOUNT_ID` | 该 Bucket 所属的 Cloudflare Account ID |
+| `R2_BUCKET` | 专用 Bucket 的完整名称，如 `student-union-public-media` |
+| `R2_ACCESS_KEY_ID` | 密钥管理中保存的 Access Key ID |
+| `R2_SECRET_ACCESS_KEY` | 密钥管理中保存的 Secret Access Key |
+
+使用上方的管理员上传命令提交一份获准公开的素材。收到 201 后，核对 `url` 等于公开基址后拼接 `/` 和 `objectKey`，并执行 `curl -fsSI '<回执中的 url>'`。预期匿名读取返回 200，`Content-Type` 和 `Content-Length` 与回执中的 `contentType` 和 `sizeBytes` 一致。后台存储失败返回 503，可按响应头 `X-Request-Id` 排查。若上传成功但地址无法读取，核对自定义域名的绑定状态及其对应的 Bucket。
 
 ### 注册保护与代理
 
