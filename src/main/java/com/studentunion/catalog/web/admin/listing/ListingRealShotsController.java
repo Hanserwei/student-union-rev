@@ -39,10 +39,10 @@ class ListingRealShotsController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     RealShotCreated upload(@PathVariable UUID listingId, @RequestPart MultipartFile file,
-            @RequestPart(required = false) @Nullable MultipartFile thumbnail,
+            @RequestPart @Nullable MultipartFile thumbnail,
             @RequestParam com.studentunion.catalog.domain.profile.MediaType mediaType,
             @RequestParam @PositiveOrZero int sortOrder, @RequestParam @PositiveOrZero long expectedVersion,
-            @RequestParam(required = false) @Nullable String cityCode)
+            @RequestParam @Nullable String cityCode)
             throws IOException {
         try (InputStream original = file.getInputStream();
                 @Nullable InputStream preview = thumbnail == null ? null : thumbnail.getInputStream()) {
@@ -55,7 +55,7 @@ class ListingRealShotsController {
     @DeleteMapping("/{mediaId}")
     ListingChangeResult remove(@PathVariable UUID listingId, @PathVariable UUID mediaId,
             @RequestParam @PositiveOrZero long expectedVersion,
-            @RequestParam(required = false) @Nullable String cityCode) {
+            @RequestParam @Nullable String cityCode) {
         return shots.remove(listingId, expectedVersion, mediaId, ListingCityParameter.resolve(cityCode, null), actors.resolve());
     }
 }

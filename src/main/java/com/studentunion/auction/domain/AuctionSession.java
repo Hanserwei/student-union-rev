@@ -24,14 +24,16 @@ public final class AuctionSession extends AuditedAggregate {
     private String rulesText;
     private String noticeText;
     private @Nullable String coverUrl;
-    @Embedded.Empty private AuctionRules rules;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private AuctionRules rules;
     private Instant startsAt;
     private Instant scheduledEndsAt;
     private Instant effectiveEndsAt;
     private int totalExtendedSeconds;
     private AuctionStatus status;
     private @Nullable Long highestBidAmount;
-    @Embedded.Nullable private @Nullable BidderId highestBidder;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_NULL)
+    private @Nullable BidderId highestBidder;
     private int bidCount;
     private @Nullable Instant settledAt;
 

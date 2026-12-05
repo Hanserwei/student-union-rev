@@ -52,8 +52,8 @@ class MediaAdminOpsController {
     @GetMapping("/jobs")
     @Operation(summary = "查询凭证处理任务",
             description = "按更新时间和任务 ID 倒序分页。显式 cityCode、状态和资产 ID 同时提供时取交集，省略城市时查询全站。")
-    PageResult<MediaJobSummary> mediaJobs(@RequestParam(required = false) @Nullable MediaJobStatus status,
-            @RequestParam(required = false) @Nullable String cityCode, @RequestParam(required = false) @Nullable UUID assetId,
+    PageResult<MediaJobSummary> mediaJobs(@RequestParam @Nullable MediaJobStatus status,
+            @RequestParam @Nullable String cityCode, @RequestParam @Nullable UUID assetId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return reader.jobs(status, city(cityCode), assetId, PageParameters.of(page, size));
     }
@@ -68,11 +68,11 @@ class MediaAdminOpsController {
     @GetMapping("/audit-logs")
     @Operation(summary = "查询凭证访问审计",
             description = "各筛选条件取交集，按发生时间和 ID 倒序分页。UTC 时间窗口为 [from, to)，省略 cityCode 时查询全站。")
-    PageResult<EvidenceAccessEntry> mediaAuditLogs(@RequestParam(required = false) @Nullable UUID assetId,
-            @RequestParam(required = false) @Nullable UUID reportId, @RequestParam(required = false) @Nullable UUID actorUserId,
-            @RequestParam(required = false) @Nullable String cityCode, @RequestParam(required = false) @Nullable EvidenceAccessAction action,
-            @RequestParam(required = false) @Nullable Boolean granted, @RequestParam(required = false) @Nullable Instant from,
-            @RequestParam(required = false) @Nullable Instant to, @RequestParam(defaultValue = "0") int page,
+    PageResult<EvidenceAccessEntry> mediaAuditLogs(@RequestParam @Nullable UUID assetId,
+            @RequestParam @Nullable UUID reportId, @RequestParam @Nullable UUID actorUserId,
+            @RequestParam @Nullable String cityCode, @RequestParam @Nullable EvidenceAccessAction action,
+            @RequestParam @Nullable Boolean granted, @RequestParam @Nullable Instant from,
+            @RequestParam @Nullable Instant to, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var filter = new EvidenceAccessFilter(assetId, reportId, actorUserId, city(cityCode), action, granted, from, to);
         return reader.auditLogs(filter, PageParameters.of(page, size));
@@ -89,7 +89,7 @@ class MediaAdminOpsController {
     @GetMapping("/stats")
     @Operation(summary = "查询私有凭证运维统计",
             description = "按同一 UTC 时点汇总任务状态、到期与超龄未绑定资产及近 24 小时拒绝次数。省略 cityCode 时查询全站。")
-    MediaOpsStats mediaOpsStats(@RequestParam(required = false) @Nullable String cityCode) {
+    MediaOpsStats mediaOpsStats(@RequestParam @Nullable String cityCode) {
         return stats.stats(city(cityCode));
     }
 

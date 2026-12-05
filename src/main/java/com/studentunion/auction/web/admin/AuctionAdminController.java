@@ -48,8 +48,8 @@ class AuctionAdminController {
     }
 
     @GetMapping
-    PageResult<AdminAuctionSummary> listAdminAuctions(@RequestParam(required = false) @Nullable AuctionStatus status,
-            @RequestParam(required = false) @Nullable Instant from, @RequestParam(required = false) @Nullable Instant to,
+    PageResult<AdminAuctionSummary> listAdminAuctions(@RequestParam @Nullable AuctionStatus status,
+            @RequestParam @Nullable Instant from, @RequestParam @Nullable Instant to,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return reads.list(status, from, to, PageParameters.of(page, size));
     }
@@ -105,8 +105,8 @@ class AuctionAdminController {
     }
 
     @GetMapping("/qualifications")
-    PageResult<AuctionQualificationEntry> qualifications(@RequestParam(required = false) @Nullable UUID userId,
-            @RequestParam(required = false) @Nullable UUID auctionId, @RequestParam(required = false) @Nullable String qualificationCode,
+    PageResult<AuctionQualificationEntry> qualifications(@RequestParam @Nullable UUID userId,
+            @RequestParam @Nullable UUID auctionId, @RequestParam @Nullable String qualificationCode,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return reads.qualifications(userId, auctionId, qualificationCode, PageParameters.of(page, size));
     }

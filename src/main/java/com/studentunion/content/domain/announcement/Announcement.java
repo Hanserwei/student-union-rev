@@ -27,7 +27,8 @@ public final class Announcement extends AuditedAggregate {
     @Id private final UUID id;
     private final @Nullable CityCode cityCode;
     private AnnouncementCategory category;
-    @Embedded.Empty private EditorialArticle article;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private EditorialArticle article;
     private @Nullable String thumbnailUrl;
     private String sourceName;
     private @Nullable String sourceAvatarUrl;
@@ -37,7 +38,8 @@ public final class Announcement extends AuditedAggregate {
     private List<AnnouncementLink> externalLinks;
     private boolean pinned;
     private int pinOrder;
-    @Embedded.Empty private Publication publication;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private Publication publication;
 
     /** 以不可变快照保存文案、话题、引用和站外导航；置顶顺序从零开始。 */
     public Announcement(UUID id, @Nullable CityCode cityCode, AnnouncementCategory category, EditorialArticle article,

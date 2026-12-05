@@ -38,8 +38,8 @@ class AdminCollectionsController {
 
     @Operation(operationId = "listAdminCollections")
     @GetMapping
-    PageResult<AdminCollectionRow> list(@RequestParam(required = false) @Nullable String cityCode,
-            @RequestParam(required = false) @Nullable PublishStatus publishStatus, @RequestParam(defaultValue = "0") int page,
+    PageResult<AdminCollectionRow> list(@RequestParam @Nullable String cityCode,
+            @RequestParam @Nullable PublishStatus publishStatus, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return collections.list(cityCode == null ? null : new CityCode(cityCode), publishStatus, PageParameters.of(page, size));
     }

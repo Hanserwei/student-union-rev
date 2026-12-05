@@ -36,7 +36,7 @@ class ListingOperationsController {
 
     @PatchMapping("/availability")
     ListingChangeResult availability(@PathVariable UUID listingId,
-            @RequestParam(required = false) @Nullable String cityCode,
+            @RequestParam @Nullable String cityCode,
             @Valid @RequestBody ListingAvailabilityRequest request) {
         return listings.availability(listingId, request.expectedVersion(), request.availabilityStatus(),
                 ListingCityParameter.resolve(cityCode, request.cityCode()), actors.resolve());
@@ -44,7 +44,7 @@ class ListingOperationsController {
 
     @PostMapping("/rename")
     ListingChangeResult rename(@PathVariable UUID listingId,
-            @RequestParam(required = false) @Nullable String cityCode,
+            @RequestParam @Nullable String cityCode,
             @Valid @RequestBody ListingRenameRequest request) {
         return listings.rename(listingId, request.expectedVersion(), request.newDisplayCode(),
                 ListingCityParameter.resolve(cityCode, request.cityCode()), actors.resolve());
@@ -52,7 +52,7 @@ class ListingOperationsController {
 
     @PostMapping("/aliases")
     ListingChangeResult addAlias(@PathVariable UUID listingId,
-            @RequestParam(required = false) @Nullable String cityCode,
+            @RequestParam @Nullable String cityCode,
             @Valid @RequestBody ListingAliasRequest request) {
         return listings.addAlias(listingId, request.expectedVersion(), request.aliasCode(),
                 ListingCityParameter.resolve(cityCode, request.cityCode()), actors.resolve());
@@ -61,14 +61,14 @@ class ListingOperationsController {
     @DeleteMapping("/aliases/{aliasCode}")
     ListingChangeResult removeAlias(@PathVariable UUID listingId, @PathVariable String aliasCode,
             @RequestParam @PositiveOrZero long expectedVersion,
-            @RequestParam(required = false) @Nullable String cityCode) {
+            @RequestParam @Nullable String cityCode) {
         return listings.removeAlias(listingId, expectedVersion, aliasCode,
                 ListingCityParameter.resolve(cityCode, null), actors.resolve());
     }
 
     @PostMapping("/publish")
     ListingChangeResult publish(@PathVariable UUID listingId,
-            @RequestParam(required = false) @Nullable String cityCode,
+            @RequestParam @Nullable String cityCode,
             @Valid @RequestBody ListingVersionRequest request) {
         return listings.publish(listingId, request.expectedVersion(),
                 ListingCityParameter.resolve(cityCode, request.cityCode()), actors.resolve());
@@ -76,7 +76,7 @@ class ListingOperationsController {
 
     @PostMapping("/unpublish")
     ListingChangeResult unpublish(@PathVariable UUID listingId,
-            @RequestParam(required = false) @Nullable String cityCode,
+            @RequestParam @Nullable String cityCode,
             @Valid @RequestBody ListingWithdrawalRequest request) {
         return listings.unpublish(listingId, request.expectedVersion(), request.reason(),
                 ListingCityParameter.resolve(cityCode, request.cityCode()), actors.resolve());

@@ -37,6 +37,35 @@ class OpenApiSnapshotTests {
 
     @ParameterizedTest
     @CsvSource({
+            "/api/v1/public/listings,tagIds",
+            "/api/v1/auctions/{auctionId}/bids,beforeAmount",
+            "/api/v1/review/reports,complianceStatus",
+            "/api/v1/admin/reports,hasEvidence"
+    })
+    @DisplayName("查询集合、游标、状态和布尔筛选可分别省略")
+    void optionalQueryParameter(String path, String name) {
+        JsonNode parameters = PATHS.required(path).required("get").required("parameters");
+
+        assertThat(parameters.values()).filteredOn(field -> field.required("name").asString().equals(name))
+                .singleElement().satisfies(field -> {
+                    assertThat(field.required("in").asString()).isEqualTo("query");
+                    assertThat(field.required("required").asBoolean()).isFalse();
+                });
+    }
+
+    @Test
+    @DisplayName("实拍上传表单允许省略缩略图和城市，原件及版本仍必填")
+    void optionalUploadFields() {
+        JsonNode form = PATHS.required("/api/v1/admin/listings/{listingId}/real-shots").required("post")
+                .required("requestBody").required("content").required("multipart/form-data").required("schema");
+
+        assertThat(form.required("properties").propertyNames()).contains("thumbnail", "cityCode");
+        assertThat(form.required("required").valueStream().map(JsonNode::asString))
+                .containsExactlyInAnyOrder("expectedVersion", "file", "mediaType", "sortOrder");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "/api/v1/review/cities/{cityCode}/listings/{listingId}/real-shots/{mediaId}/{variant},video/mp4",
             "/api/v1/review/cities/{cityCode}/reports/{reportId}/evidences/{assetId}/content,image/png"
     })

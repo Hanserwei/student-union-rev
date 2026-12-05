@@ -43,11 +43,11 @@ class AdminEntertainmentController {
     @Operation(operationId = "listAdminEntertainments")
     @GetMapping
     PageResult<AdminEntertainmentCard> list(
-            @RequestParam(required = false) @Nullable String cityCode,
-            @RequestParam(required = false) @Nullable EntertainmentCategory category,
-            @RequestParam(required = false) @Nullable PublishStatus publishStatus,
-            @RequestParam(required = false) @Nullable Boolean featured,
-            @RequestParam(required = false) @Nullable String q,
+            @RequestParam @Nullable String cityCode,
+            @RequestParam @Nullable EntertainmentCategory category,
+            @RequestParam @Nullable PublishStatus publishStatus,
+            @RequestParam @Nullable Boolean featured,
+            @RequestParam @Nullable String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
         return reads.list(cityCode, category, publishStatus, featured, q, PageParameters.of(page, size));

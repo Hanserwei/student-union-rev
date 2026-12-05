@@ -31,12 +31,12 @@ class AdminReportsController {
 
     @GetMapping
     @Operation(operationId = "listAdminReports", description = "按显式城市及审核条件检索报告，默认包含全站所有审核状态。")
-    PageResult<AdminReportRow> list(@RequestParam(required = false) @Nullable String cityCode,
+    PageResult<AdminReportRow> list(@RequestParam @Nullable String cityCode,
             @RequestParam(defaultValue = "ALL") QueueStatus reviewStatus,
-            @RequestParam(required = false) @Nullable ComplianceStatus complianceStatus,
-            @RequestParam(required = false) @Nullable UUID listingId,
-            @RequestParam(required = false) @Nullable Boolean hasEvidence,
-            @RequestParam(required = false) @Nullable Boolean pinned,
+            @RequestParam @Nullable ComplianceStatus complianceStatus,
+            @RequestParam @Nullable UUID listingId,
+            @RequestParam @Nullable Boolean hasEvidence,
+            @RequestParam @Nullable Boolean pinned,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         var filter = new ReviewQueueFilter(reviewStatus.selected(), complianceStatus, listingId, hasEvidence, pinned);
         return reader.adminList(cityCode == null ? null : new CityCode(cityCode), filter, PageParameters.of(page, size));
@@ -44,7 +44,7 @@ class AdminReportsController {
 
     @GetMapping("/stats")
     @Operation(operationId = "getAdminReportStats", description = "汇总全站或显式城市的审核状态和 UTC 当日通过决策数。")
-    AdminReportStats stats(@RequestParam(required = false) @Nullable String cityCode) {
+    AdminReportStats stats(@RequestParam @Nullable String cityCode) {
         return reader.stats(cityCode == null ? null : new CityCode(cityCode));
     }
 }

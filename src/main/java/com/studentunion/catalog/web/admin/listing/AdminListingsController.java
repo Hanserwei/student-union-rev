@@ -45,12 +45,12 @@ class AdminListingsController {
     }
 
     @GetMapping
-    PageResult<AdminListingRow> searchAdminListings(@RequestParam(required = false) @Nullable String cityCode,
-            @RequestParam(required = false) @Nullable UUID districtId,
-            @RequestParam(required = false) @Nullable PublishStatus publishStatus,
-            @RequestParam(required = false) @Nullable ComplianceStatus complianceStatus,
-            @RequestParam(required = false) @Nullable AvailabilityStatus availabilityStatus,
-            @RequestParam(required = false) @Nullable String q, @RequestParam(defaultValue = "0") int page,
+    PageResult<AdminListingRow> searchAdminListings(@RequestParam @Nullable String cityCode,
+            @RequestParam @Nullable UUID districtId,
+            @RequestParam @Nullable PublishStatus publishStatus,
+            @RequestParam @Nullable ComplianceStatus complianceStatus,
+            @RequestParam @Nullable AvailabilityStatus availabilityStatus,
+            @RequestParam @Nullable String q, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return listings.search(new AdminListingFilter(cityCode == null ? null : new CityCode(cityCode), districtId,
                 publishStatus, complianceStatus, availabilityStatus, q), PageParameters.of(page, size));
@@ -58,21 +58,21 @@ class AdminListingsController {
 
     @GetMapping("/{listingId}")
     AdminListingDetail adminListingDetail(@PathVariable UUID listingId,
-            @RequestParam(required = false) @Nullable String cityCode) {
+            @RequestParam @Nullable String cityCode) {
         return listings.detail(listingId, ListingCityParameter.resolve(cityCode, null));
     }
 
     @GetMapping("/stats")
     AdminListingStats adminListingStats(
             @Parameter(description = "显式城市代码，省略时汇总全站，合法但无匹配项时各项为零。")
-            @RequestParam(required = false) @Nullable String cityCode) {
+            @RequestParam @Nullable String cityCode) {
         return listings.stats(ListingCityParameter.resolve(cityCode, null));
     }
 
     @Operation(operationId = "createAdminListing")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    ListingChangeResult create(@RequestParam(required = false) @Nullable String cityCode,
+    ListingChangeResult create(@RequestParam @Nullable String cityCode,
             @Valid @RequestBody ListingDraftRequest request) {
         ListingCityParameter.requireConsistent(cityCode, request.cityCode());
         return listings.create(request.displayCode(), request.revision(), actors.resolve());
@@ -80,7 +80,7 @@ class AdminListingsController {
 
     @PutMapping("/{listingId}")
     ListingChangeResult revise(@PathVariable UUID listingId,
-            @RequestParam(required = false) @Nullable String cityCode,
+            @RequestParam @Nullable String cityCode,
             @Valid @RequestBody ListingUpdateRequest request) {
         ListingCityParameter.requireConsistent(cityCode, request.cityCode());
         return listings.update(listingId, request.expectedVersion(), request.revision(), actors.resolve());

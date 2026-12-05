@@ -52,11 +52,11 @@ class IdentityAdminController {
     }
 
     @GetMapping("/users")
-    PageResult<AdminUserSummary> users(@RequestParam(required = false) @Nullable String q,
-            @RequestParam(required = false) @Nullable AccountStatus status,
-            @RequestParam(required = false) @Nullable ActorRole role,
-            @RequestParam(required = false) @Nullable Boolean telegramBound,
-            @RequestParam(required = false) @Nullable String reviewCityCode,
+    PageResult<AdminUserSummary> users(@RequestParam @Nullable String q,
+            @RequestParam @Nullable AccountStatus status,
+            @RequestParam @Nullable ActorRole role,
+            @RequestParam @Nullable Boolean telegramBound,
+            @RequestParam @Nullable String reviewCityCode,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         CityCode city = reviewCityCode == null ? null : new CityCode(reviewCityCode);
         return reads.users(q, status, role, telegramBound, city, PageParameters.of(page, size));
@@ -116,9 +116,9 @@ class IdentityAdminController {
     }
 
     @GetMapping("/referrals")
-    PageResult<AdminReferralEntry> referrals(@RequestParam(required = false) @Nullable UUID inviterUserId,
-            @RequestParam(required = false) @Nullable UUID inviteeUserId,
-            @RequestParam(required = false) @Nullable ReferralStatus status,
+    PageResult<AdminReferralEntry> referrals(@RequestParam @Nullable UUID inviterUserId,
+            @RequestParam @Nullable UUID inviteeUserId,
+            @RequestParam @Nullable ReferralStatus status,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return reads.referrals(inviterUserId, inviteeUserId, status, PageParameters.of(page, size));
     }

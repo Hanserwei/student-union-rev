@@ -34,10 +34,13 @@ public final class Report extends AuditedAggregate {
 
     @Id private final UUID id;
     private final CityCode cityCode;
-    @Embedded.Empty private final ListingId listing;
-    @Embedded.Nullable private final @Nullable AuthorId author;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private final ListingId listing;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_NULL)
+    private final @Nullable AuthorId author;
     private final boolean anonymous;
-    @Embedded.Empty private final ReportContent content;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private final ReportContent content;
     private final int evidenceCount;
     private boolean pinned;
     private boolean hasVerifiedEvidence;

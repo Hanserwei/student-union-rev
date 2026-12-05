@@ -54,7 +54,7 @@ class ContentPublicController {
     }
 
     @GetMapping("/faqs")
-    List<FaqView> faqs(@RequestParam(required = false) @Nullable String q) {
+    List<FaqView> faqs(@RequestParam @Nullable String q) {
         return content.faqs(CityContextHolder.requireCurrentCity(), q);
     }
 

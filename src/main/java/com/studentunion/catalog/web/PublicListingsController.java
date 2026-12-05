@@ -44,10 +44,10 @@ class PublicListingsController {
     }
 
     @GetMapping
-    PageResult<ListingCardResponse> listings(@RequestParam(required = false) @Nullable UUID districtId,
-            @RequestParam(required = false) @Nullable Set<UUID> tagIds,
-            @RequestParam(required = false) @Nullable String quickTagCode,
-            @RequestParam(required = false) @Nullable AvailabilityStatus availability,
+    PageResult<ListingCardResponse> listings(@RequestParam @Nullable UUID districtId,
+            @RequestParam @Nullable Set<UUID> tagIds,
+            @RequestParam @Nullable String quickTagCode,
+            @RequestParam @Nullable AvailabilityStatus availability,
             @RequestParam(defaultValue = "TIME_DESC") ListingSort sort, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
         if (tagIds != null && (tagIds.isEmpty() || tagIds.stream().anyMatch(Objects::isNull))) {

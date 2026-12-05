@@ -42,8 +42,8 @@ class AdminNoticeController {
     @Operation(operationId = "listAdminNotices")
     @GetMapping
     PageResult<AdminNotice> list(
-            @RequestParam(defaultValue = "ALL") NoticeScope scope, @RequestParam(required = false) @Nullable String cityCode,
-            @RequestParam(required = false) @Nullable Boolean enabled, @RequestParam(required = false) @Nullable Boolean activeNow,
+            @RequestParam(defaultValue = "ALL") NoticeScope scope, @RequestParam @Nullable String cityCode,
+            @RequestParam @Nullable Boolean enabled, @RequestParam @Nullable Boolean activeNow,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
         return reads.notices(scope, cityCode, enabled, activeNow, PageParameters.of(page, size));

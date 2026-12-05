@@ -46,6 +46,8 @@ final class AdminWriteDocumentation {
                 fields.remove();
             }
         }
+        // Springdoc 3.2.1 直接按 @RequestPart.required() 收集必填项，MVC 还会识别缩略图的 @Nullable。
+        form.getRequired().remove("thumbnail");
     }
 
     /** CMS 和激励运营创建与整包修订复用内容字段，只有修订的请求体必须提供非空已读版本。 */

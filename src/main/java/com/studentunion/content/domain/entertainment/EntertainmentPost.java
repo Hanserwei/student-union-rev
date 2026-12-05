@@ -21,9 +21,11 @@ public final class EntertainmentPost extends AuditedAggregate {
     @Id private final UUID id;
     private final CityCode cityCode;
     private EntertainmentCategory category;
-    @Embedded.Empty private EditorialArticle article;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private EditorialArticle article;
     private boolean featured;
-    @Embedded.Empty private Publication publication;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private Publication publication;
     @MappedCollection(idColumn = "post_id", keyColumn = "sort_order")
     private List<EntertainmentMedia> media;
     @MappedCollection(idColumn = "post_id", keyColumn = "sort_order")

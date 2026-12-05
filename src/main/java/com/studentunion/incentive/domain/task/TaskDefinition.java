@@ -16,7 +16,8 @@ public final class TaskDefinition extends AuditedAggregate {
     private String code;
     private String title;
     private String description;
-    @Embedded.Empty private TaskRule rule;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private TaskRule rule;
     private boolean enabled;
     private int sortOrder;
 

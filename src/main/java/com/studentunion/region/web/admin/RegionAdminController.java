@@ -42,7 +42,7 @@ class RegionAdminController {
     }
 
     @GetMapping("/cities")
-    List<AdminCity> cities(@RequestParam(required = false) @Nullable String cityCode) {
+    List<AdminCity> cities(@RequestParam @Nullable String cityCode) {
         return reads.cities(cityCode == null ? null : new CityCode(cityCode));
     }
 

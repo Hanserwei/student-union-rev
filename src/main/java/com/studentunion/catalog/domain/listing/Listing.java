@@ -38,8 +38,10 @@ public final class Listing extends AuditedAggregate {
     @Id private final UUID id;
     private final CityCode cityCode;
     private String displayCode;
-    @Embedded.Empty private DistrictId district;
-    @Embedded.Empty private ListingProfile profile;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private DistrictId district;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private ListingProfile profile;
 
     private AvailabilityStatus availabilityStatus = AvailabilityStatus.RESTING;
     private PublishStatus publishStatus = PublishStatus.DRAFT;

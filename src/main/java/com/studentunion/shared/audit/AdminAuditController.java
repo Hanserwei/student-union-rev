@@ -22,11 +22,11 @@ class AdminAuditController {
 
     @Operation(operationId = "listAdminAuditLogs")
     @GetMapping("/api/v1/admin/audit-logs")
-    PageResult<AdminAuditRecord> list(@RequestParam(required = false) @Nullable UUID actorUserId,
-            @RequestParam(required = false) @Nullable String module, @RequestParam(required = false) @Nullable String action,
-            @RequestParam(required = false) @Nullable String targetType, @RequestParam(required = false) @Nullable String targetId,
-            @RequestParam(required = false) @Nullable String cityCode, @RequestParam(required = false) @Nullable Instant from,
-            @RequestParam(required = false) @Nullable Instant to,
+    PageResult<AdminAuditRecord> list(@RequestParam @Nullable UUID actorUserId,
+            @RequestParam @Nullable String module, @RequestParam @Nullable String action,
+            @RequestParam @Nullable String targetType, @RequestParam @Nullable String targetId,
+            @RequestParam @Nullable String cityCode, @RequestParam @Nullable Instant from,
+            @RequestParam @Nullable Instant to,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         AdminAuditFilter filter = new AdminAuditFilter(actorUserId, module, action, targetType, targetId, cityCode, from, to);
         return audit.search(filter, PageParameters.of(page, size));

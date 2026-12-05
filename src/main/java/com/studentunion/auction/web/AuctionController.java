@@ -56,7 +56,7 @@ class AuctionController {
     }
 
     @GetMapping("/auctions/{auctionId}/bids")
-    BidPage history(@PathVariable UUID auctionId, @RequestParam(required = false) @Positive @Nullable Long beforeAmount,
+    BidPage history(@PathVariable UUID auctionId, @RequestParam @Positive @Nullable Long beforeAmount,
             @RequestParam(defaultValue = "20") int size) {
         return queries.bidHistory(auctionId, beforeAmount, PageParameters.of(0, size));
     }

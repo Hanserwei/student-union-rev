@@ -44,11 +44,11 @@ class AdminAnnouncementController {
     @Operation(operationId = "listAdminAnnouncements")
     @GetMapping
     PageResult<AdminAnnouncementCard> list(
-            @RequestParam(required = false) @Nullable String cityCode,
-            @RequestParam(required = false) @Nullable AnnouncementCategory category,
-            @RequestParam(required = false) @Nullable PublishStatus publishStatus,
-            @RequestParam(required = false) @Nullable Boolean pinned,
-            @RequestParam(required = false) @Nullable String q,
+            @RequestParam @Nullable String cityCode,
+            @RequestParam @Nullable AnnouncementCategory category,
+            @RequestParam @Nullable PublishStatus publishStatus,
+            @RequestParam @Nullable Boolean pinned,
+            @RequestParam @Nullable String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
         return reads.list(cityCode, category, publishStatus, pinned, q, PageParameters.of(page, size));

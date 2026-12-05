@@ -13,7 +13,8 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 @Table("incentive_activity")
 public final class IncentiveActivity extends AuditedAggregate {
     @Id private final UUID id;
-    @Embedded.Empty private ActivityContent content;
+    @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
+    private ActivityContent content;
     private ActivityPublication publishStatus;
 
     IncentiveActivity(UUID id, ActivityContent content, ActivityPublication publishStatus) {

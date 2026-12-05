@@ -163,6 +163,24 @@ class ModulithEventOpsPersistenceTests {
     }
 
     @Test
+    @DisplayName("认领后找不到原监听器时发布回到失败状态，已发生的尝试仍计入运维审计")
+    void missingListenerAfterClaim() throws Exception {
+        UUID id = fixture("PUBLISHED", NOW.minusSeconds(60));
+        jdbc.sql("UPDATE event_publication SET listener_id='missing-listener' WHERE id=?").param(id).update();
+
+        mvc.perform(write("/" + id + "/resubmit", REASON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.completionAttempts").value(2))
+                .andExpect(content().string(not(containsString(PRIVATE))));
+
+        assertThat(jdbc.sql("""
+                SELECT detail_json->>'resubmittedCount' FROM admin_audit_log
+                 WHERE action='MODULITH_EVENT_RESUBMITTED' AND target_id=?
+                """).param(id.toString()).query(String.class).single()).isEqualTo("1");
+    }
+
+    @Test
     @DisplayName("批量重投包含年龄阈值等号，只投递失败集合并按真实接受数记审计")
     void resubmitBatch() throws Exception {
         UUID due = fixture("FAILED", NOW.minusSeconds(60));

@@ -3,15 +3,16 @@ package com.studentunion.shared.system.resubmission;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.aopalliance.intercept.MethodInvocation;
 import org.springframework.modulith.events.EventPublication;
-import org.springframework.modulith.events.IncompleteEventPublications;
+import org.springframework.modulith.events.core.EventPublicationRegistry;
+import org.springframework.modulith.events.core.TargetEventPublication;
 
 /** 与一次同步框架重投调用绑定的候选集和确认数；监听器线程不继承管理操作的认领权限。 */
-@SuppressWarnings("removal") // 2.2 的此入口支持按标识重投尚未失败的发布，供管理员恢复投递。
 final class ManualPublicationBatch {
     static final ScopedValue<ManualPublicationBatch> CURRENT = ScopedValue.newInstance();
 
@@ -22,9 +23,10 @@ final class ManualPublicationBatch {
         this.candidates = candidates.stream().collect(Collectors.toUnmodifiableMap(PublicationCandidate::id, Function.identity()));
     }
 
-    int dispatch(IncompleteEventPublications publications) {
+    /** 候选中可包含 PUBLISHED。注册表先按发布标识筛选，再认领并登记正在投递的监听器。 */
+    int dispatch(EventPublicationRegistry registry, Consumer<TargetEventPublication> listener) {
         if (!candidates.isEmpty()) {
-            ScopedValue.where(CURRENT, this).run(() -> publications.resubmitIncompletePublications(this::selected));
+            ScopedValue.where(CURRENT, this).run(() -> registry.processIncompletePublications(this::selected, listener, null));
         }
         return accepted;
     }

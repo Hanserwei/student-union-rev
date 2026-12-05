@@ -49,8 +49,8 @@ class ListingReviewController {
 
     @GetMapping("/listings")
     PageResult<AdminListingRow> queue(@RequestParam(defaultValue = "PENDING") ComplianceStatus complianceStatus,
-            @RequestParam(required = false) @Nullable PublishStatus publishStatus,
-            @RequestParam(required = false) @Nullable String q, @RequestParam(defaultValue = "0") int page,
+            @RequestParam @Nullable PublishStatus publishStatus,
+            @RequestParam @Nullable String q, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return reviews.queue(actors.resolve(), CityContextHolder.requireCurrentCity(), complianceStatus, publishStatus,
                 q, PageParameters.of(page, size));

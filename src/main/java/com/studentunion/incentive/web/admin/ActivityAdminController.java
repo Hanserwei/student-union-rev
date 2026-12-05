@@ -40,7 +40,7 @@ class ActivityAdminController {
     }
 
     @GetMapping
-    PageResult<AdminActivity> listAdminActivities(@RequestParam(required = false) @Nullable ActivityPublication publishStatus,
+    PageResult<AdminActivity> listAdminActivities(@RequestParam @Nullable ActivityPublication publishStatus,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return reader.activities(publishStatus, PageParameters.of(page, size));
     }

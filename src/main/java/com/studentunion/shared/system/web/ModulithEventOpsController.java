@@ -32,8 +32,8 @@ class ModulithEventOpsController {
 
     @Operation(summary = "未完成事件分页", description = "按发布时间及 UUID 升序，返回投递元数据。")
     @GetMapping("/incomplete")
-    PageResult<PublicationMetadata> incompletePublications(@RequestParam(required = false) @Nullable IncompletePublicationStatus status,
-            @RequestParam(required = false) @Nullable String eventType, @RequestParam(required = false) @Nullable String listenerId,
+    PageResult<PublicationMetadata> incompletePublications(@RequestParam @Nullable IncompletePublicationStatus status,
+            @RequestParam @Nullable String eventType, @RequestParam @Nullable String listenerId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return operations.incomplete(status, eventType, listenerId, PageParameters.of(page, size));
     }

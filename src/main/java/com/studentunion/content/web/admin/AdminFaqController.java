@@ -41,10 +41,10 @@ class AdminFaqController {
     @Operation(operationId = "listAdminFaqs")
     @GetMapping
     PageResult<AdminFaq> list(
-            @RequestParam(required = false) @Nullable String cityCode,
-            @RequestParam(required = false) @Nullable String category,
-            @RequestParam(required = false) @Nullable PublishStatus publishStatus,
-            @RequestParam(required = false) @Nullable String q,
+            @RequestParam @Nullable String cityCode,
+            @RequestParam @Nullable String category,
+            @RequestParam @Nullable PublishStatus publishStatus,
+            @RequestParam @Nullable String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
         return reads.faqs(cityCode, category, publishStatus, q, PageParameters.of(page, size));

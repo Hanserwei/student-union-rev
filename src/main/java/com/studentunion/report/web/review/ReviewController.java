@@ -46,10 +46,10 @@ class ReviewController {
     @GetMapping
     @Operation(operationId = "pending", description = "默认返回本城待审报告，可按审核与合规状态查询历史。")
     PageResult<ReviewQueueItem> list(@RequestParam(defaultValue = "PENDING_REVIEW") QueueStatus reviewStatus,
-            @RequestParam(required = false) @Nullable ComplianceStatus complianceStatus,
-            @RequestParam(required = false) @Nullable UUID listingId,
-            @RequestParam(required = false) @Nullable Boolean hasEvidence,
-            @RequestParam(required = false) @Nullable Boolean pinned, @RequestParam(defaultValue = "0") int page,
+            @RequestParam @Nullable ComplianceStatus complianceStatus,
+            @RequestParam @Nullable UUID listingId,
+            @RequestParam @Nullable Boolean hasEvidence,
+            @RequestParam @Nullable Boolean pinned, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var filter = new ReviewQueueFilter(reviewStatus.selected(), complianceStatus, listingId, hasEvidence, pinned);
         return reads.list(CityContextHolder.requireCurrentCity(), actors.resolve(), filter, PageParameters.of(page, size));
