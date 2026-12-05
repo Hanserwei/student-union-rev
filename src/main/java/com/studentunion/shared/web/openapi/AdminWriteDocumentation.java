@@ -14,17 +14,18 @@ import io.swagger.v3.oas.models.parameters.Parameter;
 
 /** 补齐 MVC 与 OpenAPI 对运营表单字段位置以及按 HTTP 方法变化的版本要求的表达差异。 */
 final class AdminWriteDocumentation {
-    private static final String UPLOAD = "/api/v1/admin/listings/{listingId}/real-shots";
+    static final String PUBLIC_UPLOAD = "/api/v1/admin/media/public";
+    private static final Set<String> UPLOADS = Set.of("/api/v1/admin/listings/{listingId}/real-shots", PUBLIC_UPLOAD);
     private static final Set<String> INCENTIVE_REVISIONS = Set.of(
             "/api/v1/admin/incentives/activities/{id}", "/api/v1/admin/incentives/tasks/{id}");
-    private static final Set<String> MULTIPART_FIELDS = Set.of("mediaType", "sortOrder", "expectedVersion", "cityCode");
+    private static final Set<String> MULTIPART_FIELDS = Set.of("mediaType", "sortOrder", "expectedVersion", "cityCode", "usage");
 
     private AdminWriteDocumentation() {
     }
 
     static void apply(OpenAPI api) {
         api.getPaths().forEach((path, item) -> {
-            if (UPLOAD.equals(path) && item.getPost() != null) {
+            if (UPLOADS.contains(path) && item.getPost() != null) {
                 describeFormFields(item.getPost());
             }
             if (item.getPut() != null && (path.startsWith("/api/v1/admin/content/") || INCENTIVE_REVISIONS.contains(path))) {

@@ -19,8 +19,8 @@ import com.studentunion.content.domain.announcement.AnnouncementLink;
  * @param title 向读者展示的稿件标题
  * @param summary 列表卡片展示的稿件摘要
  * @param body 文章的 CommonMark 正文，链接和图片地址须使用 HTTPS
- * @param coverUrl 稿件封面的 HTTPS 地址，空值表示未配置封面
- * @param thumbnailUrl 公告卡片预览图的 HTTPS 地址，空值表示未配置预览图
+ * @param coverUrl 稿件封面的公开媒体地址，空值表示未配置封面
+ * @param thumbnailUrl 公告卡片预览图的公开媒体地址，空值表示未配置预览图
  * @param sourceName 公告卡片公开展示的发布来源名称
  * @param sourceAvatarUrl 发布来源头像的 HTTPS 地址，空值表示未设置头像
  * @param topics 公告话题标签，按输入顺序保存，省略时取空列表

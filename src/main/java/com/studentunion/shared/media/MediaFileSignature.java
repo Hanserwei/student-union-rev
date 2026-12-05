@@ -1,4 +1,4 @@
-package com.studentunion.catalog.infrastructure.gallery;
+package com.studentunion.shared.media;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -8,7 +8,7 @@ import java.util.Set;
 import com.studentunion.shared.error.BusinessException;
 
 /** 根据容器签名选择服务端扩展名，文件名和上传方提供的 MIME 不参与判定。 */
-final class GalleryFileFormat {
+final class MediaFileSignature {
     private static final byte[] PNG = HexFormat.of().parseHex("89504e470d0a1a0a");
     private static final byte[] JPEG = HexFormat.of().parseHex("ffd8ff");
     private static final byte[] EBML = HexFormat.of().parseHex("1a45dfa3");
@@ -18,37 +18,36 @@ final class GalleryFileFormat {
     private static final Set<String> MP4_BRANDS = Set.of("isom", "iso2", "iso3", "iso4", "iso5", "iso6",
             "mp41", "mp42", "avc1", "dash", "M4V ", "MSNV");
 
-    private GalleryFileFormat() {
+    private MediaFileSignature() {
     }
 
-    static String extension(byte[] data, String mediaType) {
+    static MediaFileFormat detect(byte[] data, UploadMediaType mediaType) {
         return switch (mediaType) {
-            case "IMAGE" -> image(data);
-            case "VIDEO" -> video(data);
-            default -> throw new BusinessException("实拍类型仅支持 IMAGE 或 VIDEO");
+            case IMAGE -> image(data);
+            case VIDEO -> video(data);
         };
     }
 
-    private static String image(byte[] data) {
-        if (matches(data, 0, JPEG)) return "jpg";
-        if (matches(data, 0, PNG)) return "png";
-        if (ascii(data, 0, "GIF87a") || ascii(data, 0, "GIF89a")) return "gif";
-        if (ascii(data, 0, "RIFF") && ascii(data, 8, "WEBP")) return "webp";
-        throw new BusinessException("实拍或缩略图缺少受支持的图像格式签名");
+    private static MediaFileFormat image(byte[] data) {
+        if (matches(data, 0, JPEG)) return MediaFileFormat.JPEG;
+        if (matches(data, 0, PNG)) return MediaFileFormat.PNG;
+        if (ascii(data, 0, "GIF87a") || ascii(data, 0, "GIF89a")) return MediaFileFormat.GIF;
+        if (ascii(data, 0, "RIFF") && ascii(data, 8, "WEBP")) return MediaFileFormat.WEBP;
+        throw new BusinessException("文件缺少受支持的图像格式签名");
     }
 
-    private static String video(byte[] data) {
+    private static MediaFileFormat video(byte[] data) {
         if (data.length >= 16 && ascii(data, 4, "ftyp")
                 && MP4_BRANDS.contains(new String(data, 8, 4, StandardCharsets.US_ASCII))) {
-            return "mp4";
+            return MediaFileFormat.MP4;
         }
         // EBML 也用于 Matroska，继续核对头部的 DocType 元素以区分 WebM。
-        if (matches(data, 0, EBML) && hasWebmDocType(data)) return "webm";
-        throw new BusinessException("实拍缺少受支持的视频容器签名");
+        if (matches(data, 0, EBML) && hasWebmDocType(data)) return MediaFileFormat.WEBM;
+        throw new BusinessException("文件缺少受支持的视频容器签名");
     }
 
-    static boolean needsWebmDocType(byte[] prefix, String mediaType) {
-        return "VIDEO".equals(mediaType) && matches(prefix, 0, EBML) && !hasWebmDocType(prefix);
+    static boolean needsWebmDocType(byte[] prefix, UploadMediaType mediaType) {
+        return mediaType == UploadMediaType.VIDEO && matches(prefix, 0, EBML) && !hasWebmDocType(prefix);
     }
 
     private static boolean hasWebmDocType(byte[] data) {

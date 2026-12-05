@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.ErrorCode;
 import com.studentunion.shared.web.problem.ProblemResponses;
 
@@ -26,11 +27,13 @@ final class CityContextFilter extends OncePerRequestFilter {
 
     private static final PathPatternRequestMatcher REVIEW_CITIES =
             PathPatternRequestMatcher.pathPattern("/api/v1/review/cities/**");
+    private static final PathPatternRequestMatcher PUBLIC_MEDIA =
+            PathPatternRequestMatcher.pathPattern(PublicMediaUrl.LOCAL_ROUTE);
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        // 后台按显式查询条件或目标资源定位城市，浏览器遗留的城市头不参与解析。
-        return ADMIN.matches(request) || REVIEW_CITIES.matches(request);
+        // 后台及显式城市审核按目标定位，公开对象按全站唯一键读取。
+        return ADMIN.matches(request) || REVIEW_CITIES.matches(request) || PUBLIC_MEDIA.matches(request);
     }
 
     private final CityContextResolver resolver;

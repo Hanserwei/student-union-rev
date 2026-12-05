@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.studentunion.shared.domain.ExternalUrl;
 
-/** 编辑资料的输入契约。正文采用无扩展的 CommonMark，所有导航和媒体地址共享 HTTPS 校验。 */
+/** 编辑资料的文案和外链契约。CommonMark 正文中的导航、图片与引用仅接受 HTTPS。 */
 public final class EditorialText {
     private static final Parser MARKDOWN = Parser.builder().build();
 
@@ -53,7 +53,7 @@ public final class EditorialText {
         return text;
     }
 
-    /** 可选的封面、缩略图、头像地址采用与外链相同的 HTTPS 约束。 */
+    /** 来源头像沿用编辑资料的 HTTPS 外链约束。 */
     public static @Nullable String optionalUrl(@Nullable String url) {
         return url == null ? null : new ExternalUrl(url).value();
     }

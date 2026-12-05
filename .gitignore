@@ -1,6 +1,7 @@
 /target/
 /var/private-review-evidence/
 /var/private/member-gallery/
+/var/public-media/
 /.idea/
 /.vscode/
 *.iml

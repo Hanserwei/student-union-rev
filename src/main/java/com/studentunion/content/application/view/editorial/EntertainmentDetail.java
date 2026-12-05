@@ -18,7 +18,7 @@ import com.studentunion.content.domain.entertainment.EntertainmentCategory;
  * @param category 所属娱乐栏目分类，决定文章归入哪个分类筛选项
  * @param title 向读者展示的稿件标题
  * @param summary 列表卡片展示的稿件摘要
- * @param coverUrl 稿件封面的 HTTPS 地址，空值表示未配置封面
+ * @param coverUrl 稿件封面的公开媒体地址，空值表示未配置封面
  * @param featured 是否将文章列入所属城市的精选区
  * @param publishedAt 内容进入公开展示的 UTC 起点，列表仅包含已到该时刻的稿件
  * @param body 文章的 CommonMark 正文，链接和图片地址须使用 HTTPS

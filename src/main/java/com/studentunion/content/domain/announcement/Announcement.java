@@ -17,6 +17,7 @@ import com.studentunion.content.domain.EditorialArticle;
 import com.studentunion.content.domain.EditorialText;
 import com.studentunion.content.domain.Publication;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 公告聚合，封面和来源信息服务于公开展示，关联编号仅作站内导航。 */
@@ -79,7 +80,7 @@ public final class Announcement extends AuditedAggregate {
             @Nullable String sourceAvatarUrl, boolean pinned, int pinOrder) {
         Objects.requireNonNull(category, "缺少公告分类");
         EditorialText.required(sourceName);
-        @Nullable String checkedThumbnail = EditorialText.optionalUrl(thumbnailUrl);
+        @Nullable String checkedThumbnail = PublicMediaUrl.optional(thumbnailUrl);
         @Nullable String checkedAvatar = EditorialText.optionalUrl(sourceAvatarUrl);
 
         repin(pinned, pinOrder);

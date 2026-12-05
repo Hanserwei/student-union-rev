@@ -4,7 +4,9 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.config.Customizer;
@@ -17,8 +19,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.security.cors.ApiCorsConfig;
 import com.studentunion.shared.security.cors.CrossOriginCsrfFilter;
 import com.studentunion.shared.web.problem.ProblemResponses;
@@ -31,6 +36,25 @@ import com.studentunion.shared.web.problem.ProblemResponses;
 @Import(ApiCorsConfig.class)
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    /** 共享缓存会向多个访客重用对象响应。优先匹配本站公开字节读取，避免会话查询和 CSRF Cookie 签发。 */
+    @Bean
+    @Order(1)
+    SecurityFilterChain publicMediaReadChain(HttpSecurity http) throws Exception {
+        var reads = new OrRequestMatcher(
+                PathPatternRequestMatcher.pathPattern(HttpMethod.GET, PublicMediaUrl.LOCAL_ROUTE),
+                PathPatternRequestMatcher.pathPattern(HttpMethod.HEAD, PublicMediaUrl.LOCAL_ROUTE));
+        return http.securityMatcher(reads)
+                .cors(Customizer.withDefaults())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .build();
+    }
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment, ProblemResponses problems,

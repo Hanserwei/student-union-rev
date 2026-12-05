@@ -10,7 +10,7 @@ import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.Table;
 
-import com.studentunion.shared.domain.ExternalUrl;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
@@ -50,7 +50,7 @@ public final class AuctionSession extends AuditedAggregate {
         if (title.isBlank() || !startsAt.isBefore(endsAt)) {
             throw new IllegalArgumentException("场次须有标题且截止晚于开始时间");
         }
-        String checkedUrl = coverUrl == null ? null : new ExternalUrl(coverUrl).value();
+        String checkedUrl = PublicMediaUrl.optional(coverUrl);
         Objects.requireNonNull(description);
         Objects.requireNonNull(rulesText);
         Objects.requireNonNull(noticeText);
@@ -68,7 +68,7 @@ public final class AuctionSession extends AuditedAggregate {
 
     /** 创建待上架场次；即使已到开始时间也须显式激活后才能接受出价。 */
     public static AuctionSession schedule(String title, String description, String rulesText, String noticeText,
-            @Nullable ExternalUrl cover, AuctionRules rules, Instant startsAt, Instant endsAt) {
+            @Nullable PublicMediaUrl cover, AuctionRules rules, Instant startsAt, Instant endsAt) {
         AuctionSession session = publish(title, description, rulesText, noticeText, cover, rules, startsAt, endsAt);
         session.status = AuctionStatus.SCHEDULED;
         return session;
@@ -79,7 +79,7 @@ public final class AuctionSession extends AuditedAggregate {
      * @throws ConflictException 场次已开拍、已关闭或已有出价承诺
      */
     public void reviseBeforeBids(String title, String description, String rulesText, String noticeText,
-            @Nullable ExternalUrl cover, AuctionRules rules, Instant startsAt, Instant scheduledEndsAt, Instant now) {
+            @Nullable PublicMediaUrl cover, AuctionRules rules, Instant startsAt, Instant scheduledEndsAt, Instant now) {
         if (bidCount != 0 || !(status == AuctionStatus.SCHEDULED
                 || status == AuctionStatus.ACTIVE && now.isBefore(this.startsAt))) {
             throw new ConflictException("只有待上架或未开始且无人出价的场次可编辑");
@@ -115,7 +115,7 @@ public final class AuctionSession extends AuditedAggregate {
 
     /** 发布具备完整规则的场次，实际开始时刻仍由出价时间窗控制。 */
     public static AuctionSession publish(String title, String description, String rulesText, String noticeText,
-            @Nullable ExternalUrl cover, AuctionRules rules, Instant startsAt, Instant endsAt) {
+            @Nullable PublicMediaUrl cover, AuctionRules rules, Instant startsAt, Instant endsAt) {
         return new AuctionSession(UUID.randomUUID(), title, description, rulesText, noticeText,
                 cover == null ? null : cover.value(), rules, startsAt, endsAt);
     }

@@ -265,6 +265,21 @@ class ContentPersistenceTests {
     }
 
     @Test
+    @DisplayName("本站封面与缩略图可随公告入库，再从公开详情原样读取")
+    void readsManagedPublicCover() {
+        String cover = "/api/v1/public/media/content-cover/2026/12/87bec9ad-102a-4f63-8289-da549e5c16af.png";
+        UUID id = UUID.randomUUID();
+        var article = new EditorialArticle("标题", "摘要", GUIDE, cover);
+        announcementWrites.save(new Announcement(id, CD, AnnouncementCategory.OFFICIAL, article,
+                cover, "编辑", null, new String[0], new String[0], List.of(), false, 0, Publication.startingAt(NOW)));
+
+        AnnouncementDetail detail = content.announcement(CD, id);
+
+        assertThat(detail.coverUrl()).isEqualTo(cover);
+        assertThat(detail.thumbnailUrl()).isEqualTo(cover);
+    }
+
+    @Test
     @DisplayName("绕开写仓储导入的无效正文也无法进入公开问答投影")
     void rejectsInvalidImportedBody() {
         faq(CD, "使用帮助", GUIDE, 0, PublishStatus.PUBLISHED);

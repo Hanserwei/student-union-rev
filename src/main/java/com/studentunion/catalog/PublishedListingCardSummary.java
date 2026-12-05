@@ -5,7 +5,7 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
-import com.studentunion.shared.domain.ExternalUrl;
+import com.studentunion.shared.domain.PublicMediaUrl;
 
 /**
  * 已通过发布与成年合规审核的档案卡片。封面限于 PUBLIC 媒体，暂无人民币报价时起步价为空。
@@ -35,11 +35,9 @@ public record PublishedListingCardSummary(
         boolean verifiedBadge,
         List<PublishedListingTag> tags) {
 
-    /** 对客户端可打开的封面复用车库的 HTTPS 链接约束。 */
+    /** 跨模块提供卡片前再次校验公开封面地址。 */
     public PublishedListingCardSummary {
         tags = List.copyOf(tags);
-        if (coverThumbnailUrl != null) {
-            coverThumbnailUrl = new ExternalUrl(coverThumbnailUrl).value();
-        }
+        coverThumbnailUrl = PublicMediaUrl.optional(coverThumbnailUrl);
     }
 }

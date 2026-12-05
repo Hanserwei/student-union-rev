@@ -18,7 +18,7 @@ import com.studentunion.auction.application.browse.MyAuction;
 import com.studentunion.auction.application.browse.MyAuctionTab;
 import com.studentunion.auction.application.view.Qualification;
 import com.studentunion.auction.domain.AuctionStatus;
-import com.studentunion.shared.domain.ExternalUrl;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 
@@ -90,7 +90,7 @@ public class AuctionBrowseReader {
     private static AuctionCard card(ResultSet rs) throws SQLException {
         String cover = rs.getString("cover_url");
         return new AuctionCard(rs.getObject("id", UUID.class), rs.getString("title"),
-                cover == null ? null : new ExternalUrl(cover).value(), rs.getLong("starting_price"),
+                PublicMediaUrl.optional(cover), rs.getLong("starting_price"),
                 rs.getLong("min_bid_increment"), rs.getObject("highest_bid_amount", Long.class), rs.getInt("bid_count"),
                 rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("effective_ends_at").toInstant(),
                 AuctionStatus.valueOf(rs.getString("status")), rs.getBoolean("biddable"));

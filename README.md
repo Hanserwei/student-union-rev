@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V17 的表结构和索引，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V18 的表结构和索引，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -103,6 +103,22 @@ rm -f "$jar"
 会话默认保存 7 天，Cookie 名为 `SU_SESSION`，使用 `HttpOnly`、`SameSite=Lax` 和 `Path=/`。生产默认要求 HTTPS。登录和注销都会清理原有 CSRF Cookie，之后的写请求应先 GET 公开探针取得新值。Telegram 通过 `app.identity.telegram.bot-token` 注入 Bot 密钥。
 
 私有凭证根目录由 `app.media.private-evidence-root` 指定，需要独立于静态资源及反向代理的公开目录。预建目录应由服务账号拥有，权限为 `0700`。默认保留期 30 天，单文件上限 10 MB，每篇报告最多认领 9 张。种子的历史凭证已过保留期，联调库只保存核验记录。
+
+### 管理端上传公开媒体
+
+管理员登录并取得 SPA CSRF 值后，可在创建或编辑表单中调用 `POST /api/v1/admin/media/public`。请求使用 `multipart/form-data`，无需档案 ID 或城市头。主文件字段为 `file`，`mediaType` 取 `IMAGE` 或 `VIDEO`。图片支持 JPEG、PNG、WebP、GIF，默认上限 10 MiB。视频支持 MP4、WebM，默认上限 50 MiB。`thumbnail` 可省略，提供时遵循图片限制。用途 `usage` 默认为 `LISTING_PUBLIC`，封面也可选择 `CONTENT_COVER`、`COLLECTION_COVER`、`ACTIVITY_COVER` 或 `AUCTION_COVER`。
+
+使用已登录管理员的 Cookie 文件和前文的 `xsrf` 函数即可测试视频上传。
+
+```sh
+curl --fail-with-body -b "$jar" -H "X-XSRF-TOKEN: $(xsrf)" \
+  -F file=@clip.mp4 -F mediaType=VIDEO -F thumbnail=@poster.jpg \
+  "$api/admin/media/public"
+```
+
+成功返回 201。将响应的 `url` 和可空的 `thumbnailUrl` 原样填入表单。响应还含 `mediaType`、`objectKey`、`thumbnailObjectKey`、`contentType`、`sizeBytes` 和 UTC `uploadedAt`。本地默认将对象写入 `./var/public-media`，返回 `/api/v1/public/media/<用途>/<年>/<月>/<UUID>.<扩展名>`。文件上传后即可公开读取，运营人员应只上传已获准公开的素材。档案发布仍执行原有合规审核。
+
+`app.media.public-storage` 下可配置 `provider`、`local-root`、`public-base-url`、`image-max-size` 和 `video-max-size`。生产环境必须提供无凭据的绝对 HTTPS 基址，例如同站部署可设为 `https://www.example.org/api/v1/public/media`。切换至 CDN 或对象存储时，注册实现 `com.studentunion.media.PublicObjectStorage` 的 Bean，并将公开源站指向独占的 Bucket。实现要求与接入示例见[公开对象存储与表单上传](docs/ARCHITECTURE.md#公开对象存储与表单上传)。
 
 ### 注册保护与代理
 

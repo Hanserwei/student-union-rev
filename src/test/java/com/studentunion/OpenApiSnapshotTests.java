@@ -64,6 +64,24 @@ class OpenApiSnapshotTests {
                 .containsExactlyInAnyOrder("expectedVersion", "file", "mediaType", "sortOrder");
     }
 
+    @Test
+    @DisplayName("独立公开上传使用管理会话和 CSRF，表单仅强制提交主文件与媒体类型")
+    void publicUploadContract() {
+        JsonNode path = PATHS.required("/api/v1/admin/media/public");
+        assertThat(path.has("parameters")).isFalse();
+        JsonNode post = path.required("post");
+        assertThat(post.required("security").required(0).propertyNames()).containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
+        assertThat(post.required("responses").propertyNames()).contains("201", "400", "401", "403", "409", "413", "503");
+        JsonNode body = post.required("requestBody");
+        assertThat(body.required("required").asBoolean()).isTrue();
+        JsonNode form = body.required("content").required("multipart/form-data").required("schema");
+
+        assertThat(form.required("required").valueStream().map(JsonNode::asString))
+                .containsExactlyInAnyOrder("file", "mediaType");
+        assertThat(form.required("properties").required("thumbnail").required("format").asString()).isEqualTo("binary");
+        assertThat(form.required("properties").required("usage").required("default").asString()).isEqualTo("LISTING_PUBLIC");
+    }
+
     @ParameterizedTest
     @CsvSource({
             "/api/v1/review/cities/{cityCode}/listings/{listingId}/real-shots/{mediaId}/{variant},video/mp4",

@@ -16,6 +16,7 @@ import com.studentunion.catalog.domain.CatalogPath;
 import com.studentunion.catalog.domain.CatalogValues;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 城市专题保存入口资料、规则标签和手工选入项。读取成员时仍须逐条检查档案的公开资格。 */
@@ -64,7 +65,7 @@ public final class ListingCollection extends AuditedAggregate {
     public void configure(String title, String description, @Nullable String coverUrl, int sortOrder) {
         CatalogValues.required(title, "标题");
         Objects.requireNonNull(description, "专区说明");
-        @Nullable String safeCover = CatalogValues.optionalUrl(coverUrl);
+        @Nullable String safeCover = PublicMediaUrl.optional(coverUrl);
         CatalogValues.order(sortOrder);
         this.title = title;
         this.description = description;

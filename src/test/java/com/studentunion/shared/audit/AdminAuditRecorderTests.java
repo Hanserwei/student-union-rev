@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.domain.PublicMediaUsage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -21,6 +22,8 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 @DisplayName("管理审计字段白名单")
 class AdminAuditRecorderTests {
+    private static final String PUBLIC_KEY = "content-cover/2026/07/5aed1f02-7f23-4350-89ee-d255533b0314.png";
+
     static Stream<Arguments> permitted() {
         return Stream.of(
                 Arguments.of("accountStatus", "SUSPENDED"), Arguments.of("roles", Set.of(ActorRole.REVIEWER)),
@@ -35,7 +38,10 @@ class AdminAuditRecorderTests {
                 Arguments.of("publicationId", UUID.randomUUID()), Arguments.of("purgedExpiredCount", 0),
                 Arguments.of("purgedOrphanCount", 1L), Arguments.of("resubmittedCount", 100),
                 Arguments.of("jobStatus", "PENDING"), Arguments.of("jobStatus", "PROCESSING"),
-                Arguments.of("jobStatus", "SUCCEEDED"), Arguments.of("jobStatus", "FAILED"));
+                Arguments.of("jobStatus", "SUCCEEDED"), Arguments.of("jobStatus", "FAILED"),
+                Arguments.of("usage", PublicMediaUsage.LISTING_PUBLIC), Arguments.of("mediaType", "IMAGE"),
+                Arguments.of("objectKey", PUBLIC_KEY), Arguments.of("thumbnailObjectKey", PUBLIC_KEY),
+                Arguments.of("sizeBytes", 10L), Arguments.of("thumbnailSizeBytes", 10L));
     }
 
     @ParameterizedTest
@@ -66,7 +72,10 @@ class AdminAuditRecorderTests {
                 Arguments.of("jobId", UUID.randomUUID().toString()), Arguments.of("publicationId", 42),
                 Arguments.of("jobStatus", "READY"), Arguments.of("purgedExpiredCount", -1L),
                 Arguments.of("purgedOrphanCount", -1), Arguments.of("resubmittedCount", 1.0),
-                Arguments.of("serializedEvent", "{}"), Arguments.of("objectKey", "private"));
+                Arguments.of("serializedEvent", "{}"), Arguments.of("objectKey", "private"),
+                Arguments.of("thumbnailObjectKey", "../" + PUBLIC_KEY), Arguments.of("usage", "other"),
+                Arguments.of("mediaType", "PRIVATE_REVIEW_EVIDENCE"), Arguments.of("sizeBytes", 0L),
+                Arguments.of("thumbnailSizeBytes", -1L));
     }
 
     @ParameterizedTest

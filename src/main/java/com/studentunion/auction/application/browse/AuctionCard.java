@@ -10,7 +10,7 @@ import com.studentunion.auction.domain.AuctionStatus;
  *
  * @param id 大厅卡片所指向的拍卖场次标识
  * @param title 向会员展示的拍卖场次标题，必须含非空白文字
- * @param coverUrl 场次封面的 HTTPS 地址，未设置封面时为空
+ * @param coverUrl 场次封面的公开媒体地址，未设置封面时为空
  * @param startingPrice 首次出价允许的最低整数积分，必须大于零
  * @param minBidIncrement 已有出价后每次必须增加的最少整数积分，必须大于零
  * @param highestBidAmount 本场已接受的最高报价，单位为整数积分，尚无出价时为空

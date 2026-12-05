@@ -128,6 +128,18 @@ class ListingAggregatePersistenceTests {
     }
 
     @Test
+    @DisplayName("数据库禁止将本站公开对象写入会员实拍行")
+    void refusesManagedPublicUrlForMemberMedia() {
+        UUID listing = listings.save(draft()).id();
+        String url = "/api/v1/public/media/listing-public/2026/12/87bec9ad-102a-4f63-8289-da549e5c16af.png";
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                INSERT INTO listing_media(listing_id, access_level, media_type, url)
+                VALUES (?, 'MEMBER_ONLY', 'IMAGE', ?)
+                """).params(listing, url).update()).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     @DisplayName("数据库拒绝把审核凭证写入档案媒体表")
     void databaseRejectsPrivateEvidence() {
         UUID listing = listings.save(draft()).id();

@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.incentive.application.activity.ActivityCard;
 import com.studentunion.incentive.application.activity.ActivityDetail;
 import com.studentunion.incentive.application.activity.ActivityQueries;
-import com.studentunion.shared.domain.ExternalUrl;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -68,7 +68,7 @@ class ActivityReader implements ActivityQueries {
     private static ActivityCard card(ResultSet rs) throws SQLException {
         @Nullable String url = rs.getString("cover_url");
         return new ActivityCard(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("summary"),
-                url == null ? null : new ExternalUrl(url).value(), rs.getTimestamp("starts_at").toInstant(),
+                PublicMediaUrl.optional(url), rs.getTimestamp("starts_at").toInstant(),
                 rs.getTimestamp("ends_at").toInstant());
     }
 }

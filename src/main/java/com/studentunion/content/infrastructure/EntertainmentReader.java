@@ -18,12 +18,12 @@ import com.studentunion.content.application.view.editorial.EntertainmentCard;
 import com.studentunion.content.application.view.editorial.EntertainmentChannel;
 import com.studentunion.content.application.view.editorial.EntertainmentDetail;
 import com.studentunion.content.application.view.editorial.MediaView;
-import com.studentunion.content.domain.EditorialText;
 import com.studentunion.content.domain.entertainment.EntertainmentCategory;
 import com.studentunion.content.domain.entertainment.EntertainmentMediaType;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
 /** 分城娱乐栏目的读取适配器，精选与普通流使用完全相同的分类和可见性边界。 */
@@ -90,7 +90,7 @@ public class EntertainmentReader {
     private static EntertainmentCard card(ResultSet rs) throws SQLException {
         return new EntertainmentCard(rs.getObject("id", UUID.class),
                 EntertainmentCategory.valueOf(rs.getString("category")), rs.getString("title"),
-                rs.getString("summary"), EditorialText.optionalUrl(rs.getString("cover_url")),
+                rs.getString("summary"), PublicMediaUrl.optional(rs.getString("cover_url")),
                 rs.getBoolean("featured"), rs.getTimestamp("published_at").toInstant());
     }
 }

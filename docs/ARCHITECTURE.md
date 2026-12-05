@@ -195,11 +195,49 @@ app:
 
 ### 审计与私有素材
 
-后台审计使用 `admin_audit_log`。应用服务在业务事务内追加操作者 UUID、当时角色、目标、城市、原因、UTC 时间与服务端请求标识。可使用响应头 `X-Request-Id` 对照审计的 `traceId`。结构化详情仅接纳已定义的版本、状态、审核标志和 UUID。报告审核决策流水与通用审计在同一事务提交，失败或回滚的操作不会产生成功记录。PostgreSQL 触发器对历史行的 UPDATE 和 DELETE 返回 SQLSTATE `23514`。全站、目标及操作者时间线分别使用独立索引，检索按发生时间和 UUID 倒序分页，时间边界为 `[from, to)`。
+后台审计使用 `admin_audit_log`。应用服务在业务事务内追加操作者 UUID、当时角色、目标、城市、原因、UTC 时间与服务端请求标识。可使用响应头 `X-Request-Id` 对照审计的 `traceId`。结构化详情按字段校验值域，例如版本、审核标志、UUID 和服务端生成的公开对象键。报告审核决策流水与通用审计在同一事务提交，失败或回滚的操作不会产生成功记录。PostgreSQL 触发器对历史行的 UPDATE 和 DELETE 返回 SQLSTATE `23514`。全站、目标及操作者时间线分别使用独立索引，检索按发生时间和 UUID 倒序分页，时间边界为 `[from, to)`。
 
 会员实拍原件位于 `app.catalog.member-media-root` 下的服务端 UUID 目录。签名检测允许 JPEG、PNG、WebP、GIF 图片和 MP4、WebM 视频，缩略图只接受图片。默认图片上限为 10 MB、视频为 50 MB，应用配置分别为 `app.catalog.member-image-limit` 和 `app.catalog.member-video-limit`。Servlet 单文件及请求总上限可通过 `APP_MULTIPART_MAX_FILE_SIZE` 和 `APP_MEDIA_MAX_REQUEST_SIZE` 调整。上传使用临时文件与原子移动，数据库回滚后清理新文件。删除操作在数据库提交后清理原件和缩略图。
 
 审核员可在发布前预览所属城市档案的会员实拍，响应带 `Cache-Control: no-store`。增删实拍、整包修订及改号均使原核验结论失效。核验需要成年、合法及发布授权三项人工确认，发布仍需单独提交。营业状态可独立修改。撤销核验立即撤下公开档案，已发布报告则从 C 端公开报告查询中消失。标签运营在写入编码、名称和说明时检查低龄语义。专区手工选入在保存前逐项验证档案的所属城市。
+
+### 公开对象存储与表单上传
+
+`media` 根包公开 `PublicObjectStorage`、`PublicObjectUpload` 和 `StoredPublicObject`。管理端通过 `POST /api/v1/admin/media/public` 上传获准公开的文件。请求须持 ADMIN 会话并回传 SPA CSRF，忽略城市头，可在档案创建前调用。服务按声明的 `mediaType` 探测文件头并核对实际字节数。主件和缩略图各自按核验格式确定 MIME 和扩展名。`usage` 从枚举映射为目录，例如 `LISTING_PUBLIC` 对应 `listing-public`。对象键由服务端生成，格式为 `<用途>/<UTC年>/<月>/<随机UUID>.<扩展名>`。
+
+`put(command)` 同步消费输入流，写入准确的 Content-Type 和长度，按键原子创建，仅在完整发布后返回同一对象键及公开地址。冲突返回 409，存储不可用返回 503。输入格式不符返回 400，超量返回 413。Servlet 层默认单文件 50 MiB、整请求 61 MiB。提高业务大小上限时应同步调整 Servlet 和反向代理限制，为缩略图及 multipart 分隔符留足空间。
+
+| 访问级别 | 存储和读取边界 |
+| --- | --- |
+| PUBLIC | `PublicObjectStorage` 使用独占的公开 Bucket 或目录。已上传文件可通过公开源站访问。 |
+| MEMBER_ONLY | `MemberMediaStorage` 使用会员实拍私有目录。读取时检查当前会话与档案可见性。 |
+| PRIVATE_REVIEW_EVIDENCE | `BinaryObjectStorage` 使用独立私有凭证目录。读取预览要求报告归属、当前审核权限及城市授权。 |
+
+本地默认使用 `provider=local`，根目录为 `./var/public-media`。服务账户应独占目录写权限，文件系统须支持硬链接。启动时核对公开根与两个私有根的实际位置，拒绝重叠。写入先在同一文件系统完成暂存，再以唯一键发布。只读 GET 对键执行完整白名单校验并拒绝符号链接。响应支持 Range，发送准确的媒体类型、`X-Content-Type-Options: nosniff` 及一年不可变公开缓存。GET 和 HEAD 的独立无状态安全链使缓存响应不携带 CSRF 或会话 Cookie。反代可将流量转发给这个端点。
+
+`shared.domain.PublicMediaUrl` 接受无凭据的绝对 HTTPS 地址和上述严格格式的本站路径。档案 PUBLIC 媒体、CMS 公开素材、专区、活动和竞拍封面可直接保存回执地址。默认本地地址为 `/api/v1/public/media/<对象键>`。设置 `public-base-url` 后，本地适配器在基址后追加对象键。`prod` 启动时要求明确提供 HTTPS 基址，基址含凭据、查询或片段会导致配置绑定失败。
+
+#### 接入外部适配器
+
+为 R2、S3、OSS 或 COS 新建适配器，实现两个方法并注册 `PublicObjectStorage` Bean。厂商 SDK 和凭据只进入适配器。将 `put` 映射为仅当键不存在时创建，`delete` 在键缺失时也成功。适配器返回可匿名长期读取的 HTTPS 地址，回执禁止用户凭据、查询和片段。存储凭据仅由适配器持有。以下为注册自定义 R2 实现后的部署示例。
+
+```yaml
+app:
+  media:
+    public-storage:
+      provider: r2
+      public-base-url: https://media.example.org
+      image-max-size: 10MB
+      video-max-size: 50MB
+```
+
+部署方可用 `@ConditionalOnProperty(prefix = "app.media.public-storage", name = "provider", havingValue = "r2")` 选择自己的 Bean。内置配置用 `@ConditionalOnMissingBean(PublicObjectStorage.class)` 提供本地实现。启用外部实现时，公开文件由对应源站或 CDN 提供，本地 GET 路由随本地适配器退出。指定非本地 provider 却缺少实现时启动失败。Controller 和使用回执的业务模块共享同一个接口契约。
+
+#### 审计与孤立文件
+
+成功上传写入一条 `admin_audit_log`，模块为 `media`，动作为 `PUBLIC_MEDIA_UPLOADED`。操作者、请求 traceId、用途、媒体类型、原件和可选缩略图的对象键及字节数可用于盘点。审计短事务在文件写完后提交。后续缩略图校验、写入或审计失败，服务对本次已创建的键逐个调用幂等删除。清理失败会记录请求标识和对象键，便于重试。
+
+运营人员关闭表单后，成功上传的对象可能尚未被任何业务记录引用。后续治理可以用存储清单与上传审计定位超过宽限期的对象，和各业务模块公开的引用清单核对，先生成待清理报告。执行删除前应再次核对草稿、已发布记录及缩略图引用，记录删除结果。对进程中断留下的未审计对象同样以存储清单盘点。当前交付只执行本次失败上传的补偿删除。
 
 ### HTTP 接口清单
 
@@ -212,6 +250,7 @@ app:
 | 行政区 | `GET`、`POST /admin/regions/cities/{cityCode}/districts`，`PUT /admin/regions/cities/{cityCode}/districts/{districtId}` |
 | 档案资料 | `GET`、`POST /admin/listings`，`GET`、`PUT /admin/listings/{listingId}` |
 | 档案运营 | 在 `/admin/listings/{listingId}` 下使用 `PATCH /availability`，`POST /rename`、`/aliases`、`/publish`、`/unpublish`，以及 `DELETE /aliases/{aliasCode}` |
+| 公开素材 | `POST /admin/media/public` 上传主件和可选缩略图，201 返回表单地址与对象键 |
 | 会员实拍 | `POST /admin/listings/{listingId}/real-shots` 使用 multipart，`DELETE /admin/listings/{listingId}/real-shots/{mediaId}` 以查询参数传版本 |
 | 标签字典 | `GET`、`POST /admin/tag-groups`，`PUT /admin/tag-groups/{groupId}`，`POST /admin/tags`，`PUT /admin/tags/{tagId}` |
 | 专区 | `GET`、`POST /admin/collections`，`GET`、`PUT /admin/collections/{collectionId}`，`POST /admin/collections/{collectionId}/publish` 或 `/unpublish` |

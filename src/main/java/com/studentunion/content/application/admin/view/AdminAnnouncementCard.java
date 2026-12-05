@@ -16,7 +16,7 @@ import com.studentunion.content.domain.announcement.AnnouncementCategory;
  * @param category 公告的编辑分类，用于区分官方公告、新人发布和周报
  * @param title 向读者展示的稿件标题
  * @param summary 列表卡片展示的稿件摘要
- * @param thumbnailUrl 公告卡片预览图的 HTTPS 地址，空值表示未配置预览图
+ * @param thumbnailUrl 公告卡片预览图的公开媒体地址，空值表示未配置预览图
  * @param sourceName 公告卡片公开展示的发布来源名称
  * @param sourceAvatarUrl 发布来源头像的 HTTPS 地址，空值表示未设置头像
  * @param pinned 公告是否优先于普通公告展示

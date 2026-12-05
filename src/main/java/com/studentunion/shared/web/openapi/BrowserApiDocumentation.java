@@ -62,7 +62,14 @@ final class BrowserApiDocumentation {
         });
         if (method == HttpMethod.GET && path.startsWith("/api/v1/review/")
                 && (path.endsWith("/real-shots/{mediaId}/{variant}") || path.endsWith("/evidences/{assetId}/content"))) {
-            documentReviewPreview(operation);
+            documentFileRead(operation, "no-store", "已授权的文件片段");
+        }
+        if (method == HttpMethod.GET && "getLocalPublicMedia".equals(operation.getOperationId())) {
+            documentFileRead(operation, "max-age=31536000, public, immutable", "公开文件片段");
+            var nosniff = new Header().schema(new StringSchema().example("nosniff"));
+            operation.getResponses().get("200").addHeaderObject("X-Content-Type-Options", nosniff);
+            operation.getResponses().get("206").addHeaderObject("X-Content-Type-Options", nosniff);
+            problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
         }
         if (method == HttpMethod.GET && path.equals("/api/v1/public/ping")) {
             operation.getResponses().get("200").addHeaderObject("X-XSRF-TOKEN", new Header()
@@ -109,8 +116,13 @@ final class BrowserApiDocumentation {
                     .description("再次尝试注册前应等待的秒数").schema(new IntegerSchema().format("int64")));
         }
         if (method == HttpMethod.POST && (path.endsWith("/media/review-evidences")
-                || path.equals("/api/v1/admin/listings/{listingId}/real-shots"))) {
+                || path.equals("/api/v1/admin/listings/{listingId}/real-shots")
+                || path.equals(AdminWriteDocumentation.PUBLIC_UPLOAD))) {
             problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+        }
+        if (path.equals(AdminWriteDocumentation.PUBLIC_UPLOAD)) {
+            operation.getRequestBody().setRequired(true);
+            problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
         }
         if (method == HttpMethod.PUT && path.equals("/api/v1/me/avatar")) {
             operation.getRequestBody().setRequired(true);
@@ -120,15 +132,15 @@ final class BrowserApiDocumentation {
     }
 
     /** MVC 根据 Range 返回完整资源或字节区间，两种响应共用端点实际声明的媒体类型。 */
-    private static void documentReviewPreview(Operation operation) {
+    private static void documentFileRead(Operation operation, String cacheControl, String rangeDescription) {
         ApiResponse full = operation.getResponses().get("200");
         Content binary = full.getContent();
         binary.values().forEach(media -> media.setSchema(new StringSchema().format("binary")));
-        var cache = new Header().schema(new StringSchema().example("no-store"));
+        var cache = new Header().schema(new StringSchema().example(cacheControl));
         full.addHeaderObject("Cache-Control", cache);
         operation.addParametersItem(new HeaderParameter().name("Range").schema(new StringSchema())
                 .description("可选字节范围，如 bytes=0-1023。"));
-        operation.getResponses().addApiResponse("206", new ApiResponse().description("已授权的文件片段")
+        operation.getResponses().addApiResponse("206", new ApiResponse().description(rangeDescription)
                 .content(binary).addHeaderObject("Cache-Control", cache)
                 .addHeaderObject("Content-Range", new Header().schema(new StringSchema())));
     }

@@ -22,6 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.PublicMediaUrl;
+import com.studentunion.shared.domain.PublicMediaUsage;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
 /** 将服务端操作快照追加至调用方事务。业务保存、决策流水及审计记录共同提交或回滚。 */
@@ -76,6 +78,11 @@ public class AdminAuditRecorder {
         boolean valid = switch (key) {
             case "version" -> value instanceof Long || value instanceof Integer;
             case "mediaId", "eventId", "ledgerEntryId", "winnerUserId", "jobId", "publicationId" -> value instanceof UUID;
+            case "usage" -> value instanceof PublicMediaUsage;
+            case "mediaType" -> named(name, "IMAGE", "VIDEO");
+            case "objectKey", "thumbnailObjectKey" ->
+                    value instanceof String objectKey && PublicMediaUrl.isObjectKey(objectKey);
+            case "sizeBytes", "thumbnailSizeBytes" -> value instanceof Long size && size > 0;
             case "pinned", "enabled", "complianceVerified", "evidenceVerified", "authorizedMediaBonus" -> value instanceof Boolean;
             case "publishStatus", "complianceStatus", "availabilityStatus" ->
                     named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",

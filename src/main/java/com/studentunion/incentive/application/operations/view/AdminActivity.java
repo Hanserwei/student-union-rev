@@ -14,7 +14,7 @@ import com.studentunion.incentive.domain.activity.ActivityPublication;
  * @param title 运营活动展示给会员的非空白标题
  * @param summary 会员在活动列表中看到的活动摘要
  * @param body 活动详情向会员展示的完整活动说明
- * @param coverUrl 活动展示封面的 HTTPS 地址，未设置封面时为空
+ * @param coverUrl 活动展示封面的公开媒体地址，未设置封面时为空
  * @param startsAt 活动生效的 UTC 起始时刻，包含该时刻
  * @param endsAt 活动失效的 UTC 截止时刻，不包含该时刻，必须晚于起点
  * @param publishStatus 活动当前的发布决定，仅已发布且在生效窗口内的活动对会员可见

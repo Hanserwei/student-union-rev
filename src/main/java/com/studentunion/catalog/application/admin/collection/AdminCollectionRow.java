@@ -15,7 +15,7 @@ import com.studentunion.catalog.domain.collection.RuleMode;
  * @param slug 所属城市内唯一的专区路径段，供公开详情导航
  * @param title 面向访客展示的专区标题
  * @param description 专区入口及详情中展示的专题说明
- * @param coverUrl 专区封面的公开 HTTPS 地址，未配置时为空
+ * @param coverUrl 专区封面的公开媒体地址，未配置时为空
  * @param ruleMode 专区成员的选取方式，可按标签规则、手工选入或合并两种来源
  * @param sortOrder 专区入口的非负展示顺序，数值越小越靠前
  * @param publishStatus 工作台记录的发布状态，区分草稿、已发布及已撤下

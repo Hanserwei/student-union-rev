@@ -19,7 +19,7 @@ import com.studentunion.content.domain.entertainment.EntertainmentMedia;
  * @param title 向读者展示的稿件标题
  * @param summary 列表卡片展示的稿件摘要
  * @param body 文章的 CommonMark 正文，链接和图片地址须使用 HTTPS
- * @param coverUrl 稿件封面的 HTTPS 地址，空值表示未配置封面
+ * @param coverUrl 稿件封面的公开媒体地址，空值表示未配置封面
  * @param featured 是否将文章列入所属城市的精选区
  * @param media 文章的有序图片与视频素材，省略时保存空列表
  * @param externalLinks 文章的有序 HTTPS 站外导航，省略时保存空列表

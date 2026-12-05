@@ -20,6 +20,7 @@ import com.studentunion.content.domain.announcement.AnnouncementCategory;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
 /** 公告信息流与详情共用城市、发布状态和生效时间条件。 */
@@ -59,7 +60,7 @@ public class AnnouncementReader {
                     return new AnnouncementDetail(id, card.category(), card.title(), card.summary(),
                             card.thumbnailUrl(), card.sourceName(), card.sourceAvatarUrl(), card.pinned(),
                             card.pinOrder(), card.publishedAt(), card.isNew(),
-                            EditorialText.optionalUrl(rs.getString("cover_url")), rs.getString("body"),
+                            PublicMediaUrl.optional(rs.getString("cover_url")), rs.getString("body"),
                             List.of((String[]) rs.getArray("topics").getArray()),
                             List.of((String[]) rs.getArray("referenced_listing_codes").getArray()), links(id));
                 }).optional().orElseThrow(() -> new ResourceNotFoundException("公告不存在"));
@@ -74,7 +75,7 @@ public class AnnouncementReader {
         Instant publishedAt = rs.getTimestamp("published_at").toInstant();
         return new AnnouncementCard(rs.getObject("id", UUID.class),
                 AnnouncementCategory.valueOf(rs.getString("category")), rs.getString("title"), rs.getString("summary"),
-                EditorialText.optionalUrl(rs.getString("thumbnail_url")), rs.getString("source_name"),
+                PublicMediaUrl.optional(rs.getString("thumbnail_url")), rs.getString("source_name"),
                 EditorialText.optionalUrl(rs.getString("source_avatar_url")), rs.getBoolean("pinned"),
                 rs.getInt("pin_order"), publishedAt, Announcement.isNew(publishedAt, now));
     }

@@ -15,7 +15,7 @@ import com.studentunion.auction.domain.AuctionStatus;
  * @param itemDescription 向参拍会员展示的拍品说明正文
  * @param rulesText 运营方随场次发布的竞价规则说明
  * @param noticeText 会员参与出价前可阅读的场次须知
- * @param coverUrl 场次封面的 HTTPS 地址，未设置封面时为空
+ * @param coverUrl 场次封面的公开媒体地址，未设置封面时为空
  * @param rules 决定起拍价、加价步长、延时和中标资格的场次规则
  * @param status 拍卖场次的生命周期状态，决定能否开放出价或办理交割
  * @param startsAt 允许开始出价的 UTC 时刻，包含该时刻
