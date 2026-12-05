@@ -69,7 +69,7 @@ flowchart LR
 
 ## Web 与安全
 
-- `shared.web.city` 管理城市上下文，依次使用 `X-City-Code`、配置的请求域名映射、`app.default-city`。域名统一按小写处理并移除末尾点号，应用默认禁用代理转发头解析，显式启用 Tomcat 原生解析时需把内部代理收窄到入口地址。显式传入格式错误的城市代码返回 HTTP 400。城市值作用于当前 Servlet 分派线程，异步任务显式传递所需城市，异步重新分派由过滤器重新绑定。城市代码属于路由输入，服务端仍须独立校验跨地区访问权限。
+- `shared.web.city` 管理城市上下文，依次使用 `X-City-Code`、配置的请求域名映射、`app.default-city`。域名统一按小写处理并移除末尾点号，应用默认设置 `server.request.header.forwarded.strategy=none`，禁用代理转发头解析，选择 `web-server` 启用 Tomcat 解析时须将内部代理收窄到受信任的入口地址。显式传入格式错误的城市代码返回 HTTP 400。城市值作用于当前 Servlet 分派线程，异步任务显式传递所需城市，异步重新分派由过滤器重新绑定。城市代码属于路由输入，服务端仍须独立校验跨地区访问权限。
 - `shared.web.trace.RequestIdFilter` 在城市及安全过滤器之前建立服务端 UUID，异步重新分派复用同一标识。API 错误由 `shared.web.problem` 统一输出 `application/problem+json` 和 RFC 9457。扩展字段包括 `code`、UTC `timestamp`、`traceId` 和 `fieldErrors`。响应头 `X-Request-Id` 与 `traceId` 一致，`instance` 使用 `urn:uuid:<traceId>`。内部异常细节保留在服务端日志，领域状态冲突通过 `ConflictException` 返回 HTTP 409。公开探针及其响应 DTO 位于 `shared.web.probe`。
 - `shared.security.SecurityConfig` 集中定义路由和方法级安全。公开接口为 `/api/v1/public/**`、`/actuator/health/**` 和 `/actuator/info`。Swagger UI 和 OpenAPI 文档仅在满足 `dev & !prod` 时放行。管理接口需要 `ROLE_ADMIN`，审核接口需要 `ROLE_REVIEWER` 或 `ROLE_ADMIN`，其余 `/api/v1/**` 需要认证。角色名及权限字符串由 `ActorRole` 统一维护。
 - 采用 `STATELESS` 安全策略，每次请求独立验证身份。保留浏览器 CSRF 防护，使用 Spring Security 的 `csrf.spa()` 配置 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 和 SPA 请求处理器。客户端通过安全的 GET 请求（例如公开探针）获取 `XSRF-TOKEN` Cookie，提交 POST、PUT、PATCH、DELETE 等请求时将 Cookie 值同时放入 `X-XSRF-TOKEN` 请求头。Cookie 方式保存 CSRF Token，无需创建 HttpSession。CSRF Token 仅用于跨站请求校验。

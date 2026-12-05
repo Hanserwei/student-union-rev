@@ -1,4 +1,8 @@
 spring:
+  config:
+    activate:
+      # 混合启用 prod 时，开发数据源、文档和 Cookie 策略都必须退出绑定。
+      on-profile: "dev & !prod"
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/student_union}
     username: ${DB_USERNAME:student_union}
@@ -10,11 +14,6 @@ springdoc:
   swagger-ui:
     enabled: true
 
----
-spring:
-  config:
-    activate:
-      on-profile: "dev & !prod"
 app:
   identity:
     session:

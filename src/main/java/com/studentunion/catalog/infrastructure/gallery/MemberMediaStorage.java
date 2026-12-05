@@ -47,7 +47,7 @@ public final class MemberMediaStorage {
         if (imageLimit < 0 || videoLimit < 0) {
             throw new IllegalArgumentException("实拍上传上限不能为负数");
         }
-        demo = environment.acceptsProfiles(Profiles.of("dev & seed & !prod"));
+        demo = environment.acceptsProfiles(Profiles.of("dev & seed & !prod & !test"));
     }
 
     /**

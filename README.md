@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。默认 Flyway 目录包含 V1 至 V17 的表结构和索引，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod` 并注入这三个变量。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V17 的表结构和索引，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -112,7 +112,7 @@ rm -f "$jar"
 
 每个应用进程默认允许每个来源 IP 在首次尝试后的 10 分钟内提交 10 次注册。成功、字段错误和挑战失败均计数。最多同时记录 10,000 个地址，达到容量时新地址须等待最早窗口结束。超过配额返回 429 `RATE_LIMITED`，`Retry-After` 给出等待秒数。`app.identity.registration-rate-limit` 下可配置 `max-attempts`、`window`、`max-addresses`。共享出口用户共用配额，多实例分别计数，重启进程会重置窗口。
 
-直连部署沿用 `server.forward-headers-strategy=none`，按 TCP 对端地址计数。单层 Nginx 与 Java 在同一受信任主机时，将 Java 绑定至 `127.0.0.1`，设 `server.forward-headers-strategy=native`、`server.tomcat.remoteip.internal-proxies=127.0.0.1/32`。在 Nginx 的 API 反代位置设置以下头，让容器取得实际连接地址，同时保留真实的 HTTPS 与主机信息。经过 CDN 或多级代理时须先在入口验证上游地址并恢复真实客户端地址。
+直连部署沿用 `server.request.header.forwarded.strategy=none`，按 TCP 对端地址计数。单层 Nginx 与 Java 在同一受信任主机时，将 Java 绑定至 `127.0.0.1`，设 `server.request.header.forwarded.strategy=web-server`、`server.tomcat.remoteip.internal-proxies=127.0.0.1/32`。在 Nginx 的 API 反代位置设置以下头，让容器取得实际连接地址，同时保留真实的 HTTPS 与主机信息。经过 CDN 或多级代理时须先在入口验证上游地址并恢复真实客户端地址。
 
 ```nginx
 proxy_set_header Host $host;

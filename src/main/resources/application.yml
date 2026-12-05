@@ -24,7 +24,10 @@ app:
   city-domains: {}
 
 server:
-  forward-headers-strategy: none
+  request:
+    header:
+      forwarded:
+        strategy: none
 
 management:
   endpoints:
