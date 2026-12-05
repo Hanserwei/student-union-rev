@@ -21,13 +21,13 @@ class ReportPinTests {
     private final UUID reviewer = UUID.randomUUID();
     private final Instant now = Instant.parse("2026-12-01T12:00:00Z");
     private final Report report = Report.submit(new CityCode("cd"), UUID.randomUUID(), null, true,
-            new ReportContent("本次场地参观安排清晰，预约过程顺利。", 4, 5, null, "25-34", null, null, List.of()), 0);
+            new ReportContent("本次场地参观安排清晰，预约过程顺利。", 4, 5, null, "25-34", null, null, List.of(), null), 0);
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @DisplayName("已审核且合规的报告支持置顶和取消置顶")
     void publicReport(boolean desired) {
-        report.approve(reviewer, true, false, now);
+        report.approve(reviewer, true, false, false, now, null, now);
         report.pin(!desired);
 
         report.pin(desired);
@@ -52,7 +52,7 @@ class ReportPinTests {
     @Test
     @DisplayName("撤销合规时清除置顶，后续任何置顶操作均被拒绝")
     void revoked() {
-        report.approve(reviewer, true, false, now);
+        report.approve(reviewer, true, false, false, now, null, now);
         report.pin(true);
         report.revokeCompliance(reviewer, "已撤回授权", now.plusSeconds(1));
 

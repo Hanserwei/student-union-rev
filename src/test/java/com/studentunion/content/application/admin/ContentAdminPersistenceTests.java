@@ -112,7 +112,7 @@ class ContentAdminPersistenceTests {
     @Test
     @DisplayName("问答整包修订替换关键词并返回草稿，带旧版本的发布不能覆盖新答案")
     void revisesFaq() {
-        ContentRevision draft = faqs.create(new FaqDraft("cd", "原问题", "原答案", null, null, 0, null));
+        ContentRevision draft = faqs.create(new FaqDraft("cd", "原问题", "原答案", "", List.of(), 0, null));
         ContentRevision published = faqs.publish(draft.id(), "cd", draft.version());
         ContentRevision revised = faqs.edit(draft.id(), new FaqDraft("cd", "新问题", "新答案", "站务",
                 List.of("指引"), 1, published.version()));

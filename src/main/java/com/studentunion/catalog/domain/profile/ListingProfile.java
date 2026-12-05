@@ -8,7 +8,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.annotation.PersistenceCreator;
 
 import com.studentunion.catalog.domain.CatalogValues;
 
@@ -18,16 +17,9 @@ public record ListingProfile(@NotBlank String stageName, @NotNull String landmar
         @Positive @Nullable Integer heightCm, @Nullable String weightDescription, @Nullable String cupDescription,
         @Nullable LocalDate publicVerifiedOn) {
 
-    /** 没有额外展示授权或历史属性时保留空值。 */
-    public ListingProfile(String stageName, String landmark, String profileSummary, @Nullable Integer age,
-            String serviceDescription, boolean verifiedBadge) {
-        this(stageName, landmark, profileSummary, age, serviceDescription, verifiedBadge, null, null, null, null);
-    }
-
     /**
      * @throws IllegalArgumentException 花名为空白或填报的年龄小于 18 岁
      */
-    @PersistenceCreator
     public ListingProfile {
         CatalogValues.required(stageName, "花名");
         Objects.requireNonNull(landmark, "地标");

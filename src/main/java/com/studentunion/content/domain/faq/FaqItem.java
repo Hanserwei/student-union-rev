@@ -7,7 +7,6 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.content.domain.EditorialText;
@@ -28,14 +27,7 @@ public final class FaqItem extends AuditedAggregate {
     private PublishStatus publishStatus;
     private Instant updatedAt;
 
-    /** 问题和解答必须可展示，未公开的修订不会进入关键词检索结果。 */
-    public FaqItem(UUID id, @Nullable CityCode cityCode, String question, String answer, int sortOrder,
-            PublishStatus publishStatus, Instant updatedAt) {
-        this(id, cityCode, question, answer, sortOrder, publishStatus, updatedAt, "", new String[0]);
-    }
-
-    /** 分类和关键词用于折叠标题与搜索。旧条目保留空分类。 */
-    @PersistenceCreator
+    /** 分类可以是空字符串，关键词可以是空数组，二者都参与已发布问答的检索。 */
     public FaqItem(UUID id, @Nullable CityCode cityCode, String question, String answer, int sortOrder,
             PublishStatus publishStatus, Instant updatedAt, String category, String[] keywords) {
         this.category = category.strip();

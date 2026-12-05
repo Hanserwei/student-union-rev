@@ -51,34 +51,34 @@ class AuctionRefundCapacityPersistenceTests extends AuctionAdminFixture {
     }
 
     @Test
-    @DisplayName("历史单场合计超出 Long 时详情展示精确数值，取消明确冲突且无部分退款")
-    void oversizedLegacyHolds() {
+    @DisplayName("单场冻结合计超出 Long 时详情展示精确数值，取消明确冲突且无部分退款")
+    void oversizedHolds() {
         open();
         UUID leader = member(Long.MAX_VALUE);
         long first = Long.MAX_VALUE / 2;
         bidding.placeBid(auctionId, leader, first);
         UUID challenger = member(Long.MAX_VALUE);
-        // V9 的单笔约束允许下列历史出价及冻结，它们合计超过新退款审计字段可表示的上限。
-        long historical = first + 100;
+        // 直接建立符合单笔约束的持仓，使其合计超出退款审计可表示的上限。
+        long secondBid = first + 100;
         UUID bidId = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO auction_bid(id,auction_id,bidder_user_id,bid_amount,incremental_freeze_amount,
                         triggered_extension_seconds,placed_at) VALUES (?,?,?,?,?,0,now())
-                """).params(bidId, auctionId, challenger, historical, historical).update();
+                """).params(bidId, auctionId, challenger, secondBid, secondBid).update();
         jdbc.sql("""
                 INSERT INTO auction_participant_hold(auction_id,user_id,highest_bid_amount,frozen_points,settlement_state)
                 VALUES (?,?,?,?,'HELD')
-                """).params(auctionId, challenger, historical, historical).update();
-        points.freezeForAuction(challenger, auctionId, bidId, historical, "auction-freeze:" + bidId);
+                """).params(auctionId, challenger, secondBid, secondBid).update();
+        points.freezeForAuction(challenger, auctionId, bidId, secondBid, "auction-freeze:" + bidId);
         jdbc.sql("UPDATE auction_session SET highest_bid_amount=?,highest_bidder_user_id=?,bid_count=2,version=version+1 WHERE id=?")
-                .params(historical, challenger, auctionId).update();
+                .params(secondBid, challenger, auctionId).update();
 
         AdminAuctionDetail detail = reads.detail(auctionId);
-        assertThat(detail.heldPointsTotal()).isEqualTo(BigInteger.valueOf(first).add(BigInteger.valueOf(historical)));
+        assertThat(detail.heldPointsTotal()).isEqualTo(BigInteger.valueOf(first).add(BigInteger.valueOf(secondBid)));
         assertThatThrownBy(() -> service.cancel(auctionId, detail.version(), "存量检查", admin))
                 .isInstanceOf(ConflictException.class);
         assertThat(reads.detail(auctionId).version()).isEqualTo(detail.version());
         assertThat(points.getStanding(leader).frozenPoints()).isEqualTo(first);
-        assertThat(points.getStanding(challenger).frozenPoints()).isEqualTo(historical);
+        assertThat(points.getStanding(challenger).frozenPoints()).isEqualTo(secondBid);
     }
 }

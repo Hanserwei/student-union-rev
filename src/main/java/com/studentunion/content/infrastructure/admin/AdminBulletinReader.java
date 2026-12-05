@@ -78,7 +78,7 @@ public class AdminBulletinReader {
                 List.copyOf(links), rs.getLong("version"));
     }
 
-    /** 模糊词按字面匹配问题、答案、分类及 V10 关键词，包括未发布问答。 */
+    /** 模糊词按字面匹配问题、答案、分类及关键词，包括未发布问答。 */
     public PageResult<AdminFaq> faqs(@Nullable String cityCode, @Nullable String category,
             @Nullable PublishStatus status, @Nullable String q, PageQuery page) {
         var query = new ContentPageQuery(jdbc, "faq_item", cityCode);

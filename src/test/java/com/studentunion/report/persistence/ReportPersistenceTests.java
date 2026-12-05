@@ -11,6 +11,8 @@ import org.springframework.http.MediaType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -27,6 +29,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.report.application.ReportReviews;
+import com.studentunion.report.application.review.ReviewEventView;
 import com.studentunion.report.application.ReviewReadService;
 import com.studentunion.report.application.ReportSubmissions;
 import com.studentunion.report.application.view.SubmissionReceipt;
@@ -34,6 +37,7 @@ import com.studentunion.report.domain.form.ReportContent;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.security.ReviewerCityFixture;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -49,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@SpringBootTest(properties = "app.review.reviewer-cities[00000000-0000-0000-0000-000000000099]=cd")
+@SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles({"dev", "test"})
 @Sql("/catalog/discovery.sql")
@@ -63,8 +67,8 @@ class ReportPersistenceTests {
 
     private static final UUID AUTHOR = UUID.fromString("00000000-0000-0000-0000-000000000011");
     private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-000000000022");
-    private static final CurrentUser REVIEWER = new CurrentUser("00000000-0000-0000-0000-000000000099",
-            Set.of(ActorRole.REVIEWER));
+    private static final UUID REVIEWER_ID = UUID.fromString("00000000-0000-0000-0000-000000000099");
+    private static final CurrentUser REVIEWER = new CurrentUser(REVIEWER_ID.toString(), Set.of(ActorRole.REVIEWER));
     private static final CityCode CITY = new CityCode("cd");
     private static final String DETAIL = "/api/v1/public/reports/{id}";
     private static final String LIST = "/api/v1/public/listings/A1/reports";
@@ -76,12 +80,13 @@ class ReportPersistenceTests {
     @Autowired MockMvc mvc;
 
     @BeforeEach
-    void prepareAuthors() {
+    void prepareAuthorsAndReviewer() {
         jdbc.sql("""
                 INSERT INTO user_account(id,username,display_name,avatar_url,invite_code,status)
                 VALUES (?, 'private-author', '公开笔名', 'https://example.org/author.jpg', 'AUTHOR', 'ACTIVE'),
                        (?, 'private-other', '另一位会员', NULL, 'OTHER', 'ACTIVE')
                 """).params(AUTHOR, OTHER).update();
+        ReviewerCityFixture.grant(jdbc, REVIEWER_ID, CITY);
     }
 
     @Test
@@ -99,9 +104,9 @@ class ReportPersistenceTests {
     @DisplayName("置顶旧报告优先；匿名作者彻底省略，实名作者仅有展示资料")
     void pinnedAndAnonymousProjection() throws Exception {
         UUID pinned = submit(AUTHOR, true);
-        reviews.approve(pinned, CITY, REVIEWER, true, false);
+        approve(pinned);
         UUID named = submit(AUTHOR, false);
-        reviews.approve(named, CITY, REVIEWER, true, false);
+        approve(named);
         long version = reviewReads.detail(pinned, CITY, REVIEWER).version();
         Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
@@ -132,7 +137,7 @@ class ReportPersistenceTests {
     @DisplayName("审核事务中写入决策流水及投递记录，回滚后一并消失")
     void recordsDecisionAndPublicationAtomically() {
         UUID id = submit(AUTHOR, false);
-        reviews.approve(id, CITY, REVIEWER, true, false);
+        approve(id);
 
         assertThat(jdbc.sql("SELECT decision FROM report_review_event WHERE report_id=?")
                 .param(id).query(String.class).single()).isEqualTo("APPROVE");
@@ -152,7 +157,7 @@ class ReportPersistenceTests {
     @DisplayName("档案下架后该档案的已通过报告不可再浏览")
     void hidesReportsOfWithdrawnListings() throws Exception {
         UUID id = submit(AUTHOR, false);
-        reviews.approve(id, CITY, REVIEWER, true, false);
+        approve(id);
         jdbc.sql("UPDATE listing SET publish_status='UNPUBLISHED' WHERE city_code='cd' AND display_code='A1'").update();
 
         mvc.perform(get(DETAIL, id)).andExpect(status().isNotFound());
@@ -163,8 +168,8 @@ class ReportPersistenceTests {
     @DisplayName("撤销合规即时清除公开详情和列表计数")
     void revokesPublicRead() throws Exception {
         UUID id = submit(AUTHOR, false);
-        reviews.approve(id, CITY, REVIEWER, true, false);
-        reviews.revokeCompliance(id, CITY, REVIEWER, "展示授权已撤回");
+        approve(id);
+        reviews.revokeCompliance(id, CITY, REVIEWER, "展示授权已撤回", reviewReads.detail(id, CITY, REVIEWER).version());
 
         mvc.perform(get(LIST)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));
@@ -175,7 +180,7 @@ class ReportPersistenceTests {
     @DisplayName("个人列表只读本人提交的报告和驳回原因")
     void ownerViewUsesSessionIdentity() throws Exception {
         UUID rejected = submit(AUTHOR, true);
-        reviews.reject(rejected, CITY, REVIEWER, "请补充授权材料");
+        reviews.reject(rejected, CITY, REVIEWER, "请补充授权材料", reviewReads.detail(rejected, CITY, REVIEWER).version());
         UUID unrelated = submit(OTHER, false);
 
         mvc.perform(get("/api/v1/me/reports").with(user(AUTHOR.toString()).roles(ActorRole.MEMBER.roleName())))
@@ -194,7 +199,8 @@ class ReportPersistenceTests {
         UUID id = submit(AUTHOR, false);
         CurrentUser unassigned = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
 
-        assertThatThrownBy(() -> reviews.approve(id, CITY, unassigned, true, false))
+        long version = reviewReads.detail(id, CITY, REVIEWER).version();
+        assertThatThrownBy(() -> reviews.approve(id, CITY, unassigned, true, false, false, null, null, version))
                 .isInstanceOf(ForbiddenException.class);
         assertThat(publicationCount(id)).isZero();
     }
@@ -203,8 +209,10 @@ class ReportPersistenceTests {
     @DisplayName("已获城市授权的审核员也不能审核异城同编号的报告")
     void limitsReviewToObjectCity() {
         UUID otherCityReport = submit(new CityCode("cq"), AUTHOR, false);
+        long version = jdbc.sql("SELECT version FROM report WHERE id=?")
+                .param(otherCityReport).query(Long.class).single();
 
-        assertThatThrownBy(() -> reviews.approve(otherCityReport, CITY, REVIEWER, true, false))
+        assertThatThrownBy(() -> reviews.approve(otherCityReport, CITY, REVIEWER, true, false, false, null, null, version))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -217,7 +225,8 @@ class ReportPersistenceTests {
         Instant checked = Instant.parse("2025-01-02T03:04:05Z");
 
         assertThat(reviewReads.detail(receipt.reportId(), CITY, REVIEWER).content()).isEqualTo(content);
-        reviews.approve(receipt.reportId(), CITY, REVIEWER, true, false, true, checked, "核验小组");
+        reviews.approve(receipt.reportId(), CITY, REVIEWER, true, false, true, checked, "核验小组",
+                reviewReads.detail(receipt.reportId(), CITY, REVIEWER).version());
 
         mvc.perform(get(DETAIL, receipt.reportId())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.weightLabel").value("55公斤"))
@@ -232,7 +241,7 @@ class ReportPersistenceTests {
     @DisplayName("按已通过和档案检索复查对象，撤销后可重建决策历史与当日工作量")
     void reviewHistoryAfterRevocation() throws Exception {
         UUID id = submit(AUTHOR, false);
-        reviews.approve(id, CITY, REVIEWER, true, false);
+        approve(id);
         long version = reviewReads.detail(id, CITY, REVIEWER).version();
         UUID listingId = reviewReads.detail(id, CITY, REVIEWER).listingId();
         Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
@@ -266,7 +275,7 @@ class ReportPersistenceTests {
     void staleVersionDoesNotPin() throws Exception {
         UUID id = submit(AUTHOR, false);
         long stale = reviewReads.detail(id, CITY, REVIEWER).version();
-        reviews.approve(id, CITY, REVIEWER, true, false);
+        approve(id);
         Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
         mvc.perform(patch("/api/v1/admin/reports/{id}/pin", id)
@@ -283,7 +292,7 @@ class ReportPersistenceTests {
     @DisplayName("在置顶命令里显式传入异城时统一返回 404")
     void wrongPinCity() throws Exception {
         UUID id = submit(AUTHOR, false);
-        reviews.approve(id, CITY, REVIEWER, true, false);
+        approve(id);
         long version = reviewReads.detail(id, CITY, REVIEWER).version();
         Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
@@ -294,6 +303,45 @@ class ReportPersistenceTests {
                 .andExpect(status().isNotFound());
 
         assertThat(auditActions(id)).containsExactly("REPORT_APPROVED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"approve", "reject", "revoke"})
+    @DisplayName("提交陈旧审核版本返回 409，决策、投递和审计记录均无新增")
+    void staleReviewDecision(String action) throws Exception {
+        UUID id = submit(AUTHOR, false);
+        if (action.equals("revoke")) {
+            approve(id);
+        }
+        long version = reviewReads.detail(id, CITY, REVIEWER).version();
+        List<String> previousActions = auditActions(id);
+        long previousPublications = publicationCount(id);
+        List<ReviewEventView> previousEvents = reviewReads.events(id, CITY, REVIEWER);
+        jdbc.sql("UPDATE report SET version=version+1 WHERE id=?").param(id).update();
+        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
+        String payload = action.equals("approve") ? """
+                {"adultVerified":true,"contentLawful":true,"publicationAuthorized":true,"evidenceVerified":false,
+                 "authorizedMediaBonus":false,"publicSignatureAuthorized":false,"expectedVersion":%d}
+                """ : """
+                {"reason":"审核依据已变化","expectedVersion":%d}
+                """;
+
+        mvc.perform(post("/api/v1/review/reports/{id}/{action}", id, action)
+                        .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())).cookie(token)
+                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
+                        .content(payload.formatted(version)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+        assertThat(reviewReads.detail(id, CITY, REVIEWER).version()).isEqualTo(version + 1);
+        assertThat(reviewReads.events(id, CITY, REVIEWER)).isEqualTo(previousEvents);
+        assertThat(publicationCount(id)).isEqualTo(previousPublications);
+        assertThat(auditActions(id)).isEqualTo(previousActions);
+    }
+
+    private void approve(UUID id) {
+        long version = reviewReads.detail(id, CITY, REVIEWER).version();
+        reviews.approve(id, CITY, REVIEWER, true, false, false, null, null, version);
     }
 
     private List<String> auditActions(UUID id) {
@@ -314,7 +362,7 @@ class ReportPersistenceTests {
 
     private UUID submit(CityCode city, UUID author, boolean anonymous) {
         var content = new ReportContent("当天体验的预约说明清晰，工作人员提前介绍了场地。", 4, 5,
-                null, "25-34", null, null, List.of("场地参观"));
+                null, "25-34", null, null, List.of("场地参观"), null);
         SubmissionReceipt receipt = submissions.submit(city, "A1", new CurrentUser(author.toString(),
                 Set.of(ActorRole.MEMBER)), anonymous, content, List.of());
         return receipt.reportId();

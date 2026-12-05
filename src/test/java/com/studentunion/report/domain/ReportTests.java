@@ -124,7 +124,7 @@ class ReportTests {
             Report report = submitted(AUTHOR, 1);
 
             assertThatExceptionOfType(ConflictException.class)
-                    .isThrownBy(() -> report.approve(REVIEWER, false, true, DECISION_TIME));
+                    .isThrownBy(() -> report.approve(REVIEWER, false, true, false, DECISION_TIME, null, DECISION_TIME));
             assertThat(report.reviewStatus()).isEqualTo(ReviewStatus.PENDING_REVIEW);
             assertThat(report.isPublic()).isFalse();
             assertThat(report.domainEvents()).isEmpty();
@@ -136,7 +136,7 @@ class ReportTests {
             Report report = submitted(AUTHOR, 0);
 
             assertThatExceptionOfType(ConflictException.class)
-                    .isThrownBy(() -> report.approve(REVIEWER, true, true, DECISION_TIME));
+                    .isThrownBy(() -> report.approve(REVIEWER, true, true, false, DECISION_TIME, null, DECISION_TIME));
             assertThat(report.domainEvents()).isEmpty();
         }
 
@@ -147,7 +147,7 @@ class ReportTests {
             @Nullable UUID author = guest ? null : AUTHOR;
             Report report = submitted(author, guest ? 0 : 1);
 
-            ReportReviewEvent decision = report.approve(REVIEWER, true, !guest, DECISION_TIME);
+            ReportReviewEvent decision = report.approve(REVIEWER, true, !guest, false, DECISION_TIME, null, DECISION_TIME);
 
             assertThat(report.isPublic()).isTrue();
             assertThat(report.reviewStatus()).isEqualTo(ReviewStatus.APPROVED);
@@ -171,11 +171,11 @@ class ReportTests {
         @DisplayName("重复审批不能为同一报告再次产生奖励事件")
         void refusesRepeatedApproval() {
             Report report = submitted(AUTHOR, 0);
-            report.approve(REVIEWER, true, false, DECISION_TIME);
+            report.approve(REVIEWER, true, false, false, DECISION_TIME, null, DECISION_TIME);
             report.clearEvents();
 
             assertThatExceptionOfType(ConflictException.class)
-                    .isThrownBy(() -> report.approve(REVIEWER, true, false, DECISION_TIME.plusSeconds(60)));
+                    .isThrownBy(() -> report.approve(REVIEWER, true, false, false, DECISION_TIME, null, DECISION_TIME.plusSeconds(60)));
             assertThat(report.domainEvents()).isEmpty();
         }
 
@@ -197,7 +197,7 @@ class ReportTests {
         @DisplayName("授权撤回后立即退出公开范围并保留撤销决策")
         void revocation() {
             Report report = submitted(AUTHOR, 1);
-            report.approve(REVIEWER, true, true, DECISION_TIME);
+            report.approve(REVIEWER, true, true, false, DECISION_TIME, null, DECISION_TIME);
             report.clearEvents();
             Instant revokedAt = DECISION_TIME.plusSeconds(100);
 
@@ -216,6 +216,6 @@ class ReportTests {
     }
 
     private static ReportContent content(String body, int valueRating, int recommendationRating, @Nullable String age) {
-        return new ReportContent(body, valueRating, recommendationRating, null, age, null, null, List.of());
+        return new ReportContent(body, valueRating, recommendationRating, null, age, null, null, List.of(), null);
     }
 }

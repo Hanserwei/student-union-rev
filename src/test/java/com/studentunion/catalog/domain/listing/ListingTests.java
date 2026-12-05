@@ -116,8 +116,16 @@ class ListingTests {
     @DisplayName("私有审核凭证不能加入档案媒体")
     void rejectsReviewEvidence() {
         assertThatThrownBy(() -> new ListingMedia(UUID.randomUUID(), AccessLevel.PRIVATE_REVIEW_EVIDENCE,
-                MediaType.IMAGE, "https://example.org/review", null, 0))
+                MediaType.IMAGE, "https://example.org/review", null, 0, false))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"https://example.org/original,", ",https://example.org/thumbnail"})
+    @DisplayName("会员实拍的原件与缩略图只能通过私有文件交付")
+    void rejectsPublicSourcesForMemberMedia(@Nullable String url, @Nullable String thumbnailUrl) {
+        assertThatThrownBy(() -> new ListingMedia(UUID.randomUUID(), AccessLevel.MEMBER_ONLY,
+                MediaType.IMAGE, url, thumbnailUrl, 0, true)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -162,10 +170,10 @@ class ListingTests {
     }
 
     private static ListingProfile profile(@Nullable Integer age) {
-        return new ListingProfile("示例", "文化中心", "公开资料", age, "服务说明", true);
+        return new ListingProfile("示例", "文化中心", "公开资料", age, "服务说明", true, null, null, null, null);
     }
 
     private static ListingOffer offer(int amount) {
-        return new ListingOffer(UUID.randomUUID(), "标准", amount, 1, null, 0);
+        return new ListingOffer(UUID.randomUUID(), "标准", amount, "CNY", 1, null, 0);
     }
 }

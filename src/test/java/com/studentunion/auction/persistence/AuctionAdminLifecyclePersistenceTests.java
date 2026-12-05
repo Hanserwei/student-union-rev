@@ -88,14 +88,14 @@ class AuctionAdminLifecyclePersistenceTests extends AuctionAdminFixture {
     }
 
     @Test
-    @DisplayName("旧持仓缺少出价凭据时全场取消失败，不会遗漏冻结或留下成功审计")
+    @DisplayName("持仓缺少出价凭据时全场取消失败，不会遗漏冻结或留下成功审计")
     void requireBidEvidenceForEveryRefund() {
         open();
         UUID first = member();
         UUID second = member();
         bidding.placeBid(auctionId, first, 200);
         bidding.placeBid(auctionId, second, 300);
-        // V9 允许孤立的 HELD。模拟升级前的数据缺口，其余持仓仍应随失败的操作原样保留。
+        // 数据库允许没有匹配出价的 HELD 持仓，取消事务应拒绝整场退款。
         jdbc.sql("DELETE FROM auction_bid WHERE auction_id=? AND bidder_user_id=?").params(auctionId, second).update();
         long version = reads.detail(auctionId).version();
 

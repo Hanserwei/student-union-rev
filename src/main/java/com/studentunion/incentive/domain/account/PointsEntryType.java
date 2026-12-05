@@ -4,8 +4,6 @@ package com.studentunion.incentive.domain.account;
 public enum PointsEntryType {
     /** 邀请绑定奖励。 */ REFERRAL_REWARD("REFERRAL", "邀请会员完成绑定"),
     /** 单篇通过的基础奖励。 */ REPORT_BASE("REPORT", "报告通过审核"),
-    /** 已核验凭证的附加奖励。 */ REPORT_EVIDENCE_BONUS("REPORT", "报告凭证核验通过"),
-    /** 累计通过篇数达到档位。 */ REPORT_MILESTONE_BONUS("REPORT", "达到报告篇数里程碑"),
     /** 已获授权公开的素材奖励，与私有凭证独立。 */ REPORT_MEDIA_BONUS("REPORT", "授权实拍奖励"),
     /** 本次报告按入账前信誉取得的额外积分。 */ REPORT_REPUTATION_BONUS("REPORT", "报告信誉加成"),
     /** 首次跨过信誉门槛。 */ REPUTATION_MILESTONE("REPUTATION", "达到信誉里程碑"),

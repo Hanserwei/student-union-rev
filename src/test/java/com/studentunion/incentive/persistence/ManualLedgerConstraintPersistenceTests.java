@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ActiveProfiles({"dev", "test"})
 @Transactional
 @Sql("/incentive/manual-ledger.sql")
-@DisplayName("V15 人工分录方向、余额底线与只追加约束")
+@DisplayName("人工分录方向、余额底线与只追加约束")
 class ManualLedgerConstraintPersistenceTests {
     @Container
     @ServiceConnection
@@ -60,7 +60,7 @@ class ManualLedgerConstraintPersistenceTests {
 
     @ParameterizedTest
     @CsvSource({"MANUAL_DEBIT,0,0", "MANUAL_DEBIT,1,0", "MANUAL_CREDIT,-1,0",
-            "MANUAL_CREDIT,0,0", "REPORT_APPROVED,-1,0", "MANUAL_DEBIT,-1,-1"})
+            "MANUAL_CREDIT,0,0", "REPORT_EVIDENCE_VERIFIED,-1,0", "MANUAL_DEBIT,-1,-1"})
     @DisplayName("信誉只有人工借记允许负差额，任何入账后余额均不得为负")
     void enforcesReputationChecks(String type, long delta, long after) {
         assertThatThrownBy(() -> jdbc.sql("""

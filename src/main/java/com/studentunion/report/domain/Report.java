@@ -164,20 +164,10 @@ public final class Report extends AuditedAggregate {
     }
 
     /**
-     * 核验成年资格、合法性与授权后通过待审报告，生成一次公开事件及私有决策流水。
-     * @throws ConflictException 报告非待审、合规未确认或无凭证却试图标记已核验
+     * 通过待审报告并生成审核流水和奖励事件。凭证核验、素材奖励分别记载，公开署名须经授权。
+     * @throws ConflictException 报告非待审、合规未确认或缺少可核验的凭证
+     * @throws BusinessException 核验时间晚于决策时间或公开署名不符合展示要求
      */
-    public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified, Instant now) {
-        return approve(reviewerId, complianceVerified, evidenceVerified, false, now);
-    }
-
-    /** 审核员独立确认自愿授权的奖励素材，私有证明图片本身不能触发实拍奖。 */
-    public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified,
-            boolean authorizedMediaBonus, Instant now) {
-        return approve(reviewerId, complianceVerified, evidenceVerified, authorizedMediaBonus, now, null, now);
-    }
-
-    /** 核验发生时间由审核员确认；展示署名仅能由已获授权的独立文案赋值。 */
     public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified,
             boolean authorizedMediaBonus, Instant verifiedAt, @Nullable String displayLabel, Instant now) {
         requirePending();

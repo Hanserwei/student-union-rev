@@ -1,5 +1,6 @@
 package com.studentunion.incentive.domain.activity;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.data.annotation.Id;
@@ -17,25 +18,22 @@ public final class IncentiveActivity extends AuditedAggregate {
 
     IncentiveActivity(UUID id, ActivityContent content, ActivityPublication publishStatus) {
         this.id = id;
-        this.content = content;
+        this.content = Objects.requireNonNull(content, "活动资料");
         this.publishStatus = publishStatus;
     }
 
     /** 创建尚未向会员开放的草稿。 */
     public static IncentiveActivity draft(ActivityContent content) {
-        content.validate();
         return new IncentiveActivity(UUID.randomUUID(), content, ActivityPublication.DRAFT);
     }
 
     /** 整包替换展示资料，拒绝非法链接或倒置的有效窗口。 */
     public void revise(ActivityContent revised) {
-        revised.validate();
-        content = revised;
+        content = Objects.requireNonNull(revised, "活动资料");
     }
 
-    /** 发布前重新核验存量草稿，避免旧的非 HTTPS 封面进入会员投影。 */
+    /** 发布后会员可在指定的生效窗口内查看活动。 */
     public void publish() {
-        content.validate();
         publishStatus = ActivityPublication.PUBLISHED;
     }
 

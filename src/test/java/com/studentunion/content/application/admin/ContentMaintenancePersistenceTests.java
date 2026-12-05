@@ -76,7 +76,7 @@ class ContentMaintenancePersistenceTests {
     @Test
     @DisplayName("停用城市可创建和修订草稿，问答详情返回新内容及版本")
     void preEditDisabledCity() throws Exception {
-        ContentRevision created = faqs.create(new FaqDraft("off", "原问题", "原答案", null, List.of(), 0, null));
+        ContentRevision created = faqs.create(new FaqDraft("off", "原问题", "原答案", "", List.of(), 0, null));
         ContentRevision revised = faqs.edit(created.id(), new FaqDraft("off", "新问题", "新答案", "站务",
                 List.of("站点"), 1, created.version()));
 
@@ -92,7 +92,7 @@ class ContentMaintenancePersistenceTests {
     @Test
     @DisplayName("停用城市已经备妥并发布的内容仍不可从 C 端读取")
     void hiddenUntilCityEnabled() {
-        ContentRevision created = faqs.create(new FaqDraft("off", "问题", "答案", null, List.of(), 0, null));
+        ContentRevision created = faqs.create(new FaqDraft("off", "问题", "答案", "", List.of(), 0, null));
         faqs.publish(created.id(), "off", created.version());
 
         assertThatThrownBy(() -> front.faqs(new CityCode("off"), null)).isInstanceOf(ResourceNotFoundException.class);
@@ -101,7 +101,7 @@ class ContentMaintenancePersistenceTests {
     @Test
     @DisplayName("预编辑仍须核对城市存在")
     void requiresExistingCity() {
-        var draft = new FaqDraft("unknown", "问题", "答案", null, List.of(), 0, null);
+        var draft = new FaqDraft("unknown", "问题", "答案", "", List.of(), 0, null);
 
         assertThatThrownBy(() -> faqs.create(draft)).isInstanceOf(ResourceNotFoundException.class);
     }

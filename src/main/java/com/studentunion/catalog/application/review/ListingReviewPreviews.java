@@ -49,7 +49,7 @@ public class ListingReviewPreviews {
             Listing listing = workspace.require(listingId, city);
             ListingMedia media = listing.media().stream()
                     .filter(item -> item.id().equals(mediaId) && item.accessLevel() == AccessLevel.MEMBER_ONLY)
-                    .filter(item -> !thumbnail || item.privateThumbnail() || item.thumbnailUrl() != null)
+                    .filter(item -> !thumbnail || item.privateThumbnail())
                     .findFirst().orElseThrow(() -> new ResourceNotFoundException("档案实拍不存在"));
             file = files.read(mediaId, thumbnail, media.mediaType().name());
         } catch (ForbiddenException | ResourceNotFoundException denied) {

@@ -19,7 +19,7 @@ class CatalogPathTests {
 
     private static final CityCode CITY = new CityCode("cd");
     private static final DistrictId DISTRICT = new DistrictId(UUID.randomUUID());
-    private static final ListingProfile PROFILE = new ListingProfile("示例", "河边", "测试", 23, "", false);
+    private static final ListingProfile PROFILE = new ListingProfile("示例", "河边", "测试", 23, "", false, null, null, null, null);
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "a b", ".", "..", "a/b", "a\\b", "a;b", "a%b", "a?b", "a#b", "a\nb"})

@@ -100,7 +100,7 @@ public class EvidenceLifecycle {
         ExpiredObject expired = found.get();
         objects.delete(expired.objectKey());
         objects.delete(BinaryObjectStorage.previewKey(expired.objectKey()));
-        // V6 规定未绑定私有资产必须保留 claim_token_hash。purged_at 永久阻断认领并保留审计关联。
+        // 未绑定私有资产的数据库约束要求保留 claim_token_hash。purged_at 永久阻断认领并保留审计关联。
         jdbc.sql("UPDATE media_asset SET purged_at=?, version=version+1 WHERE id=?").params(now, expired.id()).update();
         jdbc.sql("DELETE FROM media_processing_job WHERE asset_id=?").param(expired.id()).update();
         return true;

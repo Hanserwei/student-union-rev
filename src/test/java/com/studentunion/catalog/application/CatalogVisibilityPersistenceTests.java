@@ -172,7 +172,10 @@ class CatalogVisibilityPersistenceTests {
         void memberGallery() {
             List<MemberMediaDescriptor> gallery = queries.realShots(CD, "A1");
 
-            assertThat(gallery).extracting(MemberMediaDescriptor::mediaType).containsExactly("IMAGE");
+            assertThat(gallery).singleElement().satisfies(item -> {
+                assertThat(item.mediaType()).isEqualTo("IMAGE");
+                assertThat(item.hasThumbnail()).isTrue();
+            });
         }
 
         @Test

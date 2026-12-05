@@ -43,10 +43,10 @@ SELECT l.id, t.id FROM (VALUES
 ) pairs(code, tag) JOIN listing l ON l.display_code = pairs.code AND l.city_code = 'cd'
 JOIN tag t ON t.code = pairs.tag;
 
-INSERT INTO listing_media(listing_id, access_level, media_type, url, sort_order)
-SELECT l.id, x.level, 'IMAGE', x.url, x.ordering
-FROM (VALUES ('PUBLIC', 'https://media.example.org/public', 2),
-             ('MEMBER_ONLY', 'https://media.example.org/member', 0)) AS x(level,url,ordering)
+INSERT INTO listing_media(listing_id, access_level, media_type, url, sort_order, private_thumbnail)
+SELECT l.id, x.level, 'IMAGE', x.url, x.ordering, x.private_thumbnail
+FROM (VALUES ('PUBLIC', 'https://media.example.org/public', 2, false),
+             ('MEMBER_ONLY', NULL, 0, true)) AS x(level,url,ordering,private_thumbnail)
 CROSS JOIN listing l WHERE l.city_code = 'cd' AND l.display_code IN ('A1','H-P','H-U','H-R');
 
 INSERT INTO listing_code_alias(city_code, alias_code, listing_id)

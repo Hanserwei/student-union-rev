@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 import com.studentunion.shared.domain.ExternalUrl;
 import com.studentunion.shared.error.BusinessException;
 
-/** Telegram Login Widget 旧版协议验签器。签名覆盖原始字段值与字段名，身份来自已签名的数字 ID。 */
+/** Telegram Login Widget 请求验签器。签名覆盖原始字段值与字段名，身份来自已签名的数字 ID。 */
 @Component
 final class TelegramAuthVerifier {
     private static final Set<String> FIELDS = Set.of("id","auth_date","first_name","last_name","username","photo_url","hash");

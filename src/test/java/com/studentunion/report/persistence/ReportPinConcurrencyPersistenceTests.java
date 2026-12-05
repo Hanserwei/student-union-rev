@@ -63,9 +63,9 @@ class ReportPinConcurrencyPersistenceTests {
     @Test
     @DisplayName("基于同一快照同时置顶只提交一笔变更，另一请求返回 409")
     void concurrentPins() throws Exception {
-        var content = new ReportContent("本次场地指引交流顺利，信息完整。", 4, 5, null, "25-34", null, null, List.of());
+        var content = new ReportContent("本次场地指引交流顺利，信息完整。", 4, 5, null, "25-34", null, null, List.of(), null);
         UUID id = submissions.submit(CITY, "A1", CurrentUser.guest(), true, content, List.of()).reportId();
-        reviews.approve(id, CITY, ADMIN, true, false);
+        reviews.approve(id, CITY, ADMIN, true, false, false, null, null, reads.detail(id, CITY, ADMIN).version());
         long version = reads.detail(id, CITY, ADMIN).version();
         var start = new CountDownLatch(1);
         Cookie firstToken = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");

@@ -123,7 +123,7 @@ class ReportPublicAndSubmissionWebTests {
         @ValueSource(booleans = {false, true})
         @DisplayName("游客与认证会员提交均为待审，奖励资格仅授予会员")
         void submit(boolean loggedIn) throws Exception {
-            ReportContent content = new ReportContent(EXPERIENCE, 4, 5, null, "25-34", null, null, List.of());
+            ReportContent content = new ReportContent(EXPERIENCE, 4, 5, null, "25-34", null, null, List.of(), null);
             given(submissions.submit(CD, "A1", loggedIn ? MEMBER : CurrentUser.guest(), false, content, List.of()))
                     .willReturn(new SubmissionReceipt(ID, "A1", ReviewStatus.PENDING_REVIEW, loggedIn, 0, NOW));
             Cookie token = CsrfTestTokens.issue(mvc);

@@ -83,7 +83,7 @@ class ListingAggregatePersistenceTests {
         listing.replaceContacts(Set.of(new ListingContact(UUID.randomUUID(), ContactChannel.TELEGRAM,
                 "公开入口", "https://example.org/support", true, 0)));
         listing.replaceMedia(Set.of(new ListingMedia(UUID.randomUUID(), AccessLevel.MEMBER_ONLY, MediaType.IMAGE,
-                "https://example.org/album", null, 1)));
+                null, null, 1, false)));
         listing.replaceOffers(Set.of(new ListingOffer(UUID.randomUUID(), "标准档", 60, "CNY", 1, null, 0)));
         Instant at = Instant.parse("2026-01-01T00:00:00Z");
         listing.verifyCompliance(new CurrentUser("reviewer", Set.of(ActorRole.REVIEWER)),
@@ -207,6 +207,6 @@ class ListingAggregatePersistenceTests {
 
     private static Listing draft() {
         return Listing.draft(CITY, "original", DISTRICT,
-                new ListingProfile("成人示例", "中心", "获准公开的资料", 24, "服务说明", false));
+                new ListingProfile("成人示例", "中心", "获准公开的资料", 24, "服务说明", false, null, null, null, null));
     }
 }

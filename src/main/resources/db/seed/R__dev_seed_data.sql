@@ -63,12 +63,19 @@ INSERT INTO listing_contact(id, listing_id, channel, display_label, external_url
     ('40000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'WECHAT', '暂无', NULL, false, 2)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO listing_media(id, listing_id, access_level, media_type, url, thumbnail_url, sort_order) VALUES
-    ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'PUBLIC', 'IMAGE', 'https://assets.example.org/covers/river.jpg', 'https://assets.example.org/thumbs/river.jpg', 1),
-    ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'PUBLIC', 'VIDEO', 'https://assets.example.org/covers/walk.mp4', 'https://assets.example.org/thumbs/walk.jpg', 2),
-    ('50000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', 'MEMBER_ONLY', 'IMAGE', 'https://members.example.org/photos/studio.jpg', 'https://members.example.org/thumbs/studio.jpg', 1),
-    ('50000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000002', 'PUBLIC', 'IMAGE', 'https://assets.example.org/covers/park.jpg', 'https://assets.example.org/thumbs/park.jpg', 1)
+INSERT INTO listing_media(id, listing_id, access_level, media_type, url, thumbnail_url, sort_order, private_thumbnail) VALUES
+    ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'PUBLIC', 'IMAGE', 'https://assets.example.org/covers/river.jpg', 'https://assets.example.org/thumbs/river.jpg', 1, false),
+    ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001', 'PUBLIC', 'VIDEO', 'https://assets.example.org/covers/walk.mp4', 'https://assets.example.org/thumbs/walk.jpg', 2, false),
+    ('50000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000002', 'PUBLIC', 'IMAGE', 'https://assets.example.org/covers/park.jpg', 'https://assets.example.org/thumbs/park.jpg', 1, false)
 ON CONFLICT DO NOTHING;
+
+-- 演示实拍由应用内文件提供。重复执行种子时，只校正这份固定实拍的存储信息。
+INSERT INTO listing_media(id, listing_id, access_level, media_type, url, thumbnail_url, sort_order, private_thumbnail)
+VALUES
+    ('50000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', 'MEMBER_ONLY', 'IMAGE', NULL, NULL, 1, true)
+ON CONFLICT (id) DO UPDATE SET url = NULL, thumbnail_url = NULL, private_thumbnail = true
+WHERE listing_media.listing_id = EXCLUDED.listing_id AND listing_media.access_level = 'MEMBER_ONLY'
+  AND (listing_media.url IS NOT NULL OR listing_media.thumbnail_url IS NOT NULL OR NOT listing_media.private_thumbnail);
 
 INSERT INTO listing_tag(listing_id, tag_id)
 SELECT l.id, t.id

@@ -54,7 +54,7 @@ public final class City extends AuditedAggregate {
         this.supportContactUrl = safeContact;
     }
 
-    /** 返回可与历史站点及数据库唯一键比较的规范主机名。 */
+    /** 返回站点路由与域名唯一约束共同使用的规范主机名。 */
     public String siteDomain() {
         return siteDomain;
     }

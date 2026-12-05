@@ -137,12 +137,12 @@ public class AuctionAdminService {
         return receipt;
     }
 
-    /** 老版本允许每人冻结合法而整场合计超出 Long；在任何转账之前报告冲突，保留原有担保事实。 */
+    /** 退款回执和审计以 Long 记录合计，在首笔转账前校验所有持仓之和可表示。 */
     private static long refundableTotal(List<ParticipantHold> held) {
         long total = 0;
         for (ParticipantHold hold : held) {
             if (hold.frozenPoints() > Long.MAX_VALUE - total) {
-                throw new ConflictException("历史场次退款合计超出可审计的金额上限");
+                throw new ConflictException("场次退款合计超出可审计的金额上限");
             }
             total += hold.frozenPoints();
         }

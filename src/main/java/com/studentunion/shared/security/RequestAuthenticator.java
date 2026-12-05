@@ -10,7 +10,7 @@ import org.springframework.security.core.AuthenticationException;
  * 服务端认证接入端口，使用经验证的稳定主体标识及当前领域角色建立请求身份。
  */
 @FunctionalInterface
-public interface AuthPlaceholderSeam {
+public interface RequestAuthenticator {
 
     /**
      * 校验当前请求中的凭据，返回已经验证的认证主体。

@@ -289,7 +289,7 @@ class ContentPersistenceTests {
     }
 
     private void faq(@Nullable CityCode city, String question, String answer, int order, PublishStatus state) {
-        faqWrites.save(new FaqItem(UUID.randomUUID(), city, question, answer, order, state, NOW));
+        faqWrites.save(new FaqItem(UUID.randomUUID(), city, question, answer, order, state, NOW, "", new String[0]));
     }
 
     private UUID entertainment(EntertainmentCategory category, boolean featured, Publication state) {

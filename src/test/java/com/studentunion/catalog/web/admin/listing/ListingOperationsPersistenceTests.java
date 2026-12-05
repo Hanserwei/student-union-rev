@@ -42,7 +42,9 @@ import com.studentunion.catalog.application.admin.listing.view.ListingChangeResu
 import com.studentunion.catalog.application.admin.listing.view.RealShotCreated;
 import com.studentunion.catalog.domain.profile.MediaType;
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.security.ReviewerCityFixture;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
@@ -60,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext
-@SpringBootTest(properties = "app.review.reviewer-cities[00000000-0000-0000-0000-000000000092]=cd")
+@SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @DisplayName("档案运营、审核、公开可见性与会员文件事务")
@@ -98,6 +100,7 @@ class ListingOperationsPersistenceTests {
         jdbc.sql("""
                 INSERT INTO district(id, city_code, code, name) VALUES (:id, 'cd', 'jj', '锦江') ON CONFLICT DO NOTHING
                 """).param("id", UUID.fromString(DISTRICT)).update();
+        ReviewerCityFixture.grant(jdbc, UUID.fromString(REVIEWER), new CityCode("cd"));
     }
 
     @Test

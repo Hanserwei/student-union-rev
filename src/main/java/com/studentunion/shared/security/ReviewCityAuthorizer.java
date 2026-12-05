@@ -1,12 +1,10 @@
 package com.studentunion.shared.security;
 
-import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import com.studentunion.shared.domain.ActorRole;
@@ -14,17 +12,14 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ForbiddenException;
 
-/** 动态与静态分配取并集，生产完成授权迁移后可清空静态配置。停用站点立即退出所有人的审核范围。 */
+/** 按当前账号的分城授权与站点启用状态确定审核范围，撤回授权从下一次检查起生效。 */
 @Component
 public final class ReviewCityAuthorizer {
-    private final ReviewCityAuthorization configured;
-    private final ObjectProvider<ReviewerCityGrantLookup> dynamic;
+    private final ReviewerCityGrantLookup grants;
     private final ReviewCityDirectory directory;
 
-    ReviewCityAuthorizer(ReviewCityAuthorization configured, ObjectProvider<ReviewerCityGrantLookup> dynamic,
-            ReviewCityDirectory directory) {
-        this.configured = configured;
-        this.dynamic = dynamic;
+    ReviewCityAuthorizer(ReviewerCityGrantLookup grants, ReviewCityDirectory directory) {
+        this.grants = grants;
         this.directory = directory;
     }
 
@@ -52,14 +47,9 @@ public final class ReviewCityAuthorizer {
             return Set.of();
         }
         UUID id = UUID.fromString(Objects.requireNonNull(actor.principalId()));
-        Set<CityCode> grants = new HashSet<>();
-        configured.reviewerCities().getOrDefault(id, Set.of()).forEach(code -> grants.add(new CityCode(code)));
-        // 静态配置仍代表有效授权，部署动态分配后可逐城迁移；查询出错必须中断，不能假装授权成功。
-        @Nullable ReviewerCityGrantLookup lookup = dynamic.getIfAvailable();
-        if (lookup != null) {
-            lookup.grantedCities(id).forEach(code -> grants.add(new CityCode(code)));
-        }
-        grants.retainAll(directory.enabledCities());
-        return Set.copyOf(grants);
+        Set<String> assignedCities = grants.grantedCities(id);
+        return directory.enabledCities().stream()
+                .filter(city -> assignedCities.contains(city.value()))
+                .collect(Collectors.toUnmodifiableSet());
     }
 }

@@ -1,12 +1,15 @@
 package com.studentunion.content.web.admin;
 
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -39,6 +42,7 @@ import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
 import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -114,10 +118,34 @@ class ContentAdminWebTests {
     void rejectsUnsafeMarkdown() throws Exception {
         mvc.perform(write(post(ROOT + "faqs"), ActorRole.ADMIN).contentType("application/json")
                         .content("""
-                                {"question":"问题","answer":"<b>正文</b>","sortOrder":0}
+                                {"question":"问题","answer":"<b>正文</b>","category":"","keywords":[],"sortOrder":0}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("incompleteFaqs")
+    @DisplayName("创建和修订 FAQ 均须显式提交分类及关键词，缺失或传 null 时拒绝入库")
+    void requiresFaqMetadata(boolean editing, String metadata, String field) throws Exception {
+        MockHttpServletRequestBuilder request = editing ? put(ROOT + "faqs/{id}", UUID.randomUUID()) : post(ROOT + "faqs");
+        String body = """
+                {"question":"问题","answer":"官方解答","sortOrder":0,"expectedVersion":0,%s}
+                """.formatted(metadata);
+
+        mvc.perform(write(request, ActorRole.ADMIN).contentType("application/json").content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field));
+
+        verifyNoInteractions(faqWrites);
+    }
+
+    private static Stream<Arguments> incompleteFaqs() {
+        return Stream.of(false, true).flatMap(editing -> Stream.of(
+                Arguments.of(editing, "\"keywords\":[]", "category"),
+                Arguments.of(editing, "\"keywords\":[],\"category\":null", "category"),
+                Arguments.of(editing, "\"category\":\"\"", "keywords"),
+                Arguments.of(editing, "\"category\":\"\",\"keywords\":null", "keywords")));
     }
 
     @Test

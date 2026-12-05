@@ -27,7 +27,7 @@ public class AuctionParticipation {
                 .params(auctionId, userId).query(Long.class).optional().orElse(0L);
     }
 
-    /** PostgreSQL 汇总 BIGINT 返回 NUMERIC，旧场次跨会员的冻结总额可能超出单个 Long。 */
+    /** 跨会员冻结总额按 PostgreSQL 的 NUMERIC 精度读取，避免转换为 Long 时溢出。 */
     public BigInteger heldPointsTotal(UUID auctionId) {
         return jdbc.sql("""
                 SELECT coalesce(sum(frozen_points),0) FROM auction_participant_hold
@@ -52,7 +52,7 @@ public class AuctionParticipation {
 
     /**
      * 按数据库 UUID 升序取得全部待结算冻结，不同场次按同序锁住积分账户。
-     * @throws ConflictException 旧持仓缺少同会员、同金额的出价凭据，无法安全交割
+     * @throws ConflictException 持仓缺少同会员、同金额的出价凭据，无法安全交割
      */
     public List<ParticipantHold> held(UUID auctionId) {
         return jdbc.sql("""
@@ -61,7 +61,7 @@ public class AuctionParticipation {
                     AND b.bidder_user_id=h.user_id
                 WHERE h.auction_id=? AND h.settlement_state='HELD' ORDER BY h.user_id
                 """).param(auctionId).query((rs, i) -> {
-                    // V9 没有持仓到原出价的外键。必须保留无匹配的行，否则场次关闭后仍可能遗留冻结。
+                    // 持仓与出价之间没有复合外键，必须识别没有匹配出价的持仓，防止交割漏退冻结。
                     UUID bidId = rs.getObject("bid_id", UUID.class);
                     if (bidId == null) {
                         throw new ConflictException("场内持仓缺少匹配的出价凭据，请先核对出价与资金记录");

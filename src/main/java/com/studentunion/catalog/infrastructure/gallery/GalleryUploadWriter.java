@@ -34,7 +34,7 @@ final class GalleryUploadWriter {
         }
     }
 
-    /** WebM 的 DocType 可以晚于首 64 字节，仅对 EBML 容器延续历史签名识别窗口。 */
+    /** WebM 的 DocType 可以晚于首 64 字节，因此只对 EBML 容器继续读取有界文件头。 */
     private static byte[] readSignature(InputStream input, String mediaType, long limit) throws IOException {
         byte[] prefix = input.readNBytes(nextReadSize(limit, SIGNATURE_BYTES));
         requireWithin(prefix.length, limit);

@@ -51,14 +51,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = TestEndpointsController.class)
 @Import({WebSliceTestConfig.class, TestEndpointsController.class})
 @ActiveProfiles("test")
-@DisplayName("第一阶段 HTTP 安全策略")
+@DisplayName("HTTP 路由认证、授权与 CSRF 策略")
 class SecurityBaselineWebTests {
 
     @Autowired
     MockMvc mvc;
 
     @MockitoBean
-    AuthPlaceholderSeam authentication;
+    RequestAuthenticator authentication;
 
     @Nested
     @DisplayName("路由认证")
@@ -158,7 +158,7 @@ class SecurityBaselineWebTests {
 
     @Nested
     @DisplayName("服务端认证接入")
-    class AuthenticationSeam {
+    class RequestAuthentication {
 
         @Test
         @DisplayName("认证端口返回已验证管理员时允许访问且不创建会话")

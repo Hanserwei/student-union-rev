@@ -13,14 +13,6 @@ public record ReportContent(String experienceText, int valueRating, int recommen
         @Nullable String heightLabel, String ageBracket, @Nullable String bodyTypeLabel,
         @Nullable String photoSimilarityLabel, List<String> serviceItems, @Nullable String weightLabel) {
 
-    /** 兼容尚未填写体重的旧调用方。 */
-    public ReportContent(String experienceText, int valueRating, int recommendationRating,
-            @Nullable String heightLabel, String ageBracket, @Nullable String bodyTypeLabel,
-            @Nullable String photoSimilarityLabel, List<String> serviceItems) {
-        this(experienceText, valueRating, recommendationRating, heightLabel, ageBracket, bodyTypeLabel,
-                photoSimilarityLabel, serviceItems, null);
-    }
-
     /** @throws BusinessException 正文、评分或任一结构化输入超出表单允许范围 */
     public ReportContent {
         experienceText = experienceText == null ? "" : experienceText.strip();

@@ -43,28 +43,13 @@ public class ReportReviews {
         this.authorization = authorization;
     }
 
-    /** 仅合规核验成功的待审记录可发布，同事务写入流水并发布 ReportApprovedEvent。 */
-    public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
-            boolean evidenceVerified) {
-        approve(reportId, authorizedCity, actor, complianceVerified, evidenceVerified, false);
-    }
-
-    /** 在报告审批事务内记录媒体授权判定并发出奖励事实。 */
-    public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
-            boolean evidenceVerified, boolean authorizedMediaBonus) {
-        approve(reportId, authorizedCity, actor, complianceVerified, evidenceVerified, authorizedMediaBonus, null, null);
-    }
-
-    /** 核验时间缺省采用服务端时钟，公开署名与后台账号隔离。 */
-    public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
-            boolean evidenceVerified, boolean authorizedMediaBonus, @Nullable Instant verifiedAt, @Nullable String label) {
-        approve(reportId, authorizedCity, actor, complianceVerified, evidenceVerified, authorizedMediaBonus, verifiedAt, label, null);
-    }
-
-    /** 比较工作台读取的版本后作出最终核验；旧版请求沿用加载版本的仓储乐观锁。 */
+    /**
+     * 对工作台读取的报告版本确认合规，保存审核流水并发布奖励事实。未指定核验时间时取当前 UTC 时间。
+     * @throws ConflictException 版本过时、状态不允许通过、合规确认不完整或缺少可核验凭证
+     */
     public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
             boolean evidenceVerified, boolean authorizedMediaBonus, @Nullable Instant verifiedAt, @Nullable String label,
-            @Nullable Long expectedVersion) {
+            long expectedVersion) {
         Report report = requireReviewable(reportId, authorizedCity, actor, expectedVersion);
         if (evidenceVerified && evidence.listReportEvidencesForReviewer(reportId, actor, authorizedCity).stream()
                 .noneMatch(item -> item.processingStatus().equals("READY"))) {
@@ -76,39 +61,32 @@ public class ReportReviews {
         saveDecision(report, actor, event, "REPORT_APPROVED");
     }
 
-    /** 驳回待审记录，原因只用于作者反馈及审核流水。 */
-    public void reject(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason) {
-        reject(reportId, authorizedCity, actor, reason, null);
-    }
-
-    /** 核对指定版本并驱动驳回，同步记录两本操作流水。 */
-    public void reject(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason, @Nullable Long expectedVersion) {
+    /**
+     * 在指定版本的待审报告上记录驳回决定，原因仅供作者及获授权的审核人员读取。
+     * @throws ConflictException 版本过时或报告已离开待审状态
+     */
+    public void reject(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason, long expectedVersion) {
         Report report = requireReviewable(reportId, authorizedCity, actor, expectedVersion);
         ReportReviewEvent event = report.reject(reviewer(actor), reason, clock.instant());
         saveDecision(report, actor, event, "REPORT_REJECTED");
     }
 
-    /** 撤销既有核验，提交后所有公开读路径立即失去可见性。 */
-    public void revokeCompliance(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason) {
-        revokeCompliance(reportId, authorizedCity, actor, reason, null);
-    }
-
-    /** 比较工作台版本后撤销合规，使操作说明与实际撤销的报告一致。 */
+    /**
+     * 撤销指定版本报告的合规结论，提交后使所有公开读路径立即失去可见性。
+     * @throws ConflictException 版本过时或报告没有有效的合规结论
+     */
     public void revokeCompliance(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason,
-            @Nullable Long expectedVersion) {
+            long expectedVersion) {
         Report report = requireReviewable(reportId, authorizedCity, actor, expectedVersion);
         ReportReviewEvent event = report.revokeCompliance(reviewer(actor), reason, clock.instant());
         saveDecision(report, actor, event, "REPORT_COMPLIANCE_REVOKED");
     }
 
-    private Report requireReviewable(UUID reportId, CityCode authorizedCity, CurrentUser actor, @Nullable Long expectedVersion) {
+    private Report requireReviewable(UUID reportId, CityCode authorizedCity, CurrentUser actor, long expectedVersion) {
         authorization.requireReview(actor, authorizedCity);
         Report report = reports.findByIdAndCityCode(reportId, authorizedCity)
                 .orElseThrow(() -> new ResourceNotFoundException("审核范围内没有该报告"));
-        // 兼容上线前的审核客户端；所有请求在 save 时均会校验本事务加载的版本。
-        if (expectedVersion != null) {
-            AggregateVersions.require(report, expectedVersion);
-        }
+        AggregateVersions.require(report, expectedVersion);
         return report;
     }
 

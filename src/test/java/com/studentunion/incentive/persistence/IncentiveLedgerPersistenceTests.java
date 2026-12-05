@@ -140,7 +140,7 @@ class IncentiveLedgerPersistenceTests {
         assertThatThrownBy(() -> jdbc.sql("""
                 INSERT INTO reputation_event (id,user_id,event_type,delta,balance_after,idempotency_key,
                     reference_type,reference_id,description,occurred_at)
-                VALUES (gen_random_uuid(),?,'REPORT_APPROVED',1,1,?,'REPORT',gen_random_uuid(),'测试',now())
+                VALUES (gen_random_uuid(),?,'REPORT_EVIDENCE_VERIFIED',1,1,?,'REPORT',gen_random_uuid(),'测试',now())
                 """).params(user, key).update()).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.sql("SELECT count(*) FROM reputation_event WHERE idempotency_key=?")
                 .param(key).query(Integer.class).single()).isZero();
@@ -196,7 +196,7 @@ class IncentiveLedgerPersistenceTests {
         String query = """
                 INSERT INTO reputation_event (id,user_id,event_type,delta,balance_after,idempotency_key,
                     reference_type,reference_id,description,occurred_at)
-                VALUES (gen_random_uuid(),?,'REPORT_APPROVED',1,1,?,'REPORT',gen_random_uuid(),'测试',now())
+                VALUES (gen_random_uuid(),?,'REPORT_EVIDENCE_VERIFIED',1,1,?,'REPORT',gen_random_uuid(),'测试',now())
                 """;
         jdbc.sql(query).params(first, key).update();
 

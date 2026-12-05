@@ -1,6 +1,6 @@
 package com.studentunion.shared.system.resubmission;
 
-import java.util.Optional;
+import java.util.UUID;
 
 import org.aopalliance.intercept.MethodInvocation;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -23,16 +23,12 @@ class GuardedPublicationClaim {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     boolean tryClaim(PublicationCandidate candidate, MethodInvocation nativeClaim) throws Throwable {
-        Optional<Boolean> legacyCounter = jdbc.sql("""
-                SELECT completion_attempts IS NULL FROM event_publication WHERE id=? AND completion_date IS NULL
-                   AND status IN ('FAILED','PUBLISHED') AND status=? AND coalesce(completion_attempts,0)=?
+        boolean claimable = jdbc.sql("""
+                SELECT id FROM event_publication WHERE id=? AND completion_date IS NULL
+                   AND status IN ('FAILED','PUBLISHED') AND status=? AND completion_attempts=?
                  FOR UPDATE
-                """).params(candidate.id(), candidate.status(), candidate.attempts()).query(Boolean.class).optional();
-        if (legacyCounter.isEmpty()) return false;
-        if (legacyCounter.get()) {
-            // V1 允许空计数。框架按原值加一，先还原 JDBC 读取的零值才能保留实际代次。
-            jdbc.sql("UPDATE event_publication SET completion_attempts=0 WHERE id=?").param(candidate.id()).update();
-        }
-        return Boolean.TRUE.equals(nativeClaim.proceed());
+                """).params(candidate.id(), candidate.status(), candidate.attempts())
+                .query(UUID.class).optional().isPresent();
+        return claimable && Boolean.TRUE.equals(nativeClaim.proceed());
     }
 }

@@ -8,9 +8,9 @@ import com.studentunion.shared.domain.CityCode;
 /** City 聚合写仓储，依据版本检测并发更新。 */
 public interface CityRepository extends CrudRepository<City, CityCode> {
 
-    /** 查找仍以旧大小写或末尾点保存的同名站点，排除当前城市自己的配置。 */
+    /** 按规范化后的主机名检查其他站点是否已占用，数据库唯一键裁决并发写入。 */
     @Query("""
-            SELECT EXISTS (SELECT 1 FROM city WHERE code <> :code AND lower(rtrim(site_domain, '.')) = :domain)
+            SELECT EXISTS (SELECT 1 FROM city WHERE code <> :code AND site_domain = :domain)
             """)
     boolean domainHeldByAnotherCity(CityCode code, String domain);
 }

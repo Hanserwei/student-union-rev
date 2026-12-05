@@ -89,7 +89,7 @@ public class ListingDetails {
     }
 
     private static final String MEMBER_COLUMNS = """
-            SELECT id,media_type,(private_thumbnail OR thumbnail_url IS NOT NULL) AS has_thumbnail,sort_order
+            SELECT id,media_type,private_thumbnail AS has_thumbnail,sort_order
             FROM listing_media
             """;
 

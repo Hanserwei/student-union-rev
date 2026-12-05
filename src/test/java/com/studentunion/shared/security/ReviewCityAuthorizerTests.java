@@ -1,12 +1,11 @@
 package com.studentunion.shared.security;
 
-import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
@@ -23,10 +22,9 @@ class ReviewCityAuthorizerTests {
     private static final UUID ID = UUID.randomUUID();
     private static final CurrentUser REVIEWER = new CurrentUser(ID.toString(), Set.of(ActorRole.REVIEWER));
 
-    private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+    private final Set<String> grants = new HashSet<>(Set.of("cd", "off"));
     private final ReviewCityAuthorizer authorization = new ReviewCityAuthorizer(
-            new ReviewCityAuthorization(Map.of(ID, Set.of("cd", "off"))),
-            beans.getBeanProvider(ReviewerCityGrantLookup.class), () -> Set.of(CD, CQ));
+            reviewerId -> reviewerId.equals(ID) ? grants : Set.of(), () -> Set.of(CD, CQ));
 
     @Test
     @DisplayName("管理员可处理所有已启用站点")
@@ -37,21 +35,19 @@ class ReviewCityAuthorizerTests {
     }
 
     @Test
-    @DisplayName("审核员静态分配不会授予停用城市和其他城市")
-    void staticScope() {
+    @DisplayName("停用或未分配的城市均不在审核员范围内")
+    void enabledAssignedCities() {
         assertThat(authorization.grantedCities(REVIEWER)).containsExactly(CD);
         assertThatThrownBy(() -> authorization.requireReview(REVIEWER, CQ)).isInstanceOf(ForbiddenException.class);
     }
 
     @Test
-    @DisplayName("动态授权与静态分配取并集，授权撤销对下一次检查立即生效")
-    void dynamicScope() {
-        Set<String> grants = new java.util.HashSet<>(Set.of("cq"));
-        beans.registerSingleton("grants", (ReviewerCityGrantLookup) id -> id.equals(ID) ? grants : Set.of());
-
-        assertThat(authorization.grantedCities(REVIEWER)).containsExactlyInAnyOrder(CD, CQ);
+    @DisplayName("撤回分城后下一次授权检查立即拒绝该城市")
+    void revokedCity() {
+        assertThat(authorization.mayReview(REVIEWER, CD)).isTrue();
         grants.clear();
-        assertThat(authorization.mayReview(REVIEWER, CQ)).isFalse();
+
+        assertThat(authorization.mayReview(REVIEWER, CD)).isFalse();
     }
 
     @Test

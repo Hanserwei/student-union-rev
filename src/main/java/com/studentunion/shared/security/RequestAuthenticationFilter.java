@@ -15,13 +15,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-final class AuthPlaceholderFilter extends OncePerRequestFilter {
+final class RequestAuthenticationFilter extends OncePerRequestFilter {
 
-    private final AuthPlaceholderSeam authentication;
+    private final RequestAuthenticator authentication;
     private final AuthenticationEntryPoint entryPoint;
     private final AuthenticationTrustResolver trustResolver;
 
-    AuthPlaceholderFilter(AuthPlaceholderSeam authentication, AuthenticationEntryPoint entryPoint,
+    RequestAuthenticationFilter(RequestAuthenticator authentication, AuthenticationEntryPoint entryPoint,
             AuthenticationTrustResolver trustResolver) {
         this.authentication = authentication;
         this.entryPoint = entryPoint;

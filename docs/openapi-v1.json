@@ -2781,16 +2781,9 @@
             "type": "boolean"
           },
           "expectedVersion": {
-            "anyOf": [
-              {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "publicSignatureAuthorized": {
             "type": "boolean"
@@ -2825,6 +2818,7 @@
           "authorizedMediaBonus",
           "contentLawful",
           "evidenceVerified",
+          "expectedVersion",
           "publicSignatureAuthorized",
           "publicationAuthorized"
         ],
@@ -3994,16 +3988,9 @@
       "DecisionReason": {
         "properties": {
           "expectedVersion": {
-            "anyOf": [
-              {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "reason": {
             "maxLength": 1000,
@@ -4012,6 +3999,7 @@
           }
         },
         "required": [
+          "expectedVersion",
           "reason"
         ],
         "type": "object"
@@ -4573,14 +4561,7 @@
             "type": "string"
           },
           "category": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "string"
           },
           "cityCode": {
             "anyOf": [
@@ -4604,18 +4585,11 @@
             ]
           },
           "keywords": {
-            "anyOf": [
-              {
-                "items": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
           },
           "question": {
             "minLength": 1,
@@ -4629,6 +4603,8 @@
         },
         "required": [
           "answer",
+          "category",
+          "keywords",
           "question",
           "sortOrder"
         ],

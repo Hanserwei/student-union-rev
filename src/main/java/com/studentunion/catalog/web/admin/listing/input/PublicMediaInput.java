@@ -15,6 +15,6 @@ public record PublicMediaInput(@NotNull MediaType mediaType, @NotBlank String ur
         int sortOrder) {
 
     ListingMedia toCover() {
-        return new ListingMedia(UUID.randomUUID(), AccessLevel.PUBLIC, mediaType, url, thumbnailUrl, sortOrder);
+        return new ListingMedia(UUID.randomUUID(), AccessLevel.PUBLIC, mediaType, url, thumbnailUrl, sortOrder, false);
     }
 }

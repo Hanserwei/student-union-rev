@@ -12,7 +12,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.Cookie;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,10 +99,10 @@ class ModulithEventOpsPersistenceTests {
     }
 
     @Test
-    @DisplayName("等待期限采用最近一次投递，旧版空状态兼容 PROCESSING，最近一天只计成功完成")
+    @DisplayName("等待期限采用最近一次投递，处理中记录单独计数，最近一天只计成功完成")
     void healthyCounts() throws Exception {
         fixture("FAILED", NOW);
-        fixture(null, NOW);
+        fixture("PROCESSING", NOW);
         fixture("PUBLISHED", NOW.minusSeconds(301));
         fixture("PUBLISHED", NOW.minusSeconds(300));
         UUID fresh = fixture("RESUBMITTED", NOW.minusSeconds(900));
@@ -153,17 +152,14 @@ class ModulithEventOpsPersistenceTests {
     }
 
     @Test
-    @DisplayName("旧版失败记录的空尝试数在首次重投后增长并可由框架完成")
-    void repairsLegacyAttempts() throws Exception {
-        UUID id = fixture("FAILED", NOW.minusSeconds(60));
-        jdbc.sql("UPDATE event_publication SET completion_attempts=NULL WHERE id=?").param(id).update();
+    @DisplayName("尚未被监听器领取的发布可按标识重投，首次投递计入尝试次数")
+    void resubmitsPublished() throws Exception {
+        UUID id = fixture("PUBLISHED", NOW.minusSeconds(60));
 
         mvc.perform(write("/" + id + "/resubmit", REASON)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.completionAttempts").value(1));
-        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.sql("""
-                SELECT count(*) FROM event_publication WHERE id=? AND status='COMPLETED'
-                  AND completion_attempts=1 AND completion_date IS NOT NULL
-                """).param(id).query(Integer.class).single() == 1);
+                .andExpect(jsonPath("$.completionAttempts").value(2));
+
+        awaitCompleted(id);
     }
 
     @Test
@@ -186,7 +182,7 @@ class ModulithEventOpsPersistenceTests {
     }
 
     @Test
-    @DisplayName("旧载荷无法解码时单条返回 409 并保留失败状态")
+    @DisplayName("载荷无法解码时单条返回 409 并保留失败状态")
     void unreadableSingle() throws Exception {
         UUID id = corruptPublication();
 
@@ -199,7 +195,7 @@ class ModulithEventOpsPersistenceTests {
     }
 
     @Test
-    @DisplayName("同批最早的旧载荷无法解码时仍重投其余发布，并记录准确的实际认领数")
+    @DisplayName("同批最早的载荷无法解码时仍重投其余发布，并记录准确的实际认领数")
     void unreadableBatch() throws Exception {
         corruptPublication();
         UUID valid = fixture("FAILED", NOW);
@@ -270,15 +266,15 @@ class ModulithEventOpsPersistenceTests {
         return id;
     }
 
-    private UUID fixture(@Nullable String state, Instant at) {
+    private UUID fixture(String state, Instant at) {
         UUID id = UUID.randomUUID();
         boolean terminal = "COMPLETED".equals(state) || "ABANDONED".equals(state);
         jdbc.sql("""
                 INSERT INTO event_publication(id,listener_id,event_type,serialized_event,publication_date,
-                    completion_date,status,completion_attempts) VALUES (?,?,?,?,?,?,?,?)
+                    completion_date,status,completion_attempts,last_resubmission_date) VALUES (?,?,?,?,?,?,?,1,?)
                 """).params(id, OpsProbeListener.ID, OpsProbeEvent.class.getName(),
                         json.writeValueAsString(new OpsProbeEvent(UUID.randomUUID(), PRIVATE)), Timestamp.from(at),
-                        terminal ? Timestamp.from(at) : null, state, state == null ? null : 1).update();
+                        terminal ? Timestamp.from(at) : null, state, Timestamp.from(at)).update();
         return id;
     }
 

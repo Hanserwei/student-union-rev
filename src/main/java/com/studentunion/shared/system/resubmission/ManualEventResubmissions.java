@@ -14,11 +14,11 @@ import com.studentunion.shared.error.ResourceNotFoundException;
 
 /** 为管理员选出精确投递目标，将重投状态和监听器调用交给 Modulith。 */
 @Component
-@SuppressWarnings("removal") // 2.2 同时支持本阶段要求的单条未完成记录和按标识集合重投。
+@SuppressWarnings("removal") // 单条未完成发布也可能处于 PUBLISHED。
 public class ManualEventResubmissions {
     private static final int LIMIT = 100;
     private static final String CANDIDATE = """
-            SELECT id, coalesce(status,'PROCESSING') AS status, coalesce(completion_attempts,0) AS attempts,
+            SELECT id, status, completion_attempts AS attempts,
                    completion_date IS NOT NULL AS completed FROM event_publication
             """;
     private final JdbcClient jdbc;

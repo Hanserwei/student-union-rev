@@ -45,6 +45,7 @@ import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.OpaqueTokens;
+import com.studentunion.shared.security.ReviewerCityFixture;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,12 +71,12 @@ class MediaIsolationPersistenceTests {
     @DynamicPropertySource
     static void storage(DynamicPropertyRegistry properties) {
         properties.add("app.media.private-evidence-root", () -> temp.resolve("private").toString());
-        properties.add("app.review.reviewer-cities[" + REVIEWER_ID + "][0]", CD::value);
     }
 
     @BeforeEach
     void enableReviewSite() {
         jdbc.sql("INSERT INTO city (code, name, site_domain) VALUES ('cd', '成都', 'cd.example.org') ON CONFLICT DO NOTHING").update();
+        ReviewerCityFixture.grant(jdbc, REVIEWER_ID, CD);
     }
 
     @Autowired MockMvc mvc;

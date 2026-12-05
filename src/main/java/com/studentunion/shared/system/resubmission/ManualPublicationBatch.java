@@ -11,7 +11,7 @@ import org.springframework.modulith.events.EventPublication;
 import org.springframework.modulith.events.IncompleteEventPublications;
 
 /** 与一次同步框架重投调用绑定的候选集和确认数；监听器线程不继承管理操作的认领权限。 */
-@SuppressWarnings("removal") // 2.2 的此入口支持按标识重投尚未失败的发布，供 B3 运维使用。
+@SuppressWarnings("removal") // 2.2 的此入口支持按标识重投尚未失败的发布，供管理员恢复投递。
 final class ManualPublicationBatch {
     static final ScopedValue<ManualPublicationBatch> CURRENT = ScopedValue.newInstance();
 
@@ -29,7 +29,7 @@ final class ManualPublicationBatch {
         return accepted;
     }
 
-    /** 框架在认领后才惰性解码。先验证选中记录可读取，避免旧载荷的解码异常中断整批并留下假认领。 */
+    /** 框架在认领后才惰性解码。先验证选中记录可读取，避免载荷解码异常中断整批并留下假认领。 */
     private boolean selected(EventPublication publication) {
         if (!candidates.containsKey(publication.getIdentifier())) return false;
         try {

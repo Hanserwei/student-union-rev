@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -131,25 +132,29 @@ class IncentiveConfigPersistenceTests {
     }
 
     @Test
-    @DisplayName("创建活动拒绝倒置窗口与非 HTTPS 封面")
-    void rejectsInvalidActivity() {
-        assertThatThrownBy(() -> activities.create(new ActivityContent("标题", "摘要", "正文", null, START, START, 0)))
+    @DisplayName("活动有效窗口必须有正向时长")
+    void rejectsEmptyWindow() {
+        assertThatThrownBy(() -> new ActivityContent("标题", "摘要", "正文", null, START, START, 0))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> activities.create(new ActivityContent("标题", "摘要", "正文", "http://example.org",
-                START, START.plusSeconds(10), 0))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("旧草稿的非 HTTPS 封面须先修订才能发布")
-    void refusesUnsafeLegacyCover() {
-        UUID id = UUID.randomUUID();
-        jdbc.sql("""
-                INSERT INTO incentive_activity(id,title,summary,body,cover_url,starts_at,ends_at,publish_status)
-                VALUES (?,'旧活动','摘要','内容','http://example.org/photo',now(),now()+interval '1 day','DRAFT')
-                """).param(id).update();
+    @DisplayName("活动修订提交非 HTTPS 封面时保留原草稿与创建审计")
+    void rejectsUnsafeCover() throws Exception {
+        IncentiveConfigRevision draft = activities.create(new ActivityContent("导览", "摘要", "正文", null,
+                START, START.plusSeconds(3600), 0));
+        Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
+        String request = """
+                {"title":"导览","summary":"摘要","body":"正文","coverUrl":"http://example.org/cover",
+                 "startsAt":"2026-01-01T00:00:00Z","endsAt":"2026-01-02T00:00:00Z","expectedVersion":%d}
+                """.formatted(draft.version());
 
-        assertThatThrownBy(() -> activities.publish(id, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(auditCount(id.toString())).isZero();
+        mvc.perform(put("/api/v1/admin/incentives/activities/{id}", draft.id()).cookie(csrf)
+                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json").content(request))
+                .andExpect(status().isBadRequest());
+
+        assertThat(reader.activity(UUID.fromString(draft.id())).version()).isEqualTo(draft.version());
+        assertThat(auditCount(draft.id())).isOne();
     }
 
     @Test

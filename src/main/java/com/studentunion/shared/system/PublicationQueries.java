@@ -21,11 +21,8 @@ import com.studentunion.shared.error.ResourceNotFoundException;
 @Repository
 class PublicationQueries {
     // serialized_event 属于消费者的私有载荷，显式列投影保证它不会进入运维查询、序列化或日志。
-    // 旧版发布行的空状态与尝试数沿用 Modulith 2.2 的 JDBC 读取语义。
     private static final String METADATA = """
-            SELECT id, listener_id, event_type, coalesce(status,
-                CASE WHEN completion_date IS NULL THEN 'PROCESSING' ELSE 'COMPLETED' END) AS status,
-                publication_date, last_resubmission_date, coalesce(completion_attempts,0) AS completion_attempts
+            SELECT id, listener_id, event_type, status, publication_date, last_resubmission_date, completion_attempts
             """;
     private static final String UNFINISHED = " FROM event_publication WHERE completion_date IS NULL";
     private static final String OLDEST_FIRST = " ORDER BY publication_date, id";
@@ -40,7 +37,7 @@ class PublicationQueries {
         StringBuilder where = new StringBuilder(UNFINISHED);
         Map<String, Object> bindings = new HashMap<>();
         if (status != null) {
-            where.append(" AND coalesce(status,'PROCESSING') = :status");
+            where.append(" AND status = :status");
             bindings.put("status", status.name());
         }
         if (eventType != null) {
@@ -66,12 +63,12 @@ class PublicationQueries {
         return jdbc.sql("""
                 SELECT count(*) FILTER (WHERE completion_date IS NULL) AS incomplete_count,
                        count(*) FILTER (WHERE completion_date IS NULL AND status='FAILED') AS failed_count,
-                       count(*) FILTER (WHERE completion_date IS NULL AND coalesce(status,'PROCESSING')='PROCESSING')
+                       count(*) FILTER (WHERE completion_date IS NULL AND status='PROCESSING')
                            AS processing_count,
                        count(*) FILTER (WHERE completion_date IS NULL AND status IN ('PUBLISHED','RESUBMITTED')
                            AND coalesce(last_resubmission_date, publication_date) < :stale) AS stale_published_count,
                        count(*) FILTER (WHERE completion_date BETWEEN :yesterday AND :now
-                           AND coalesce(status,'COMPLETED')='COMPLETED') AS completed_last24h_count
+                           AND status='COMPLETED') AS completed_last24h_count
                 FROM event_publication
                 """).param("stale", Timestamp.from(now.minusSeconds(300))).param("now", Timestamp.from(now))
                 .param("yesterday", Timestamp.from(now.minusSeconds(86_400))).query(PublicationStats.class).single();

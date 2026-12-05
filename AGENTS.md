@@ -140,7 +140,7 @@
    - 禁止将所有 Web、安全、异常、城市解析测试塞进一个几百行的测试文件中。
    - 按单一被测关注点拆分为清晰、独立的测试类，例如：
      - `CityContextWebTests`（城市头/域名/默认回退/非法值与上下文清理）
-     - `SecurityBaselineWebTests`（路由角色矩阵、方法级安全、`AuthPlaceholderSeam`、CSRF 行为）
+     - `SecurityBaselineWebTests`（路由角色矩阵、方法级安全、`RequestAuthenticator`、CSRF 行为）
      - `GlobalExceptionHandlerWebTests`（领域异常、参数校验、约束校验、认证异常、500 脱敏）
      - `SystemHealthControllerTests`（探针契约与 `X-Request-Id` 联动）
    - 多个 Web 切片测试共用的 Stub Controller 与测试请求载荷应独立为测试包内的辅助类（如 `TestEndpointsController`、`TestValidationPayload`），不得塞在业务测试类底部。

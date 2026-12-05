@@ -26,7 +26,7 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 
 前端可直接使用仓库中的 [OpenAPI 3.1 契约](docs/openapi-v1.json)。快照使用同源服务地址；开发模式下也可从运行实例的 `/v3/api-docs` 获取。写请求遵循下文的 Cookie 与 CSRF 流程。
 
-后台运营和审核工作台使用独立路由。城市范围、版本校验和私有文件见[管理端第一阶段](docs/ARCHITECTURE.md#管理端第一阶段phase-b1)。会员治理、人工调账、运营配置和竞拍交割见[管理端第二阶段](docs/ARCHITECTURE.md#管理端第二阶段phase-b2)。凭证运维、事件重投及各工作台统计见[管理端第三阶段](docs/ARCHITECTURE.md#管理端第三阶段phase-b3)。
+后台运营和审核工作台使用独立路由。城市范围、版本校验和私有文件见[地区、档案与内容管理](docs/ARCHITECTURE.md#地区档案与内容管理)。会员治理、人工调账、运营配置和竞拍交割见[账号、激励与竞拍管理](docs/ARCHITECTURE.md#账号激励与竞拍管理)。凭证运维、事件重投及各工作台统计见[后台运维与统计](docs/ARCHITECTURE.md#后台运维与统计)。
 
 ## 浏览 API
 
@@ -42,7 +42,7 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 | 生效通知、公告流与详情 | `/notices/active`、`/announcements`、`/announcements/{id}` |
 | 常见问题、娱乐频道与详情 | `/faqs?q=...`、`/entertainments?category=ALL`、`/entertainments/{id}` |
 
-会员实拍使用独立的认证路由 `GET /api/v1/listings/{displayCode}/real-shots`。列表给出同源的原图和缩略图路径。文件 GET 每次按会话和当前档案可见性鉴权。生产将已授权文件存为 `app.catalog.member-media-root/<媒体 UUID>/original.<扩展名>` 或 `thumbnail.<图片扩展名>`，将该目录置于服务端私有存储。迁移已有媒体时一并撤销旧公网链接。公开卡片和详情仅投影 PUBLIC 媒体 URL。详情中的联系入口限于经审核可公开的渠道链接。
+会员实拍使用独立的认证路由 `GET /api/v1/listings/{displayCode}/real-shots`。列表给出同源的原图和缩略图路径。文件 GET 每次按会话和当前档案可见性鉴权。生产将已授权文件存为 `app.catalog.member-media-root/<媒体 UUID>/original.<扩展名>` 或 `thumbnail.<图片扩展名>`，将该目录置于服务端私有存储。公开卡片和详情仅投影 PUBLIC 媒体 URL。详情中的联系入口限于经审核可公开的渠道链接。
 
 - 分页从 0 开始，默认 20 条，最大 100 条，允许的最大偏移为 10,000。页结构含 `items`、`query` 和 `totalElements`。
 - 车库接受 `districtId`、`tagIds`（重复参数或逗号分隔）、`quickTagCode`、`availability`、`sort`、`page` 和 `size`。同组标签取 OR，跨组取 AND。跨城或已停用行政区返回 400。已发布档案仍可展示原行政区名称。
@@ -134,7 +134,8 @@ proxy_set_header X-Forwarded-Port $server_port;
 | 我的邀请 | 同时读取 `GET /api/v1/me/invites` 和 `GET /api/v1/me/incentives/referral-rewards`。后者的 `earnedPoints` 是本人已入账的邀请积分。 |
 | 个人周榜 | `weekly-ranking` 提供按 UTC 日期排列的近七日数据，`ranking-rewards` 提供日结采用的名次区间和积分，均位于 `/api/v1/me/incentives` 下。 |
 | 拍卖详情 | 详情展示最高的十笔出价。历史明细通过 `GET /api/v1/auctions/{auctionId}/bids?size=20` 获取，使用响应的 `nextBeforeAmount` 作为下一页的 `beforeAmount`。中标后人工联系、领取时限按场次的规则文案展示。 |
-| 审核报告 | 审核员在授权城市使用 `GET /api/v1/review/reports` 获取待审队列，按 ID 获取详情，并用 POST 提交 `approve`、`reject` 或 `revoke`。批准时分别确认成年、内容合法与发布授权，区分私有凭证核验和获准实拍奖励。报告详情的 `verification` 包含独立核验时间及获授权的公开署名。 |
+| 审核报告 | 审核员在授权城市使用 `GET /api/v1/review/reports` 获取待审队列，按 ID 获取详情，并用 POST 提交 `approve`、`reject` 或 `revoke`。三个操作均须提交读取详情时的非负 `expectedVersion`，版本冲突返回 409。批准时分别确认成年、内容合法与发布授权，区分私有凭证核验和获准实拍奖励。报告详情的 `verification` 包含独立核验时间及获授权的公开署名。 |
+| FAQ 管理 | 创建和整包修订都须提交 `category` 和 `keywords`。无分类传 `""`，无关键词传 `[]`。 |
 | 审核预览 | 已就绪且属于本报告的凭证通过 `GET /api/v1/review/reports/{reportId}/evidences/{assetId}/content` 读取 PNG。私有文件处理默认每 10 秒扫描，可配置 `app.media.lifecycle.enabled` 与 `scan-delay`。 |
 | 可信数据同步 | 管理员使用 `PUT /api/v1/admin/incentives/speech-samples` 接收已绑定 Telegram 身份的日累计采样，通过 `PUT /api/v1/admin/incentives/tasks/{taskId}/members/{userId}/progress` 写入任务累计进度。两个写入口均验证管理员会话与 CSRF，部署的采集服务负责提供实际数据。 |
 
@@ -144,7 +145,7 @@ proxy_set_header X-Forwarded-Port $server_port;
 curl -fsS http://localhost:8080/v3/api-docs | python -m json.tool --sort-keys --no-ensure-ascii --indent 2 > docs/openapi-v1.json
 ```
 
-生产使用 `prod` 时启用拍卖到期扫描和 UTC 日榜结算。多城市域名在 `app.city-domains` 中配置。数据库中的历史积分流水保留原金额，新报告按现行规则记账，具体口径见 [奖励规则](docs/ARCHITECTURE.md#奖励入账与徽章)。
+生产使用 `prod` 时启用拍卖到期扫描和 UTC 日榜结算。多城市域名在 `app.city-domains` 中配置。已入账的积分流水只追加，报告奖励按审核事实记账，具体口径见 [奖励规则](docs/ARCHITECTURE.md#奖励入账与徽章)。
 
 ## 验证
 

@@ -10,14 +10,14 @@ import org.springframework.stereotype.Component;
 
 import com.studentunion.identity.application.session.SessionService;
 import com.studentunion.shared.domain.ActorRole;
-import com.studentunion.shared.security.AuthPlaceholderSeam;
+import com.studentunion.shared.security.RequestAuthenticator;
 
 /** 将有效会话映射为稳定 UUID 主体，供安全过滤链接入。 */
 @Component
-public final class SessionAuthPlaceholderSeam implements AuthPlaceholderSeam {
+public final class SessionRequestAuthenticator implements RequestAuthenticator {
     private final SessionCookies cookies;
     private final SessionService sessions;
-    SessionAuthPlaceholderSeam(SessionCookies cookies, SessionService sessions) {
+    SessionRequestAuthenticator(SessionCookies cookies, SessionService sessions) {
         this.cookies = cookies;
         this.sessions = sessions;
     }

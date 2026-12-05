@@ -178,7 +178,7 @@ class IncentiveEventAndRankingPersistenceTests {
     private ReportApprovedEvent approval(UUID report, @Nullable UUID author, boolean evidence) {
         Instant occurredAt = Instant.now();
         return new ReportApprovedEvent(UUID.randomUUID(), occurredAt, report, new CityCode("cd"), UUID.randomUUID(),
-                author, evidence, occurredAt);
+                author, evidence, occurredAt, false);
     }
 
     /** 等待这一次投递完成，使相同事件的第二次发布也有独立的可观察回执。 */

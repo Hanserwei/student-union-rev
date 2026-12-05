@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.catalog.domain.CatalogValues;
@@ -16,16 +15,9 @@ import com.studentunion.shared.domain.AccessLevel;
 public record ListingMedia(@Id UUID id, AccessLevel accessLevel, MediaType mediaType, @Nullable String url,
         @Nullable String thumbnailUrl, int sortOrder, boolean privateThumbnail) {
 
-    /** 导入既有媒体。历史缩略图地址只用于标识会员缩略图是否需要迁入私有目录。 */
-    public ListingMedia(UUID id, AccessLevel accessLevel, MediaType mediaType, @Nullable String url,
-            @Nullable String thumbnailUrl, int sortOrder) {
-        this(id, accessLevel, mediaType, url, thumbnailUrl, sortOrder, false);
-    }
-
     /**
      * @throws IllegalArgumentException 访问级别属于私有审核、链接不安全或排序有误
      */
-    @PersistenceCreator
     public ListingMedia {
         Objects.requireNonNull(id, "媒体标识");
         Objects.requireNonNull(accessLevel, "媒体访问级别");
@@ -35,6 +27,9 @@ public record ListingMedia(@Id UUID id, AccessLevel accessLevel, MediaType media
         }
         if (accessLevel == AccessLevel.PUBLIC && (url == null || privateThumbnail)) {
             throw new IllegalArgumentException("公开媒体须使用公开来源");
+        }
+        if (accessLevel == AccessLevel.MEMBER_ONLY && (url != null || thumbnailUrl != null)) {
+            throw new IllegalArgumentException("会员实拍只接受私有文件");
         }
         url = CatalogValues.optionalUrl(url);
         thumbnailUrl = CatalogValues.optionalUrl(thumbnailUrl);

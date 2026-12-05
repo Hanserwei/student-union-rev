@@ -92,7 +92,7 @@ class ListingAdminAndReviewTests {
 
     private static Listing draft() {
         return Listing.draft(new CityCode("cd"), "B1", DISTRICT,
-                new ListingProfile("示例", "中心", "待核验资料", 23, "服务说明", false));
+                new ListingProfile("示例", "中心", "待核验资料", 23, "服务说明", false, null, null, null, null));
     }
 
     private static void publish(Listing listing) {
@@ -101,6 +101,6 @@ class ListingAdminAndReviewTests {
     }
 
     private static ListingMedia shot() {
-        return new ListingMedia(UUID.randomUUID(), AccessLevel.MEMBER_ONLY, MediaType.IMAGE, null, null, 0);
+        return new ListingMedia(UUID.randomUUID(), AccessLevel.MEMBER_ONLY, MediaType.IMAGE, null, null, 0, false);
     }
 }

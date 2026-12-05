@@ -28,12 +28,6 @@ public record ListingOffer(@Id UUID id, String label, int priceAmount, String cu
         CatalogValues.order(sortOrder);
     }
 
-    /** 未指定币种的报价使用人民币整元。 */
-    public ListingOffer(UUID id, String label, int priceAmount, int serviceCount, @Nullable Integer durationMinutes,
-            int sortOrder) {
-        this(id, label, priceAmount, "CNY", serviceCount, durationMinutes, sortOrder);
-    }
-
     /** 只有人民币金额可直接写入车库排序索引，外币保留在报价详情中。 */
     public boolean pricedInYuan() {
         return "CNY".equals(currency);

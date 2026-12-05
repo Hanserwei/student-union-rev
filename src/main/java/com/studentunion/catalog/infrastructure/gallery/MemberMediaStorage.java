@@ -65,7 +65,7 @@ public final class MemberMediaStorage {
                         new MediaType(video ? "video" : "image", subtype));
             }
         }
-        // 仅隔离开发种子的固定素材允许使用内置占位图；生产缺少私有文件时绝不回退到旧公网 URL。
+        // 隔离开发种子的固定素材随应用打包，供演示账号走同一套文件授权流程。
         if (demo && DEMO_IMAGE.equals(mediaId) && !video) {
             return new MemberMediaFile(new ClassPathResource("db/seed-assets/member-sample.png"), MediaType.IMAGE_PNG);
         }

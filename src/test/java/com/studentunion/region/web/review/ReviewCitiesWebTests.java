@@ -8,7 +8,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -20,7 +19,6 @@ import com.studentunion.region.application.ReviewCitiesQuery;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.security.CurrentUserResolver;
-import com.studentunion.shared.security.ReviewCityAuthorization;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.shared.security.ReviewCityDirectory;
 import com.studentunion.shared.security.ReviewerCityGrantLookup;
@@ -33,9 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(value = ReviewCitiesController.class, properties =
-        "app.review.reviewer-cities[00000000-0000-0000-0000-000000000001][0]=cd")
-@EnableConfigurationProperties(ReviewCityAuthorization.class)
+@WebMvcTest(ReviewCitiesController.class)
 @Import({WebSliceTestConfig.class, CurrentUserResolver.class, ReviewCityAuthorizer.class, ReviewCitiesQuery.class})
 @DisplayName("审核工作台城市目录")
 class ReviewCitiesWebTests {
@@ -54,9 +50,9 @@ class ReviewCitiesWebTests {
     }
 
     @Test
-    @DisplayName("审核员看到静态和动态已启用分城，目录保留站点顺序并忽略残留城市头")
+    @DisplayName("审核员只看到获准且启用的城市，目录保留站点顺序并忽略残留城市头")
     void reviewerCities() throws Exception {
-        when(dynamic.grantedCities(UUID.fromString(REVIEWER))).thenReturn(Set.of("cq", "closed"));
+        when(dynamic.grantedCities(UUID.fromString(REVIEWER))).thenReturn(Set.of("cq", "cd", "closed"));
 
         mvc.perform(get(PATH).header(CITY_HEADER, "invalid!").with(user(REVIEWER).roles(ActorRole.REVIEWER.roleName())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))

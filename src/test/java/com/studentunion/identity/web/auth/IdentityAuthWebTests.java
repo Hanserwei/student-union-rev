@@ -25,7 +25,7 @@ import com.studentunion.identity.application.profile.AccountSummary;
 import com.studentunion.identity.application.session.IdentitySessionProperties;
 import com.studentunion.identity.application.session.SessionService;
 import com.studentunion.identity.application.telegram.TelegramProfile;
-import com.studentunion.identity.web.SessionAuthPlaceholderSeam;
+import com.studentunion.identity.web.SessionRequestAuthenticator;
 import com.studentunion.identity.web.SessionCookies;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(IdentityAuthController.class)
 @EnableConfigurationProperties(IdentitySessionProperties.class)
-@Import({WebSliceTestConfig.class, TestEndpointsController.class, SessionCookies.class, SessionAuthPlaceholderSeam.class})
+@Import({WebSliceTestConfig.class, TestEndpointsController.class, SessionCookies.class, SessionRequestAuthenticator.class})
 @DisplayName("公开登录与注册")
 class IdentityAuthWebTests {
     @Autowired MockMvc mvc;

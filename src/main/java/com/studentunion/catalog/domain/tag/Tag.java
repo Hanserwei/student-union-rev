@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -29,22 +28,10 @@ public final class Tag extends AuditedAggregate {
     /** 新建标签的公开编码、名称和说明必须符合成年语义约束。 */
     public Tag(UUID id, AggregateReference<TagGroup, UUID> groupId, String code, String name, String description,
             @Nullable String supportNote, boolean quickFilter, int sortOrder, boolean enabled) {
-        this(id, groupId, code, name, description, supportNote);
-        AdultTagPolicy.check(code);
-        checkDescription(name, description, supportNote);
-        configure(quickFilter, sortOrder, enabled);
-    }
-
-    // 旧标签可能早于成年语义守卫。先恢复为可编辑的快照，运营人员才能修正违规旧文案。
-    @PersistenceCreator
-    private Tag(UUID id, AggregateReference<TagGroup, UUID> groupId, String code, String name, String description,
-            @Nullable String supportNote) {
         this.id = Objects.requireNonNull(id, "标签标识");
-        this.groupId = Objects.requireNonNull(groupId, "所属分组");
-        this.code = CatalogValues.required(code, "标签编码");
-        this.name = CatalogValues.required(name, "标签名称");
-        this.description = Objects.requireNonNull(description, "标签释义");
-        this.supportNote = supportNote;
+        classify(groupId, code);
+        describe(name, description, supportNote);
+        configure(quickFilter, sortOrder, enabled);
     }
 
     /** 变更所属分组或公开编码时，重新核对编码的成年语义。 */

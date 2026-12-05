@@ -21,7 +21,7 @@ import com.studentunion.catalog.domain.profile.ListingOffer;
 import com.studentunion.catalog.domain.profile.ListingProfile;
 import com.studentunion.shared.domain.AccessLevel;
 
-/** 经运营或城市审核授权后才可交付的完整资料；历史会员素材的源站地址始终留在服务端。 */
+/** 仅向获准运营或审核该城市的主体提供完整档案，会员实拍只展示受保护文件的元数据。 */
 public record AdminListingDetail(UUID id, String cityCode, String displayCode, UUID districtId, String stageName,
         String landmark, String profileSummary, @Nullable Integer age, String serviceDescription, boolean verifiedBadge,
         @Nullable Integer heightCm, @Nullable String weightDescription, @Nullable String cupDescription,
@@ -39,7 +39,7 @@ public record AdminListingDetail(UUID id, String cityCode, String displayCode, U
         List<ListingMedia> covers = media.stream().filter(m -> m.accessLevel() == AccessLevel.PUBLIC).toList();
         List<MemberMediaDescriptor> shots = media.stream().filter(m -> m.accessLevel() == AccessLevel.MEMBER_ONLY)
                 .map(m -> new MemberMediaDescriptor(m.id(), m.mediaType().name(),
-                        m.privateThumbnail() || m.thumbnailUrl() != null, m.sortOrder())).toList();
+                        m.privateThumbnail(), m.sortOrder())).toList();
         return new AdminListingDetail(listing.id(), listing.cityCode().value(), listing.displayCode(),
                 listing.districtId(), profile.stageName(), profile.landmark(), profile.profileSummary(), profile.age(),
                 profile.serviceDescription(), profile.verifiedBadge(), profile.heightCm(), profile.weightDescription(),

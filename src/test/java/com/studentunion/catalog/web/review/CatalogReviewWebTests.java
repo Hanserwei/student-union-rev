@@ -1,7 +1,6 @@
 package com.studentunion.catalog.web.review;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,9 +36,9 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.CurrentUserResolver;
-import com.studentunion.shared.security.ReviewCityAuthorization;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.shared.security.ReviewCityDirectory;
+import com.studentunion.shared.security.ReviewerCityGrantLookup;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.testsupport.TestEndpointsController;
 import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
@@ -74,13 +73,13 @@ class CatalogReviewWebTests {
     @MockitoBean ListingWorkspace workspace;
     @MockitoBean AdminListingReader reader;
     @MockitoBean MemberMediaStorage files;
-    @MockitoBean ReviewCityAuthorization configured;
+    @MockitoBean ReviewerCityGrantLookup grants;
     @MockitoBean ReviewCityDirectory directory;
 
     @BeforeEach
     void grants() {
         when(directory.enabledCities()).thenReturn(Set.of(CD, CQ));
-        when(configured.reviewerCities()).thenReturn(Map.of(ACTOR, Set.of("cd")));
+        when(grants.grantedCities(ACTOR)).thenReturn(Set.of("cd"));
     }
 
     @Test
@@ -125,7 +124,7 @@ class CatalogReviewWebTests {
         Listing listing = mock(Listing.class);
         when(workspace.require(ID, CD)).thenReturn(listing);
         when(listing.media()).thenReturn(Set.of(new ListingMedia(media, AccessLevel.MEMBER_ONLY, MediaType.IMAGE,
-                null, null, 0)));
+                null, null, 0, false)));
         byte[] bytes = {1, 2};
         when(files.read(media, false, "IMAGE")).thenReturn(new MemberMediaFile(new ByteArrayResource(bytes),
                 org.springframework.http.MediaType.IMAGE_JPEG));
@@ -143,7 +142,7 @@ class CatalogReviewWebTests {
         Listing listing = mock(Listing.class);
         when(workspace.require(ID, CD)).thenReturn(listing);
         when(listing.media()).thenReturn(Set.of(new ListingMedia(media, AccessLevel.MEMBER_ONLY, MediaType.VIDEO,
-                null, null, 0)));
+                null, null, 0, false)));
         when(files.read(media, false, "VIDEO")).thenReturn(new MemberMediaFile(
                 new ByteArrayResource(new byte[]{1, 2, 3, 4, 5}), new org.springframework.http.MediaType("video", "mp4")));
 

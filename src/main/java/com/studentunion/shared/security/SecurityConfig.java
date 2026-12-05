@@ -1,8 +1,6 @@
 package com.studentunion.shared.security;
 
 import jakarta.servlet.DispatcherType;
-import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -36,7 +34,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment, ProblemResponses problems,
-            ObjectProvider<AuthPlaceholderSeam> authentication, AuthenticationTrustResolver trustResolver)
+            RequestAuthenticator authenticator, AuthenticationTrustResolver trustResolver)
             throws Exception {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(problems);
         ProblemAccessDeniedHandler deniedHandler = new ProblemAccessDeniedHandler(problems, trustResolver);
@@ -61,12 +59,8 @@ public class SecurityConfig {
         http.cors(Customizer.withDefaults()).addFilterAfter(new CrossOriginCsrfFilter(), CsrfFilter.class);
         configureAuthorization(http, dev);
 
-        @Nullable AuthPlaceholderSeam authenticator = authentication.getIfAvailable();
-        if (authenticator != null) {
-            // 在 CSRF 校验前恢复真实会话，会员写接口才能区分游客（401）与已认证主体缺少 Token（403）。
-            http.addFilterBefore(new AuthPlaceholderFilter(authenticator, entryPoint, trustResolver),
-                    CsrfFilter.class);
-        }
+        // 在 CSRF 校验前恢复真实会话，会员写接口才能区分游客（401）与已认证主体缺少 Token（403）。
+        http.addFilterBefore(new RequestAuthenticationFilter(authenticator, entryPoint, trustResolver), CsrfFilter.class);
         return http.build();
     }
 

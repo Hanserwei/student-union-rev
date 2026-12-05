@@ -39,16 +39,15 @@ class TagAdminPersistenceTests {
     @Autowired JdbcClient jdbc;
 
     @Test
-    @DisplayName("历史违规文案可通过一次完整修订改为合规标签")
-    void correctLegacyLabel() {
-        UUID group = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-        jdbc.sql("INSERT INTO tag_group (id, code, name) VALUES (?, 'archive', '旧字典')").param(group).update();
-        jdbc.sql("INSERT INTO tag (id, group_id, code, name) VALUES (?, ?, 'legacy', '未成年')")
-                .params(id, group).update();
-        TagFields correction = new TagFields(group, "adult", "成年导览", "", null, false, 0, true, 0L);
-        commands.reviseTag(id, correction, 0, ADMIN);
-        assertThat(jdbc.sql("SELECT name FROM tag WHERE id=?").param(id).query(String.class).single()).isEqualTo("成年导览");
+    @DisplayName("扶持说明含低龄表述时拒绝创建标签")
+    void rejectsProhibitedSupportNote() {
+        TagWriteResult group = commands.createGroup(new TagGroupFields("visit-rules", "导览规则", true, 0, true, null), ADMIN);
+        var fields = new TagFields(group.id(), "visit", "参观", "", "未成年", false, 0, true, null);
+
+        assertThatThrownBy(() -> commands.createTag(fields, ADMIN)).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(jdbc.sql("SELECT count(*) FROM tag WHERE group_id=?")
+                .param(group.id()).query(Integer.class).single()).isZero();
     }
 
     @Test

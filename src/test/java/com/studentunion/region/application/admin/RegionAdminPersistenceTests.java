@@ -60,11 +60,11 @@ class RegionAdminPersistenceTests {
     }
 
     @Test
-    @DisplayName("新建站点不能复用历史记录中大小写或末尾点不同的域名")
-    void rejectsLegacyDomainCollision() {
-        jdbc.sql("INSERT INTO city(code, name, site_domain) VALUES ('cq', '重庆', 'Legacy.Example.org.')").update();
+    @DisplayName("两个站点提交仅大小写或末尾点不同的域名时拒绝重名")
+    void rejectsNormalizedDomainCollision() {
+        writes.createCity(new CityCode("cq"), "重庆", "Site.Example.org.", null, true, 0, null);
 
-        assertThatThrownBy(() -> writes.createCity(CD, "成都", "LEGACY.example.org", null, true, 0, null))
+        assertThatThrownBy(() -> writes.createCity(CD, "成都", "SITE.example.org", null, true, 0, null))
                 .isInstanceOf(ConflictException.class);
     }
 
