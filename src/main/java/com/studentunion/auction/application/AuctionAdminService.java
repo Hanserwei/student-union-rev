@@ -116,6 +116,22 @@ public class AuctionAdminService {
     }
 
     /**
+     * 取得出价和交割共用的行锁后，核对零参与历史并将删除和审计一并提交。
+     * @throws ResourceNotFoundException 场次不存在
+     * @throws ConflictException 版本过期、状态不可删除或存在资金、资格历史
+     */
+    public void delete(UUID id, long expectedVersion, String reason, CurrentUser actor) {
+        AuctionSession session = locked(id, expectedVersion);
+        session.requireDeletable();
+        if (participants.hasHistory(id)) {
+            throw new ConflictException("场次存在出价、持仓或中标资格记录，无法删除");
+        }
+        sessions.delete(session);
+        audit.record(actor, "auction", "AUCTION_DELETED", "AUCTION", id.toString(), null, reason,
+                Map.of("title", session.title(), "auctionStatus", session.status().name(), "version", expectedVersion));
+    }
+
+    /**
      * 管理员按期交割，空场也能正常关闭。
      * @throws ConflictException 版本已变化、场次未到期或已关闭
      */

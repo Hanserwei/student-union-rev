@@ -12,6 +12,7 @@ import com.studentunion.content.domain.PublishStatus;
 import com.studentunion.content.domain.faq.FaqItem;
 import com.studentunion.content.domain.faq.FaqItemRepository;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 
@@ -60,6 +61,19 @@ public class FaqEditor {
         context.changing(item, item.cityCode(), cityCode, version);
         item.withdraw();
         return save(id, item, "FAQ_UNPUBLISHED");
+    }
+
+    /**
+     * 删除运营人员已确认的问答版本，并在同一事务保留标题、城市及删除原因。
+     * @throws ConflictException 稿件状态或版本不允许删除
+     * @throws ResourceNotFoundException 问答不存在
+     */
+    public void delete(UUID id, long version, String reason) {
+        FaqItem item = find(id);
+        AggregateVersions.require(item, version);
+        item.requireDeletable();
+        items.delete(item);
+        context.recordDeletion(id, item.cityCode(), "FAQ", item.title(), version, reason);
     }
 
     private FaqItem find(UUID id) {

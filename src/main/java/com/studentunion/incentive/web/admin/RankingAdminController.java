@@ -2,6 +2,7 @@ package com.studentunion.incentive.web.admin;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,9 +24,9 @@ class RankingAdminController {
     RankingAdminController(RankingAdminService rankings) { this.rankings = rankings; }
 
     @GetMapping
-    AdminRankingDay day(@PathVariable LocalDate statDate, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return rankings.day(statDate, PageParameters.of(page, size));
+    AdminRankingDay day(@PathVariable LocalDate statDate, @RequestParam @Nullable String q,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return rankings.day(statDate, q, PageParameters.of(page, size));
     }
 
     @PostMapping("/settle")

@@ -20,6 +20,11 @@ class AdminAuditController {
         this.audit = audit;
     }
 
+    @GetMapping("/api/v1/admin/audit-logs/facets")
+    AdminAuditFacets listAdminAuditFacets() {
+        return audit.facets();
+    }
+
     @Operation(operationId = "listAdminAuditLogs")
     @GetMapping("/api/v1/admin/audit-logs")
     PageResult<AdminAuditRecord> list(@RequestParam @Nullable UUID actorUserId,

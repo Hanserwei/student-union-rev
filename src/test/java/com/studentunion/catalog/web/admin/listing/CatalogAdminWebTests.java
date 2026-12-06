@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import com.studentunion.catalog.application.admin.listing.ListingAdministration;
+import com.studentunion.catalog.application.admin.listing.ListingDeletion;
 import com.studentunion.catalog.application.admin.listing.ListingRealShots;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.RealShotCreated;
@@ -67,6 +68,7 @@ class CatalogAdminWebTests {
     @Autowired MockMvc mvc;
     @MockitoBean ListingAdministration operations;
     @MockitoBean ListingRealShots shots;
+    @MockitoBean ListingDeletion deletion;
 
     @ParameterizedTest
     @CsvSource({"GUEST,401", "MEMBER,403", "REVIEWER,403", "ADMIN,200"})
@@ -126,6 +128,8 @@ class CatalogAdminWebTests {
                         {"expectedVersion":2,"newDisplayCode":"B02"}""", 200),
                 Arguments.of(HttpMethod.POST, TARGET + "/aliases", """
                         {"expectedVersion":2,"aliasCode":"B01"}""", 200),
+                Arguments.of(HttpMethod.DELETE, TARGET, """
+                        {"expectedVersion":2,"reason":"清理重复草稿","cityCode":"cd"}""", 204),
                 Arguments.of(HttpMethod.DELETE, TARGET + "/aliases/B01?expectedVersion=2", "", 200),
                 Arguments.of(HttpMethod.POST, TARGET + "/publish", "{\"expectedVersion\":2}", 200),
                 Arguments.of(HttpMethod.POST, TARGET + "/unpublish", """

@@ -18,6 +18,7 @@ import com.studentunion.content.domain.EditorialText;
 import com.studentunion.content.domain.Publication;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PublicMediaUrl;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 公告聚合，封面和来源信息服务于公开展示，关联编号仅作站内导航。 */
@@ -118,5 +119,18 @@ public final class Announcement extends AuditedAggregate {
     /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */
     public @Nullable CityCode cityCode() {
         return cityCode;
+    }
+
+    /**
+     * 核对公告的删除条件，拒绝删除仍在展示的内容。
+     * @throws ConflictException 公告已发布
+     */
+    public void requireDeletable() {
+        publication.publishStatus().requireDeletable();
+    }
+
+    /** 提供删除前审计快照使用的公告标题。 */
+    public String title() {
+        return article.title();
     }
 }

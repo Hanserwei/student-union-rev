@@ -1,23 +1,20 @@
 package com.studentunion.incentive.application.ranking;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.incentive.application.ranking.view.AdminRankingDay;
 import com.studentunion.incentive.application.ranking.view.RankingSettlement;
-import com.studentunion.incentive.infrastructure.ranking.SpeechRank;
+import com.studentunion.incentive.infrastructure.ranking.AdminRankingReader;
 import com.studentunion.incentive.infrastructure.ranking.SpeechRankingStore;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.security.CurrentUserResolver;
 
@@ -26,16 +23,16 @@ import com.studentunion.shared.security.CurrentUserResolver;
 public class RankingAdminService {
     private final SpeechRankingService ranking;
     private final SpeechRankingStore store;
-    private final SpeechStandings standings;
+    private final AdminRankingReader reader;
     private final AdminAuditRecorder audit;
     private final CurrentUserResolver actors;
     private final Clock clock;
 
-    RankingAdminService(SpeechRankingService ranking, SpeechRankingStore store, SpeechStandings standings,
+    RankingAdminService(SpeechRankingService ranking, SpeechRankingStore store, AdminRankingReader reader,
             AdminAuditRecorder audit, CurrentUserResolver actors, Clock clock) {
         this.ranking = ranking;
         this.store = store;
-        this.standings = standings;
+        this.reader = reader;
         this.audit = audit;
         this.actors = actors;
         this.clock = clock;
@@ -43,18 +40,8 @@ public class RankingAdminService {
 
     /** 榜单、人数与截止标记在同一数据库快照内读取。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public AdminRankingDay day(LocalDate date, PageQuery page) {
-        Optional<Instant> closed = store.settledAt(date);
-        if (closed.isPresent()) {
-            int total = store.settledCount(date);
-            return new AdminRankingDay(date, true, closed.get(), total,
-                    new PageResult<>(store.settledPage(date, page), page, total));
-        }
-        LiveRankSelection live = standings.page(date, page);
-        List<SpeechRank> rows = live.leaders().stream().map(speaker -> new SpeechRank(date,
-                speaker.author().userId(), speaker.rankPosition(), speaker.messageCount(), 0)).toList();
-        return new AdminRankingDay(date, false, null, live.scannedEligible(),
-                new PageResult<>(rows, page, live.scannedEligible()));
+    public AdminRankingDay day(LocalDate date, @Nullable String q, PageQuery page) {
+        return reader.day(date, store.settledAt(date).orElse(null), q, page);
     }
 
     /**

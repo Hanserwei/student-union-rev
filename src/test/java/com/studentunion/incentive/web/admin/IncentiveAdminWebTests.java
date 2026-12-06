@@ -42,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class IncentiveAdminWebTests {
     private static final UUID ID = UUID.randomUUID();
     private static final String VERSION = "{\"expectedVersion\":0}";
+    private static final String DELETE_REASON = "{\"expectedVersion\":0,\"reason\":\"重复配置\"}";
     private static final String ACTIVITY = """
             {"title":"春季活动","summary":"摘要","body":"规则","startsAt":"2026-01-01T00:00:00Z",
              "endsAt":"2026-02-01T00:00:00Z","expectedVersion":0}
@@ -65,6 +66,8 @@ class IncentiveAdminWebTests {
                 new IncentiveOperation(HttpMethod.GET, "/activities/" + ID, null, 200),
                 new IncentiveOperation(HttpMethod.GET, "/tasks/" + ID, null, 200),
                 new IncentiveOperation(HttpMethod.GET, "/stats", null, 200),
+                new IncentiveOperation(HttpMethod.DELETE, "/activities/" + ID, DELETE_REASON, 204),
+                new IncentiveOperation(HttpMethod.DELETE, "/tasks/" + ID, DELETE_REASON, 204),
                 new IncentiveOperation(HttpMethod.POST, "/activities", ACTIVITY, 201),
                 new IncentiveOperation(HttpMethod.PUT, "/activities/" + ID, ACTIVITY, 200),
                 new IncentiveOperation(HttpMethod.POST, "/activities/" + ID + "/publish", VERSION, 200),

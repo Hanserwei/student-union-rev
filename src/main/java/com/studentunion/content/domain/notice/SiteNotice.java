@@ -12,6 +12,7 @@ import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.content.domain.EditorialText;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 全站或分城通知条，空结束时间表示长期有效。 */
@@ -91,5 +92,20 @@ public final class SiteNotice extends AuditedAggregate {
     /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */
     public @Nullable CityCode cityCode() {
         return cityCode;
+    }
+
+    /**
+     * 核对通知条的删除条件，拒绝删除仍在展示的内容。
+     * @throws ConflictException 通知启用中
+     */
+    public void requireDeletable() {
+        if (enabled) {
+            throw new ConflictException("启用中的通知条请先停用再删除");
+        }
+    }
+
+    /** 提供删除前审计快照使用的通知条标题。 */
+    public String title() {
+        return title;
     }
 }

@@ -10,6 +10,7 @@ import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.ExternalUrl;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 独立站点的写入边界，停用后该城市退出地区面板及业务读取范围。 */
@@ -67,5 +68,12 @@ public final class City extends AuditedAggregate {
     /** 调整切换面板中的位置，越小越靠前。 */
     public void reorder(int sortOrder) {
         this.sortOrder = RegionFields.order(sortOrder);
+    }
+
+    /** @throws ConflictException 仍在使用的城市须先停用再删除 */
+    public void requireDisabledForDeletion() {
+        if (enabled) {
+            throw new ConflictException("请先停用城市再删除");
+        }
     }
 }

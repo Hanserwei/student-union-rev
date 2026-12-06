@@ -2,6 +2,7 @@ package com.studentunion.shared.audit;
 
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -90,6 +91,20 @@ class AdminAuditPersistenceTests {
         assertThatThrownBy(() -> transactions.executeWithoutResult(tx -> recorder.record(ACTOR, "catalog", "UPDATE",
                 "LISTING", "test", null, null, Map.of("mediaId", "/private/example"))))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("全站三类筛选项分别排序去重，包含同一事务新记录")
+    void facetsReflectDistinctValues() {
+        transactions.executeWithoutResult(tx -> {
+            append("city-1");
+            append("city-2");
+            recorder.record(ACTOR, "auction", "AUCTION_DELETED", "AUCTION", "auction-1", null, "撤场", Map.of());
+
+            assertThat(reads.facets()).isEqualTo(new AdminAuditFacets(List.of("auction", "region"),
+                    List.of("AUCTION_DELETED", "CITY_STATUS_CHANGED"), List.of("AUCTION", "CITY")));
+            tx.setRollbackOnly();
+        });
     }
 
     private static AdminAuditFilter filter(String target, Instant from, Instant to) {

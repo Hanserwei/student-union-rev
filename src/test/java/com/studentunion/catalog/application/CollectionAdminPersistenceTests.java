@@ -11,8 +11,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -30,8 +30,8 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.BusinessException;
-import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ResourceNotFoundException;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,5 +111,34 @@ class CollectionAdminPersistenceTests {
     private CollectionRevision revision(String slug, CollectionSelection selection) {
         return CollectionRevision.from(CD.value(), slug, "场地指引", "本城成员", null, RuleMode.HYBRID, 0, Set.of(TAG),
                 List.of(selection));
+    }
+
+    @Test
+    @DisplayName("草稿专区删除时同时移除标签和选入关系，审计保留原公开路径")
+    void deletesDraftCollection() {
+        AdminCollectionDetail draft = collections.create(revision("temporary", new CollectionSelection(LOCAL, 1)), null, ADMIN);
+
+        collections.delete(draft.id(), draft.version(), CD, "重复专区", ADMIN);
+
+        for (String sql : List.of("SELECT count(*) FROM collection WHERE id=?",
+                "SELECT count(*) FROM collection_tag WHERE collection_id=?",
+                "SELECT count(*) FROM collection_listing WHERE collection_id=?")) {
+            assertThat(jdbc.sql(sql).param(draft.id()).query(Long.class).single()).as(sql).isZero();
+        }
+        assertThat(jdbc.sql("""
+                SELECT reason FROM admin_audit_log WHERE target_id=? AND city_code='cd' AND action='COLLECTION_DELETED'
+                  AND detail_json->>'slug'='temporary' AND detail_json->>'publishStatus'='DRAFT'
+                """).param(draft.id().toString()).query(String.class).single()).isEqualTo("重复专区");
+    }
+
+    @Test
+    @DisplayName("正在发布的专区不能删除，也不会产生成功审计")
+    void rejectsPublishedCollection() {
+        UUID id = jdbc.sql("SELECT id FROM collection WHERE slug='mixed'").query(UUID.class).single();
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> collections.delete(id, 0, null, "清理", ADMIN))
+                .withMessageContaining("下架");
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action='COLLECTION_DELETED'")
+                .param(id.toString()).query(Long.class).single()).isZero();
     }
 }

@@ -56,9 +56,15 @@ public class AdminIdentityReader {
                    ARRAY(SELECT r.role FROM user_role r WHERE r.user_id=a.id ORDER BY r.role) AS roles
             """;
     private static final String REFERRALS = """
-             FROM user_referral WHERE (CAST(:inviter AS uuid) IS NULL OR inviter_user_id=:inviter)
-                AND (CAST(:invitee AS uuid) IS NULL OR invitee_user_id=:invitee)
-                AND (CAST(:status AS text) IS NULL OR status=:status)
+             FROM user_referral r
+             JOIN user_account inviter ON inviter.id=r.inviter_user_id
+             JOIN user_account invitee ON invitee.id=r.invitee_user_id
+             WHERE (CAST(:inviter AS uuid) IS NULL OR r.inviter_user_id=:inviter)
+               AND (CAST(:invitee AS uuid) IS NULL OR r.invitee_user_id=:invitee)
+               AND (CAST(:status AS text) IS NULL OR r.status=:status)
+               AND (CAST(:q AS text) IS NULL OR strpos(lower(inviter.username),lower(:q))>0
+                    OR strpos(lower(inviter.display_name),lower(:q))>0 OR strpos(lower(invitee.username),lower(:q))>0
+                    OR strpos(lower(invitee.display_name),lower(:q))>0 OR strpos(lower(r.invite_code_used),lower(:q))>0)
             """;
     private final JdbcClient jdbc;
     private final Clock clock;
@@ -116,14 +122,18 @@ public class AdminIdentityReader {
                 .orElseThrow(() -> new ResourceNotFoundException("账号不存在"));
     }
 
-    /** 邀请人与受邀人均按稳定账号标识过滤，先按创建时间再按唯一标识倒序。 */
+    /** 按双端账号名称或注册时使用的邀请码做字面子串检索，与明确的会员、状态条件取交集。 */
     public PageResult<AdminReferralEntry> referrals(@Nullable UUID inviter, @Nullable UUID invitee,
-            @Nullable ReferralStatus status, PageQuery page) {
-        String columns = "SELECT id,inviter_user_id,invitee_user_id,invite_code_used,status,created_at,qualified_at";
-        String sql = columns + REFERRALS + " ORDER BY created_at DESC,id DESC LIMIT :limit OFFSET :offset";
-        List<AdminReferralEntry> rows = referralQuery(sql, inviter, invitee, status)
+            @Nullable ReferralStatus status, @Nullable String q, PageQuery page) {
+        String columns = """
+                SELECT r.id,r.inviter_user_id,r.invitee_user_id,r.invite_code_used,r.status,r.created_at,r.qualified_at,
+                       inviter.username AS inviter_username, inviter.display_name AS inviter_display_name,
+                       invitee.username AS invitee_username, invitee.display_name AS invitee_display_name
+                """;
+        String sql = columns + REFERRALS + " ORDER BY r.created_at DESC,r.id DESC LIMIT :limit OFFSET :offset";
+        List<AdminReferralEntry> rows = referralQuery(sql, inviter, invitee, status, q)
                 .param("limit", page.size()).param("offset", page.offset()).query(AdminReferralEntry.class).list();
-        long count = referralQuery("SELECT count(*)" + REFERRALS, inviter, invitee, status).query(Long.class).single();
+        long count = referralQuery("SELECT count(*)" + REFERRALS, inviter, invitee, status, q).query(Long.class).single();
         return new PageResult<>(rows, page, count);
     }
 
@@ -135,8 +145,8 @@ public class AdminIdentityReader {
     }
 
     private JdbcClient.StatementSpec referralQuery(String sql, @Nullable UUID inviter, @Nullable UUID invitee,
-            @Nullable ReferralStatus status) {
-        return jdbc.sql(sql).param("inviter", inviter).param("invitee", invitee)
+            @Nullable ReferralStatus status, @Nullable String q) {
+        return jdbc.sql(sql).param("inviter", inviter).param("invitee", invitee).param("q", q == null ? null : q.strip())
                 .param("status", status == null ? null : status.name());
     }
 

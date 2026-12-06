@@ -1,6 +1,7 @@
 package com.studentunion.catalog.application.admin.listing;
 
 import java.io.InputStream;
+import java.util.List;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -56,12 +57,7 @@ public class ListingRealShots {
         Listing listing = workspace.edit(id, city, version);
         listing.removeMemberMedia(mediaId);
         ListingChangeResult result = workspace.save(listing, actor, "LISTING_REAL_SHOT_REMOVED", null, mediaId);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                storage.deleteQuietly(mediaId);
-            }
-        });
+        storage.deleteAfterCommit(List.of(mediaId));
         return result;
     }
 }

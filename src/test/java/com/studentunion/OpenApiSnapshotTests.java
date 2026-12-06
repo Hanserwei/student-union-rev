@@ -40,7 +40,10 @@ class OpenApiSnapshotTests {
             "/api/v1/public/listings,tagIds",
             "/api/v1/auctions/{auctionId}/bids,beforeAmount",
             "/api/v1/review/reports,complianceStatus",
-            "/api/v1/admin/reports,hasEvidence"
+            "/api/v1/admin/reports,hasEvidence",
+            "/api/v1/admin/referrals,q",
+            "/api/v1/admin/auctions/qualifications,q",
+            "/api/v1/admin/incentives/rankings/{statDate},q"
     })
     @DisplayName("查询集合、游标、状态和布尔筛选可分别省略")
     void optionalQueryParameter(String path, String name) {
@@ -51,6 +54,39 @@ class OpenApiSnapshotTests {
                     assertThat(field.required("in").asString()).isEqualTo("query");
                     assertThat(field.required("required").asBoolean()).isFalse();
                 });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "regions/cities/{cityCode},deleteAdminCity",
+            "regions/cities/{cityCode}/districts/{districtId},deleteAdminDistrict",
+            "listings/{listingId},deleteAdminListing",
+            "tag-groups/{groupId},deleteAdminTagGroup",
+            "tags/{tagId},deleteAdminTag",
+            "collections/{collectionId},deleteAdminCollection",
+            "content/notices/{id},deleteAdminNotice",
+            "content/announcements/{id},deleteAdminAnnouncement",
+            "content/entertainments/{id},deleteAdminEntertainment",
+            "content/faqs/{id},deleteAdminFaq",
+            "incentives/activities/{id},deleteAdminActivity",
+            "incentives/tasks/{id},deleteAdminTask",
+            "auctions/{auctionId},deleteAdminAuction"
+    })
+    @DisplayName("受控删除要求已认证的 CSRF 写入及 JSON 正文，成功后返回空响应")
+    void controlledDelete(String path, String id) {
+        JsonNode resource = PATHS.required("/api/v1/admin/" + path);
+        JsonNode operation = resource.required("delete");
+        assertThat(operation.required("operationId").asString()).isEqualTo(id);
+        assertThat(operation.required("security").required(0).propertyNames())
+                .containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
+        JsonNode body = operation.required("requestBody");
+        assertThat(body.required("required").asBoolean()).isTrue();
+        assertThat(body.required("content").propertyNames()).contains("application/json");
+        assertThat(operation.required("parameters").valueStream().map(field -> field.required("name").asString()))
+                .doesNotContain("reason", "expectedVersion", "X-City-Code");
+        JsonNode responses = operation.required("responses");
+        assertThat(responses.propertyNames()).contains("204", "400", "401", "403", "404", "409", "500");
+        assertThat(responses.required("204").has("content")).isFalse();
     }
 
     @Test

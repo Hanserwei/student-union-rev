@@ -5,7 +5,6 @@ import java.time.LocalDate;
 
 import org.jspecify.annotations.Nullable;
 
-import com.studentunion.incentive.infrastructure.ranking.SpeechRank;
 import com.studentunion.shared.domain.PageResult;
 
 /**
@@ -22,4 +21,4 @@ public record AdminRankingDay(
         boolean settled,
         @Nullable Instant settledAt,
         int participantCount,
-        PageResult<SpeechRank> rankings) {}
+        PageResult<AdminRankingEntry> rankings) {}

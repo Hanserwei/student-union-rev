@@ -203,7 +203,7 @@ class SpeechRankingPersistenceTests {
         ranking.syncHourly(TODAY, first, 9, NOW);
         ranking.syncHourly(TODAY, second, 5, NOW);
 
-        AdminRankingDay day = admin.day(TODAY, PageQuery.of(1, 1));
+        AdminRankingDay day = admin.day(TODAY, null, PageQuery.of(1, 1));
 
         assertThat(day.settled()).isFalse();
         assertThat(day.settledAt()).isNull();
@@ -225,7 +225,7 @@ class SpeechRankingPersistenceTests {
 
         RankingSettlement first = admin.settle(date);
         RankingSettlement replay = admin.settle(date);
-        AdminRankingDay closed = admin.day(date, PageQuery.of(0));
+        AdminRankingDay closed = admin.day(date, null, PageQuery.of(0));
 
         assertThat(first.alreadySettled()).isFalse();
         assertThat(replay.alreadySettled()).isTrue();

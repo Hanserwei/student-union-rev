@@ -12,11 +12,14 @@ import com.studentunion.catalog.domain.tag.Tag;
 import com.studentunion.catalog.domain.tag.TagGroup;
 import com.studentunion.catalog.domain.tag.TagGroupRepository;
 import com.studentunion.catalog.domain.tag.TagRepository;
+import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.jdbc.AuditedAggregate;
+import com.studentunion.shared.jdbc.ForeignKeyConflict;
 
 /** 运营标签与分组分别保存、分别校验版本，每次变更与操作者一同落库。 */
 @Service
@@ -25,11 +28,13 @@ public class TagAdministration {
     private final TagGroupRepository groups;
     private final TagRepository tags;
     private final AdminAuditRecorder audit;
+    private final AdminTagReader reader;
 
-    TagAdministration(TagGroupRepository groups, TagRepository tags, AdminAuditRecorder audit) {
+    TagAdministration(TagGroupRepository groups, TagRepository tags, AdminAuditRecorder audit, AdminTagReader reader) {
         this.groups = groups;
         this.tags = tags;
         this.audit = audit;
+        this.reader = reader;
     }
 
     /** 创建可启用或停用的分组，重复编码返回冲突。 */
@@ -66,6 +71,32 @@ public class TagAdministration {
         tag.describe(fields.name(), fields.description(), fields.supportNote());
         tag.configure(fields.quickFilter(), fields.sortOrder(), fields.enabled());
         return record(actor, "TAG_UPDATED", "TAG", id, tags.save(tag));
+    }
+
+    /** 组内有任意标签时返回冲突，避免连带删除筛选字典。 */
+    public void deleteGroup(UUID id, long version, String reason, CurrentUser actor) {
+        TagGroup group = groups.findForDeletionById(id).orElseThrow(() -> new ResourceNotFoundException("标签分组不存在"));
+        AggregateVersions.require(group, version);
+        if (tags.hasTagsInGroup(id)) {
+            throw new ConflictException("请先删除组内标签");
+        }
+        ForeignKeyConflict.run(() -> groups.delete(group), "请先删除组内标签");
+        audit.record(actor, "catalog", "TAG_GROUP_DELETED", "TAG_GROUP", id.toString(), null, reason,
+                Map.of("version", version, "code", group.code()));
+    }
+
+    /** 仅清理未被档案或专区使用的标签，冲突时给出本次检查观测到的计数。 */
+    public void deleteTag(UUID id, long version, String reason, CurrentUser actor) {
+        Tag tag = tags.findForDeletionById(id).orElseThrow(() -> new ResourceNotFoundException("标签不存在"));
+        AggregateVersions.require(tag, version);
+        TagReferences uses = reader.references(id);
+        if (uses.listingCount() > 0 || uses.collectionCount() > 0) {
+            throw new ConflictException("标签仍被 %d 个档案、%d 个专区引用，无法删除"
+                    .formatted(uses.listingCount(), uses.collectionCount()));
+        }
+        ForeignKeyConflict.run(() -> tags.delete(tag), "标签仍被档案或专区引用，无法删除");
+        audit.record(actor, "catalog", "TAG_DELETED", "TAG", id.toString(), null, reason,
+                Map.of("version", version, "code", tag.code()));
     }
 
     private AggregateReference<TagGroup, UUID> groupReference(UUID id) {

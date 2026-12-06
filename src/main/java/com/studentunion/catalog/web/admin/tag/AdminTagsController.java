@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +22,7 @@ import com.studentunion.catalog.application.admin.tag.TagGroupFields;
 import com.studentunion.catalog.application.admin.tag.TagWriteResult;
 import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
 import com.studentunion.shared.security.CurrentUserResolver;
+import com.studentunion.shared.web.VersionedReasonRequest;
 
 @RestController
 @RequestMapping("/api/v1/admin")
@@ -60,5 +62,17 @@ class AdminTagsController {
     @PutMapping("/tags/{tagId}")
     TagWriteResult updateTag(@PathVariable UUID tagId, @Valid @RequestBody TagUpdate request) {
         return commands.reviseTag(tagId, request.fields(), request.expectedVersion(), actors.resolve());
+    }
+
+    @DeleteMapping("/tags/{tagId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminTag(@PathVariable UUID tagId, @Valid @RequestBody VersionedReasonRequest request) {
+        commands.deleteTag(tagId, request.expectedVersion(), request.reason(), actors.resolve());
+    }
+
+    @DeleteMapping("/tag-groups/{groupId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminTagGroup(@PathVariable UUID groupId, @Valid @RequestBody VersionedReasonRequest request) {
+        commands.deleteGroup(groupId, request.expectedVersion(), request.reason(), actors.resolve());
     }
 }

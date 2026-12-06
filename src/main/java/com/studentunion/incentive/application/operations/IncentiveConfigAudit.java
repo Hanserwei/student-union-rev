@@ -1,6 +1,7 @@
 package com.studentunion.incentive.application.operations;
 
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
@@ -22,5 +23,9 @@ class IncentiveConfigAudit {
     IncentiveConfigRevision record(String target, String action, String id, long version, Map<String, ?> attributes) {
         audit.record(actors.resolve(), "incentive", action, target, id, null, null, attributes);
         return new IncentiveConfigRevision(id, version);
+    }
+
+    void recordDeletion(String target, UUID id, String reason, Map<String, ?> snapshot) {
+        audit.record(actors.resolve(), "incentive", target + "_DELETED", target, id.toString(), null, reason, snapshot);
     }
 }

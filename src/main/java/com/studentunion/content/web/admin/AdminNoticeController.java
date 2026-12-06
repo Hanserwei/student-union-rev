@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +27,7 @@ import com.studentunion.content.infrastructure.admin.AdminBulletinReader;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.web.PageParameters;
+import com.studentunion.shared.web.VersionedReasonRequest;
 
 /** 通知条的管理员查询、资料修订与状态操作。 */
 @RestController
@@ -71,5 +73,11 @@ class AdminNoticeController {
     @PatchMapping("/{id}/status")
     ContentRevision changeNoticeStatus(@PathVariable UUID id, @Valid @RequestBody NoticeStatusRequest request) {
         return writes.status(id, request.cityCode(), request.expectedVersion(), request.enabled());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminNotice(@PathVariable UUID id, @Valid @RequestBody VersionedReasonRequest request) {
+        writes.delete(id, request.expectedVersion(), request.reason());
     }
 }

@@ -20,6 +20,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.unit.DataSize;
 
 import com.studentunion.shared.error.ContentTooLargeException;
@@ -124,7 +126,18 @@ public final class MemberMediaStorage {
         }
     }
 
-    /** 仅删除本事务分配的 UUID 子目录。清理失败保留运维记录，避免提交成功后向客户端误报回滚。 */
+    /** 仅在调用方的数据库事务成功提交后解除私有文件的占用，回滚时文件仍归原档案。 */
+    public void deleteAfterCommit(List<UUID> mediaIds) {
+        List<UUID> removed = List.copyOf(mediaIds);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                removed.forEach(MemberMediaStorage.this::deleteQuietly);
+            }
+        });
+    }
+
+    /** 仅删除服务端分配的 UUID 子目录。清理失败保留运维记录，避免提交成功后向客户端误报回滚。 */
     public void deleteQuietly(UUID mediaId) {
         Path directory = directory(mediaId);
         try {

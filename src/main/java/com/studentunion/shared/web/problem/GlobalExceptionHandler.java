@@ -1,5 +1,6 @@
 package com.studentunion.shared.web.problem;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.relational.core.conversion.DbActionExecutionException;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
@@ -98,6 +100,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({DataAccessException.class, DbActionExecutionException.class})
     ResponseEntity<ProblemDetail> handlePersistence(RuntimeException failure, HttpServletRequest request) {
         for (@Nullable Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof PessimisticLockingFailureException || cause instanceof SQLException sql
+                    && ("40P01".equals(sql.getSQLState()) || "40001".equals(sql.getSQLState()))) {
+                return response(problems.create(request, HttpStatus.CONFLICT, ErrorCode.CONFLICT,
+                        "记录发生并发修改，请重新读取后再提交"));
+            }
             if (cause instanceof OptimisticLockingFailureException || cause instanceof DuplicateKeyException) {
                 return response(problems.create(request, HttpStatus.CONFLICT, ErrorCode.CONFLICT,
                         "记录已存在或版本已变更，请重新读取后再提交"));

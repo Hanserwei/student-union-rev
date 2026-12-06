@@ -18,7 +18,7 @@ import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 import com.studentunion.shared.security.CurrentUserResolver;
 
-/** 内容编辑共用的城市、时钟与审计约束。只记录非敏感的稿件版本。 */
+/** 内容编辑共用的城市、时钟与审计约束。审计只留存必要的稿件标识与操作快照。 */
 @Component
 public class ContentEditContext {
     private final RegionQueryPort regions;
@@ -73,5 +73,10 @@ public class ContentEditContext {
         long version = Objects.requireNonNull(saved.version(), "仓储未返回稿件版本");
         audit.record(actors.resolve(), "content", action, target, id.toString(), city, null, Map.of("version", version));
         return new ContentRevision(id, version);
+    }
+
+    void recordDeletion(UUID id, @Nullable CityCode city, String target, String title, long version, String reason) {
+        audit.record(actors.resolve(), "content", target + "_DELETED", target, id.toString(), city, reason,
+                Map.of("version", version, "title", title));
     }
 }

@@ -14,6 +14,7 @@ import com.studentunion.content.domain.Publication;
 import com.studentunion.content.domain.entertainment.EntertainmentPost;
 import com.studentunion.content.domain.entertainment.EntertainmentPostRepository;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 
@@ -47,6 +48,17 @@ public class EntertainmentEditor {
         return save(id, item, "ENTERTAINMENT_UPDATED");
     }
 
+    /**
+     * 调整精选位置并返回新版本，保留原稿内容、发布状态与生效时刻。
+     * @throws ConflictException 已读版本过期
+     */
+    public ContentRevision feature(UUID id, long version, boolean featured) {
+        EntertainmentPost item = find(id);
+        AggregateVersions.require(item, version);
+        item.feature(featured);
+        return save(id, item, featured ? "ENTERTAINMENT_FEATURED" : "ENTERTAINMENT_UNFEATURED");
+    }
+
     /** 开放当前修订稿，保留发布者和生效版本的审计记录。 */
     public ContentRevision publish(UUID id, @Nullable String cityCode, long version, @Nullable Instant publishedAt) {
         EntertainmentPost item = find(id);
@@ -61,6 +73,19 @@ public class EntertainmentEditor {
         context.changing(item, item.cityCode(), cityCode, version);
         item.withdraw();
         return save(id, item, "ENTERTAINMENT_UNPUBLISHED");
+    }
+
+    /**
+     * 删除运营人员已确认的娱乐文章版本，并在同一事务保留标题、城市及删除原因。
+     * @throws ConflictException 稿件状态或版本不允许删除
+     * @throws ResourceNotFoundException 娱乐文章不存在
+     */
+    public void delete(UUID id, long version, String reason) {
+        EntertainmentPost item = find(id);
+        AggregateVersions.require(item, version);
+        item.requireDeletable();
+        items.delete(item);
+        context.recordDeletion(id, item.cityCode(), "ENTERTAINMENT", item.title(), version, reason);
     }
 
     private EntertainmentPost find(UUID id) {

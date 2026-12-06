@@ -150,7 +150,7 @@ class AuctionAdminLifecyclePersistenceTests extends AuctionAdminFixture {
         assertThat(detail.version()).isEqualTo(settled.version()).isGreaterThan(before);
         assertThat(detail.status()).isEqualTo(AuctionStatus.SETTLED);
         assertThat(detail.winnerUserId()).isEqualTo(winner);
-        assertThat(reads.qualifications(winner, auctionId, "SAPPER", PAGE).items())
+        assertThat(reads.qualifications(winner, auctionId, "SAPPER", null, PAGE).items())
                 .extracting(AuctionQualificationEntry::id).containsExactly(detail.qualification().id());
         assertThat(points.getStanding(winner)).isEqualTo(new PointsStanding(winner, 800, 0, 1));
         assertThat(jdbc.sql("SELECT detail_json->>'winnerUserId' FROM admin_audit_log WHERE action='AUCTION_SETTLED' AND target_id=?")

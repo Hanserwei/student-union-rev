@@ -6,6 +6,7 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -28,6 +29,7 @@ import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -65,5 +67,20 @@ class TagAdminWebTests {
                                 """.formatted(group)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(id.toString()))
                 .andExpect(jsonPath("$.version").value(0));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"tags,ADMIN,204", "tags,REVIEWER,403", "tag-groups,ADMIN,204", "tag-groups,MEMBER,403"})
+    @DisplayName("标签与分组删除仅允许管理员以有效 CSRF 调用")
+    void deleteDictionaryItem(String resource, ActorRole role, int expected) throws Exception {
+        Cookie token = CsrfTestTokens.issue(mvc);
+
+        mvc.perform(delete("/api/v1/admin/{resource}/{id}", resource, UUID.randomUUID())
+                        .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
+                        .with(user("operator").roles(role.roleName())).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"expectedVersion":0,"reason":"清理重复编码"}
+                                """))
+                .andExpect(status().is(expected));
     }
 }

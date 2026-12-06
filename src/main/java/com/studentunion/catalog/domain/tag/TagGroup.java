@@ -41,4 +41,9 @@ public final class TagGroup extends AuditedAggregate {
         this.sortOrder = sortOrder;
         this.enabled = enabled;
     }
+
+    /** 返回标签组的业务编码，供删除审计保留可辨识的快照。 */
+    public String code() {
+        return code;
+    }
 }

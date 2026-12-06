@@ -25,6 +25,7 @@ import com.studentunion.auction.application.admin.view.AdminAuctionSummary;
 import com.studentunion.auction.application.admin.view.AuctionQualificationEntry;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.AuctionStatus;
+import com.studentunion.identity.AdminMemberDirectory;
 import com.studentunion.identity.PublicAuthorSummary;
 import com.studentunion.identity.UserProfileLookup;
 import com.studentunion.shared.domain.PageQuery;
@@ -88,7 +89,8 @@ public class AdminAuctionReader {
     public AdminAuctionDetail detail(UUID auctionId) {
         return jdbc.sql("""
                 SELECT s.*, h.held_count,h.held_points_total,h.refunded_count,
-                       q.id AS qualification_id,q.auction_id,q.user_id,q.qualification_code,q.qualification_name,q.granted_at
+                       q.id AS qualification_id,q.auction_id,q.user_id,q.qualification_code,q.qualification_name,q.granted_at,
+                       m.username,m.display_name
                 FROM auction_session s
                 CROSS JOIN LATERAL (
                     SELECT count(*) FILTER (WHERE settlement_state='HELD') AS held_count,
@@ -96,8 +98,9 @@ public class AdminAuctionReader {
                            count(*) FILTER (WHERE settlement_state='REFUNDED') AS refunded_count
                     FROM auction_participant_hold WHERE auction_id=s.id
                 ) h LEFT JOIN auction_qualification q ON q.auction_id=s.id
+                LEFT JOIN %s m ON m.user_id=q.user_id
                 WHERE s.id=?
-                """).param(auctionId).query((rs, i) -> detailRow(rs)).optional()
+                """.formatted(AdminMemberDirectory.VIEW)).param(auctionId).query((rs, i) -> detailRow(rs)).optional()
                 .orElseThrow(() -> new ResourceNotFoundException("找不到拍卖场次"));
     }
 
@@ -123,25 +126,37 @@ public class AdminAuctionReader {
                         rs.getLong("frozen_points"), rs.getString("settlement_state"), nullableTime(rs, "settled_at")));
     }
 
-    /** 资格按发放时间倒序返回；场次、会员和资格编码同时提供时取交集。 */
+    /** 发放台账按时间倒序；先按会员名称或场次标题检索，再应用偏移和页长。 */
     public PageResult<AuctionQualificationEntry> qualifications(@Nullable UUID userId, @Nullable UUID auctionId,
-            @Nullable String qualificationCode, PageQuery page) {
-        String where = " FROM auction_qualification WHERE true";
+            @Nullable String qualificationCode, @Nullable String q, PageQuery page) {
+        String where = """
+                 FROM auction_qualification aq JOIN auction_session s ON s.id=aq.auction_id
+                 JOIN %s m ON m.user_id=aq.user_id WHERE true
+                """.formatted(AdminMemberDirectory.VIEW);
         Map<String, Object> args = new HashMap<>();
         if (userId != null) {
-            where += " AND user_id=:user";
+            where += " AND aq.user_id=:user";
             args.put("user", userId);
         }
         if (auctionId != null) {
-            where += " AND auction_id=:auction";
+            where += " AND aq.auction_id=:auction";
             args.put("auction", auctionId);
         }
         if (qualificationCode != null) {
             where += " AND qualification_code=:code";
             args.put("code", qualificationCode);
         }
-        return page("id AS qualification_id,auction_id,user_id,qualification_code,qualification_name,granted_at",
-                where, "granted_at DESC,id DESC", args, page, (rs, i) -> qualification(rs));
+        if (q != null && !q.isBlank()) {
+            where += """
+                     AND (strpos(lower(m.username),lower(:q))>0 OR strpos(lower(m.display_name),lower(:q))>0
+                          OR strpos(lower(s.title),lower(:q))>0)
+                    """;
+            args.put("q", q.strip());
+        }
+        return page("""
+                aq.id AS qualification_id,aq.auction_id,aq.user_id,aq.qualification_code,aq.qualification_name,
+                aq.granted_at,s.title,m.username,m.display_name
+                """, where, "aq.granted_at DESC,aq.id DESC", args, page, (rs, i) -> qualification(rs));
     }
 
     private void requireSession(UUID id) {
@@ -185,7 +200,7 @@ public class AdminAuctionReader {
     private static AuctionQualificationEntry qualification(ResultSet rs) throws SQLException {
         return new AuctionQualificationEntry(rs.getObject("qualification_id", UUID.class), rs.getObject("auction_id", UUID.class),
                 rs.getObject("user_id", UUID.class), rs.getString("qualification_code"), rs.getString("qualification_name"),
-                rs.getTimestamp("granted_at").toInstant());
+                rs.getString("title"), rs.getString("username"), rs.getString("display_name"), rs.getTimestamp("granted_at").toInstant());
     }
 
     private static @Nullable Instant nullableTime(ResultSet rs, String column) throws SQLException {

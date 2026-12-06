@@ -10,8 +10,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import com.studentunion.shared.domain.PageQuery;
-
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -166,13 +164,5 @@ public class SpeechRankingStore {
     public int settledCount(LocalDate date) {
         return jdbc.sql("SELECT count(*) FROM speech_daily_ranking WHERE stat_date=? AND settlement_status='SETTLED'")
                 .param(date).query(Integer.class).single();
-    }
-
-    /** 返回指定已结算日的实际成绩，以固定名次分页。 */
-    public List<SpeechRank> settledPage(LocalDate date, PageQuery page) {
-        return jdbc.sql("""
-                SELECT stat_date,user_id,rank_position,message_count,reward_points FROM speech_daily_ranking
-                WHERE stat_date=? AND settlement_status='SETTLED' ORDER BY rank_position LIMIT ? OFFSET ?
-                """).params(date, page.size(), page.offset()).query(SpeechRank.class).list();
     }
 }

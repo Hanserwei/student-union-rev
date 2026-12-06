@@ -26,6 +26,7 @@ import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.auction.infrastructure.admin.AdminAuctionReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.testsupport.TestEndpointsController;
@@ -33,6 +34,7 @@ import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -56,7 +58,7 @@ class AuctionAdminWebTests {
     @MockitoBean AuctionAdminService writes;
 
     private static Stream<String> routes() {
-        return Stream.of("GET ", "GET /stats", "POST ", "GET /{id}", "PUT /{id}", "POST /{id}/activate",
+        return Stream.of("GET ", "GET /stats", "POST ", "GET /{id}", "PUT /{id}", "DELETE /{id}", "POST /{id}/activate",
                 "POST /{id}/cancel", "POST /{id}/settle", "GET /{id}/bids", "GET /{id}/holds", "GET /qualifications");
     }
 
@@ -72,7 +74,8 @@ class AuctionAdminWebTests {
         String method = parts[0];
         String suffix = parts[1];
         String body = switch (suffix) {
-            case "", "/{id}" -> CONFIG;
+            case "" -> CONFIG;
+            case "/{id}" -> method.equals("DELETE") ? CANCEL : CONFIG;
             case "/{id}/cancel" -> CANCEL;
             default -> VERSION;
         };
@@ -84,7 +87,11 @@ class AuctionAdminWebTests {
         int expected = switch (role) {
             case GUEST -> 401;
             case MEMBER, REVIEWER -> 403;
-            case ADMIN -> method.equals("POST") && suffix.isEmpty() ? 201 : 200;
+            case ADMIN -> switch (method) {
+                case "DELETE" -> 204;
+                case "POST" -> suffix.isEmpty() ? 201 : 200;
+                default -> 200;
+            };
         };
         mvc.perform(call).andExpect(status().is(expected));
     }
@@ -112,6 +119,38 @@ class AuctionAdminWebTests {
     void invalid(String body) throws Exception {
         mvc.perform(token(call("POST", "/{id}/cancel", body, ActorRole.ADMIN)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    static Stream<Arguments> invalidDeletes() {
+        return Stream.of(Arguments.of("{\"reason\":\"清理\"}", "expectedVersion"),
+                Arguments.of("{\"reason\":\"清理\",\"expectedVersion\":-1}", "expectedVersion"),
+                Arguments.of("{\"reason\":\" \",\"expectedVersion\":0}", "reason"),
+                Arguments.of("{\"reason\":\"" + "字".repeat(501) + "\",\"expectedVersion\":0}", "reason"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidDeletes")
+    @DisplayName("删除请求返回具体的版本或原因字段校验错误")
+    void deleteValidation(String body, String field) throws Exception {
+        mvc.perform(token(call("DELETE", "/{id}", body, ActorRole.ADMIN)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors[0].field").value(field));
+    }
+
+    @Test
+    @DisplayName("找不到待删除场次时返回 404")
+    void missingDelete() throws Exception {
+        doThrow(new ResourceNotFoundException("找不到拍卖场次")).when(writes).delete(eq(ID), eq(0L), eq("人工撤场"), any());
+
+        mvc.perform(token(call("DELETE", "/{id}", CANCEL, ActorRole.ADMIN))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("删除受资金历史保护的场次返回 409 和业务说明")
+    void deleteConflict() throws Exception {
+        doThrow(new ConflictException("场次已有出价记录，无法删除")).when(writes).delete(eq(ID), eq(0L), eq("人工撤场"), any());
+
+        mvc.perform(token(call("DELETE", "/{id}", CANCEL, ActorRole.ADMIN)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("场次已有出价记录，无法删除"));
     }
 
     @Test

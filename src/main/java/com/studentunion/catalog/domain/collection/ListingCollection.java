@@ -95,4 +95,14 @@ public final class ListingCollection extends AuditedAggregate {
     public void unpublish() {
         publishStatus = PublishStatus.UNPUBLISHED;
     }
+
+    /** 删除审计保留专区在该城市的公开路径。 */
+    public String slug() {
+        return slug;
+    }
+
+    /** 运营决策依据的当前发布状态。 */
+    public PublishStatus publishStatus() {
+        return publishStatus;
+    }
 }

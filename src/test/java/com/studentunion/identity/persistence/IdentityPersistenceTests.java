@@ -200,7 +200,7 @@ class IdentityPersistenceTests {
 
         assertThat(adminReads.detail(invitee).telegram().bound()).isFalse();
         assertThat(adminReads.detail(inviter).qualifiedReferralCount()).isOne();
-        assertThat(adminReads.referrals(inviter, invitee, ReferralStatus.QUALIFIED, PageQuery.of(0)).items())
+        assertThat(adminReads.referrals(inviter, invitee, ReferralStatus.QUALIFIED, null, PageQuery.of(0)).items())
                 .singleElement().satisfies(row -> assertThat(row.qualifiedAt()).isNotNull());
     }
 

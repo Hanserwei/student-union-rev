@@ -11,6 +11,7 @@ import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.content.domain.notice.SiteNotice;
 import com.studentunion.content.domain.notice.SiteNoticeRepository;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 
@@ -55,6 +56,19 @@ public class NoticeEditor {
             item.disable();
         }
         return save(id, item, "NOTICE_STATUS_CHANGED");
+    }
+
+    /**
+     * 删除运营人员已确认的通知条版本，并在同一事务保留标题、城市及删除原因。
+     * @throws ConflictException 稿件状态或版本不允许删除
+     * @throws ResourceNotFoundException 通知条不存在
+     */
+    public void delete(UUID id, long version, String reason) {
+        SiteNotice item = find(id);
+        AggregateVersions.require(item, version);
+        item.requireDeletable();
+        items.delete(item);
+        context.recordDeletion(id, item.cityCode(), "NOTICE", item.title(), version, reason);
     }
 
     private SiteNotice find(UUID id) {

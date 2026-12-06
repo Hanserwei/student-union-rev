@@ -66,6 +66,14 @@ class GlobalExceptionHandlerWebTests {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"lock-conflict", "40P01", "40001"})
+    @DisplayName("争锁或串行化失败时返回可重试的 409 并屏蔽数据库细节")
+    void mapsLockConflict(String failure) throws Exception {
+        expectProblem(mvc, get("/api/v1/public/test/failure/{failure}", failure), HttpStatus.CONFLICT, ErrorCode.CONFLICT)
+                .andExpect(content().string(not(containsString("数据库锁详情"))));
+    }
+
     @Nested
     @DisplayName("请求验证错误")
     class ValidationErrors {

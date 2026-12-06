@@ -1,10 +1,14 @@
 package com.studentunion.shared.web.testsupport;
 
+import java.sql.SQLException;
+
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -88,6 +92,8 @@ public class TestEndpointsController {
             case "missing" -> new ResourceNotFoundException("The resource was not found.");
             case "forbidden" -> new ForbiddenException("Access was denied.");
             case "conflict" -> new ConflictException("The resource state has changed.");
+            case "lock-conflict" -> new CannotAcquireLockException("数据库锁详情");
+            case "40P01", "40001" -> new UncategorizedSQLException("数据库锁详情", "DELETE", new SQLException("内部详情", failure));
             case "authentication" -> new BadCredentialsException("private exception details");
             default -> new IllegalStateException("private exception details");
         };

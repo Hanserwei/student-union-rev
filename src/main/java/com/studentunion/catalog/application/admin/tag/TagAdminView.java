@@ -2,6 +2,7 @@ package com.studentunion.catalog.application.admin.tag;
 
 import java.util.UUID;
 
+import jakarta.validation.constraints.PositiveOrZero;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,6 +17,8 @@ import org.jspecify.annotations.Nullable;
  * @param quickFilter 该标签是否可在启用时作为车库快捷筛选入口
  * @param sortOrder 标签的非负展示顺序，数值越小越靠前
  * @param enabled 是否启用该标签，公开展示还要求所属分组已启用
+ * @param listingCount 关联档案数，含草稿及下架档案
+ * @param collectionCount 引用标签作为规则的专区数，含草稿及下架专区
  * @param version 当前聚合的持久化版本，客户端修订同一对象时以此值校验并发更新
  */
 public record TagAdminView(
@@ -28,4 +31,6 @@ public record TagAdminView(
         boolean quickFilter,
         int sortOrder,
         boolean enabled,
-        long version) {}
+        long version,
+        @PositiveOrZero long listingCount,
+        @PositiveOrZero long collectionCount) {}

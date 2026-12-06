@@ -7,6 +7,7 @@ import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 会员任务配置。修订规则保留任务 ID，既有领取事实始终关联同一任务。 */
@@ -59,4 +60,20 @@ public final class TaskDefinition extends AuditedAggregate {
 
     /** 后台审计和进度使用同一任务标识。 */
     public UUID id() { return id; }
+
+    /**
+     * 避免移除仍在会员任务列表中展示的配置。
+     * @throws ConflictException 任务仍处于启用状态
+     */
+    public void requireDeletable() {
+        if (enabled) {
+            throw new ConflictException("启用中的任务请先停用再删除");
+        }
+    }
+
+    /** 运营审计留存删除前的配置标题。 */
+    public String title() { return title; }
+
+    /** 提供运营人员为该任务指定的业务编码。 */
+    public String code() { return code; }
 }

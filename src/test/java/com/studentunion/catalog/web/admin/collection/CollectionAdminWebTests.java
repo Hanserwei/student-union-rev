@@ -21,6 +21,7 @@ import com.studentunion.catalog.application.admin.collection.CollectionAdministr
 import com.studentunion.catalog.application.admin.collection.CollectionRevision;
 import com.studentunion.catalog.domain.collection.RuleMode;
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
@@ -33,6 +34,7 @@ import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -99,5 +101,23 @@ class CollectionAdminWebTests {
         mvc.perform(post(API + "/{id}/publish", UUID.randomUUID()).with(user(ADMIN.toString()).roles(ActorRole.ADMIN.roleName()))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":1}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("删除使用请求体中的城市和版本，忽略管理端站点头")
+    void deleteInExplicitCity() throws Exception {
+        UUID id = UUID.randomUUID();
+        Cookie token = CsrfTestTokens.issue(mvc);
+
+        mvc.perform(delete(API + "/{id}", id).with(user(ADMIN.toString()).roles("ADMIN"))
+                        .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
+                        .header(CityContextResolver.CITY_HEADER, "cd").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"expectedVersion":2,"cityCode":"cq","reason":"重复专区"}
+                                """))
+                .andExpect(status().isNoContent());
+
+        then(collections).should().delete(id, 2, new CityCode("cq"), "重复专区",
+                new CurrentUser(ADMIN.toString(), Set.of(ActorRole.ADMIN)));
     }
 }

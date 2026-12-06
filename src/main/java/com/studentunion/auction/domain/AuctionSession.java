@@ -110,6 +110,22 @@ public final class AuctionSession extends AuditedAggregate {
         status = AuctionStatus.CANCELLED;
     }
 
+    /**
+     * 仅允许删除待上架或已取消的零出价场次，应用层还须核对实际明细。
+     * @throws ConflictException 场次状态或历史出价次数不满足删除条件
+     */
+    public void requireDeletable() {
+        if (status != AuctionStatus.SCHEDULED && status != AuctionStatus.CANCELLED) {
+            throw new ConflictException("仅可删除待上架或已取消的场次");
+        }
+        if (bidCount != 0) {
+            throw new ConflictException("场次已有出价记录，无法删除");
+        }
+    }
+
+    /** 返回用于运营列表及删除审计的场次标题。 */
+    public String title() { return title; }
+
     /** 生命周期状态与按时间判断的出价窗口分别保存。 */
     public AuctionStatus status() { return status; }
 

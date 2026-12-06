@@ -201,6 +201,26 @@ app:
 
 审核员可在发布前预览所属城市档案的会员实拍，响应带 `Cache-Control: no-store`。增删实拍、整包修订及改号均使原核验结论失效。核验需要成年、合法及发布授权三项人工确认，发布仍需单独提交。营业状态可独立修改。撤销核验立即撤下公开档案，已发布报告则从 C 端公开报告查询中消失。标签运营在写入编码、名称和说明时检查低龄语义。专区手工选入在保存前逐项验证档案的所属城市。
 
+### 管理端受控删除
+
+以下路径相对 `/api/v1/admin`，均使用 DELETE。管理员在 JSON 正文中提交已读的 `expectedVersion`（非负整数）和 `reason`（1–500 字且不得全为空白），成功返回 204。对象缺失或显式城市不匹配返回 404。版本过时、状态不允许或尚有受保护的引用时返回 409，并给出可供运营处理的原因。
+
+| 路径 | 允许删除的条件 |
+| --- | --- |
+| `/regions/cities/{cityCode}` | 已停用，且无行政区和其他关联业务数据 |
+| `/regions/cities/{cityCode}/districts/{districtId}` | 属于路径城市、已停用且无关联档案 |
+| `/listings/{listingId}` | 草稿或已下架，且无体验报告。正文可附 `cityCode` |
+| `/tag-groups/{groupId}` | 组内已无标签 |
+| `/tags/{tagId}` | 档案和专区的标签引用数均为零 |
+| `/collections/{collectionId}` | 草稿或已下架。正文可附 `cityCode` |
+| `/content/notices/{id}` | 通知已停用 |
+| `/content/announcements/{id}`、`/content/entertainments/{id}`、`/content/faqs/{id}` | 草稿或已下架 |
+| `/incentives/activities/{id}` | 草稿或已归档 |
+| `/incentives/tasks/{id}` | 任务已停用，且无会员进度或领取记录 |
+| `/auctions/{auctionId}` | 待开始或已取消，出价次数为零，且无出价、担保持仓和中标资格 |
+
+删除与审计写入共享业务事务。审计保留操作者、理由、对象标识、所属城市及删除时的版本，并按资源保存编码、标题或状态等快照。文本标识最多保留前 256 个 Unicode 码点，完整目标 ID 单独保存。地区和车库依靠 PostgreSQL 外键保护跨模块引用，应用层把 SQLSTATE `23503` 转为中文业务冲突。删除档案时数据库级联清理从属资料和收藏，服务预先取得会员实拍标识，在事务提交后清理对应的原件及缩略图。回滚保留关联记录与文件。
+
 ### 公开对象存储与表单上传
 
 `media` 根包公开 `PublicObjectStorage`、`PublicObjectUpload` 和 `StoredPublicObject`。管理端通过 `POST /api/v1/admin/media/public` 上传获准公开的文件。请求须持 ADMIN 会话并回传 SPA CSRF，忽略城市头，可在档案创建前调用。服务按声明的 `mediaType` 探测文件头并核对实际字节数。主件和缩略图各自按核验格式确定 MIME 和扩展名。`usage` 从枚举映射为目录，例如 `LISTING_PUBLIC` 对应 `listing-public`。对象键由服务端生成，格式为 `<用途>/<UTC年>/<月>/<随机UUID>.<扩展名>`。
@@ -250,14 +270,14 @@ app:
 
 | 资源 | 路径与方法 |
 | --- | --- |
-| 操作审计 | `GET /admin/audit-logs`，按操作者、模块、动作、目标类型、目标 ID、城市、起止时间分页 |
+| 操作审计 | `GET /admin/audit-logs`，按操作者、模块、动作、目标类型、目标 ID、城市、起止时间分页。`GET /admin/audit-logs/facets` 返回库中已出现的 `modules`、`actions`、`targetTypes`，各自去重并升序排列 |
 | 城市站点 | `GET`、`POST /admin/regions/cities`，`PUT /admin/regions/cities/{cityCode}`，`PATCH /admin/regions/cities/{cityCode}/status` |
 | 行政区 | `GET`、`POST /admin/regions/cities/{cityCode}/districts`，`PUT /admin/regions/cities/{cityCode}/districts/{districtId}` |
 | 档案资料 | `GET`、`POST /admin/listings`，`GET`、`PUT /admin/listings/{listingId}` |
 | 档案运营 | 在 `/admin/listings/{listingId}` 下使用 `PATCH /availability`，`POST /rename`、`/aliases`、`/publish`、`/unpublish`，以及 `DELETE /aliases/{aliasCode}` |
 | 公开素材 | `POST /admin/media/public` 上传主件和可选缩略图，201 返回表单地址与对象键 |
 | 会员实拍 | `POST /admin/listings/{listingId}/real-shots` 使用 multipart，`DELETE /admin/listings/{listingId}/real-shots/{mediaId}` 以查询参数传版本 |
-| 标签字典 | `GET`、`POST /admin/tag-groups`，`PUT /admin/tag-groups/{groupId}`，`POST /admin/tags`，`PUT /admin/tags/{tagId}` |
+| 标签字典 | `GET`、`POST /admin/tag-groups`，`PUT /admin/tag-groups/{groupId}`，`POST /admin/tags`，`PUT /admin/tags/{tagId}`。字典中每个标签附带关联档案数 `listingCount` 与关联专区数 `collectionCount` |
 | 专区 | `GET`、`POST /admin/collections`，`GET`、`PUT /admin/collections/{collectionId}`，`POST /admin/collections/{collectionId}/publish` 或 `/unpublish` |
 | 档案审核 | `GET /review/listings`、`/review/listings/stats`、`/review/listings/{listingId}`，`POST /review/listings/{listingId}/verify` 或 `/revoke` |
 | 审核素材预览 | `GET /review/listings/{listingId}/real-shots/{mediaId}/{variant}`，变体为 `original` 或 `thumbnail` |
@@ -283,7 +303,9 @@ app:
 
 新建活动为 DRAFT，发布后沿用会员端的半开活动窗口。任务编码唯一，重复编码返回 409。任务修订后，后续领取以最新目标和奖励为准。已领取人数由已提交的进度记录汇总。徽章按级别顺序锁定四行，在一个事务内校验所有门槛严格递增，第一级门槛固定为零。每级徽章记录版本、最后修改时间及操作者。
 
-管理端日榜展示参榜人数和分页名次。开放日按已有发言快照、有效账号和 Telegram 绑定计算名次，结算日直接读取发奖时冻结的成绩。手动补结与调度器共用日期锁和结算用例，未结束的 UTC 日期返回 409。空榜也会关闭。同日重试返回首次的结算时间、人数和 `alreadySettled: true`，仅实际完成补结的人工操作记一次审计。
+资格台账与管理日榜通过 `identity` 根包公布的 PostgreSQL 只读视图 `identity_admin_member_directory` 获取用户名和昵称，在数据库内完成检索和分页。停用会员的历史归属仍可核对。
+
+管理端日榜展示参榜人数、分页名次及会员用户名。`q` 按用户名或昵称模糊匹配，筛选结果保留全榜名次和全榜人数，分页总数按匹配项计算。会员端沿用独立投影，榜单仅展示首个 Unicode 字符加 `***` 的脱敏名称。开放日按已有发言快照、有效账号和 Telegram 绑定计算名次，结算日直接读取发奖时冻结的成绩。手动补结与调度器共用日期锁和结算用例，未结束的 UTC 日期返回 409。空榜也会关闭。同日重试返回首次的结算时间、人数和 `alreadySettled: true`，仅实际完成补结的人工操作记一次审计。
 
 人工调账使用 `MANUAL_CREDIT` 和 `MANUAL_DEBIT`。积分人工分录的冻结差额固定为零，扣减以可用积分或信誉余额为上限。人工变更信誉只写信誉账本，跨过里程碑时也遵循这一规则。两本流水原有的追加触发器、全局键登记及余额下限继续生效。
 
@@ -310,7 +332,7 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 | 会话 | `POST /users/{userId}/sessions/revoke-all` | 返回实际吊销设备数 |
 | 角色与分城 | `PUT /users/{userId}/roles`、`PUT /users/{userId}/review-cities` | 替换角色或动态分城 |
 | Telegram | `DELETE /users/{userId}/telegram` | 按原因和版本风控解绑 |
-| 邀请关系 | `GET /referrals` | 按邀请人、受邀人和资格状态分页 |
+| 邀请关系 | `GET /referrals` | 返回邀请双方的用户名与昵称。按邀请人、受邀人和资格状态筛选，`q` 模糊匹配任一方的用户名、昵称或实际使用的邀请码 |
 | 活动 | `GET`、`POST /incentives/activities`，`PUT /incentives/activities/{id}` | 发布状态分页、建立草稿、修订资料 |
 | 活动上下架 | `POST /incentives/activities/{id}/publish`、`POST /incentives/activities/{id}/archive` | 发布或归档指定版本 |
 | 任务 | `GET`、`POST /incentives/tasks`，`PUT /incentives/tasks/{id}`，`PATCH /incentives/tasks/{id}/status` | 规则、已领取人数与启停 |
@@ -321,7 +343,7 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 | 场次 | `GET`、`POST /auctions`，`GET`、`PUT /auctions/{auctionId}` | 筛选、创建、查看详情及编辑 |
 | 场次操作 | `POST /auctions/{auctionId}/activate`、`POST /auctions/{auctionId}/cancel`、`POST /auctions/{auctionId}/settle` | 上架、取消并退款、到期手结 |
 | 竞价与持仓 | `GET /auctions/{auctionId}/bids`、`GET /auctions/{auctionId}/holds` | 分页核对出价与担保状态 |
-| 中标资格 | `GET /auctions/qualifications` | 按会员、场次和资格编码筛选发放台账 |
+| 中标资格 | `GET /auctions/qualifications` | 返回中标会员的用户名、昵称和场次标题。按会员、场次和资格编码筛选，`q` 模糊匹配会员用户名、昵称或场次标题 |
 
 ## 后台运维与统计
 
@@ -390,6 +412,7 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 | POST | `/admin/users/{userId}/password/reset` | 提交 `newPassword`、`expectedVersion`、`reason`，返回实际吊销的 `revokedSessionCount`。管理员修改自己密码须走本人接口 |
 | GET | `/admin/reports` | 按 `cityCode`、`reviewStatus`、`complianceStatus`、`listingId`、`hasEvidence`、`pinned`、`page`、`size` 分页，默认全站及全部审核状态，最近投稿在前 |
 | GET | `/admin/reports/stats` | 可选 `cityCode`，汇总待审、带凭证待审、已通过、UTC 今日通过决策、已驳回及已撤销合规数 |
+| PATCH | `/admin/content/entertainments/{id}/featured` | 提交 `featured` 和 `expectedVersion` 切换精选，保留发布状态与发布时间，返回 `ContentRevision` 并记录审计 |
 | PATCH | `/admin/content/announcements/{id}/pin` | 提交 `pinned`、`pinOrder`、`expectedVersion`，可附 `cityCode` 核对归属。保留发布状态与发布时间，返回新版本并记录审计 |
 | GET | `/admin/content/notices/{id}`、`/admin/content/faqs/{id}` | 按标识获取通知或 FAQ 全部编辑字段与当前版本 |
 | GET | `/admin/incentives/activities/{id}`、`/admin/incentives/tasks/{id}` | 按标识获取各状态活动或任务的运营详情与当前版本 |

@@ -26,6 +26,7 @@ class AdminAuditRecorderTests {
 
     static Stream<Arguments> permitted() {
         return Stream.of(
+                Arguments.of("title", "接待公告"), Arguments.of("displayCode", "A-12"),
                 Arguments.of("accountStatus", "SUSPENDED"), Arguments.of("roles", Set.of(ActorRole.REVIEWER)),
                 Arguments.of("grantedCities", Set.of("cq")), Arguments.of("revokedSessionCount", 0),
                 Arguments.of("provider", "TELEGRAM"), Arguments.of("adjustmentKind", "POINTS"),
@@ -60,8 +61,15 @@ class AdminAuditRecorderTests {
                 .isEqualTo(List.of("cd", "cq"));
     }
 
+    @Test
+    @DisplayName("长标题的审计快照按完整 Unicode 字符截取")
+    void boundsSnapshotText() {
+        String prefix = "😀".repeat(256);
+        assertThat(AdminAuditRecorder.checkAttribute("title", prefix + "尾")).isEqualTo(prefix);
+    }
+
     static Stream<Arguments> forbidden() {
-        return Stream.of(Arguments.of("password", "secret"), Arguments.of("token", "secret"),
+        return Stream.of(Arguments.of("title", 42), Arguments.of("password", "secret"), Arguments.of("token", "secret"),
                 Arguments.of("roles", List.of(ActorRole.GUEST)), Arguments.of("roles", List.of("token")),
                 Arguments.of("grantedCities", List.of("ab", "/private/key")), Arguments.of("provider", "OTHER"),
                 Arguments.of("accountStatus", "missing"), Arguments.of("amount", 1), Arguments.of("amount", 0L),

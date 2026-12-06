@@ -11,6 +11,7 @@ import com.studentunion.incentive.application.operations.view.IncentiveConfigRev
 import com.studentunion.incentive.domain.activity.ActivityContent;
 import com.studentunion.incentive.domain.activity.ActivityRepository;
 import com.studentunion.incentive.domain.activity.IncentiveActivity;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 
@@ -50,6 +51,18 @@ public class ActivityAdminService {
         IncentiveActivity activity = current(id, version);
         activity.archive();
         return save(activity, "ACTIVITY_ARCHIVED");
+    }
+
+    /**
+     * 核对配置状态与版本后删除，审计快照随删除一并提交。
+     * @throws ConflictException 删除条件不满足或配置已被修改
+     * @throws ResourceNotFoundException 配置不存在
+     */
+    public void delete(UUID id, long version, String reason) {
+        IncentiveActivity activity = current(id, version);
+        activity.requireDeletable();
+        activities.delete(activity);
+        audit.recordDeletion("ACTIVITY", id, reason, Map.of("title", activity.title(), "version", version));
     }
 
     private IncentiveActivity current(UUID id, long version) {

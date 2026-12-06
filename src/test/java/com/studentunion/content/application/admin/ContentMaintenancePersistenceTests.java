@@ -26,11 +26,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.content.application.ContentQueryService;
 import com.studentunion.content.application.admin.draft.AnnouncementDraft;
+import com.studentunion.content.application.admin.draft.EntertainmentDraft;
 import com.studentunion.content.application.admin.draft.FaqDraft;
 import com.studentunion.content.application.admin.draft.NoticeDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.content.application.view.editorial.AnnouncementDetail;
 import com.studentunion.content.domain.announcement.AnnouncementCategory;
+import com.studentunion.content.domain.entertainment.EntertainmentCategory;
 import com.studentunion.content.domain.notice.NoticeLink;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -63,6 +65,7 @@ class ContentMaintenancePersistenceTests {
     @Autowired FaqEditor faqs;
     @Autowired AnnouncementEditor announcements;
     @Autowired NoticeEditor notices;
+    @Autowired EntertainmentEditor entertainments;
     @Autowired ContentQueryService front;
     @Autowired MockMvc mvc;
 
@@ -171,6 +174,32 @@ class ContentMaintenancePersistenceTests {
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
 
         assertThat(front.announcement(new CityCode("cd"), published.id()).pinned()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("精选与取消精选都保留发布状态和时间，成功动作包含操作人与新版本")
+    void featurePublished(boolean featured) throws Exception {
+        ContentRevision created = entertainments.create(new EntertainmentDraft("cd", EntertainmentCategory.VPN,
+                "指南", "简介", "正文", null, !featured, List.of(), List.of(), null));
+        ContentRevision published = entertainments.publish(created.id(), "cd", created.version(), PUBLISHED);
+        Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
+
+        mvc.perform(patch(ROOT + "entertainments/{id}/featured", created.id()).cookie(csrf)
+                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
+                        .content("""
+                                {"featured":%s,"expectedVersion":%d}
+                                """.formatted(featured, published.version())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(published.version() + 1));
+
+        assertThat(jdbc.sql("""
+                SELECT featured FROM entertainment_post WHERE id=? AND publish_status='PUBLISHED'
+                   AND published_at=TIMESTAMPTZ '2026-01-01 00:00:00Z'
+                """).param(created.id()).query(Boolean.class).single()).isEqualTo(featured);
+        assertThat(jdbc.sql("""
+                SELECT detail_json->>'version' FROM admin_audit_log WHERE target_id=? AND action=?
+                """).params(created.id().toString(), featured ? "ENTERTAINMENT_FEATURED" : "ENTERTAINMENT_UNFEATURED")
+                .query(Long.class).single()).isEqualTo(published.version() + 1);
     }
 
     private ContentRevision publishAnnouncement() {

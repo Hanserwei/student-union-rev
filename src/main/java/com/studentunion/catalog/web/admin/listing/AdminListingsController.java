@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.studentunion.catalog.AvailabilityStatus;
 import com.studentunion.catalog.application.admin.listing.ListingAdministration;
+import com.studentunion.catalog.application.admin.listing.ListingDeletion;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingDetail;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
@@ -26,20 +28,23 @@ import com.studentunion.catalog.application.admin.listing.view.AdminListingStats
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
+import com.studentunion.catalog.web.admin.CatalogDeletionRequest;
 import com.studentunion.catalog.web.admin.listing.input.ListingDraftRequest;
 import com.studentunion.catalog.web.admin.listing.input.ListingUpdateRequest;
 import com.studentunion.shared.domain.CityCode;
-import com.studentunion.shared.web.PageParameters;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
+import com.studentunion.shared.web.PageParameters;
 
 @RestController
 @RequestMapping("/api/v1/admin/listings")
 class AdminListingsController {
     private final ListingAdministration listings;
     private final CurrentUserResolver actors;
+    private final ListingDeletion deletion;
 
-    AdminListingsController(ListingAdministration listings, CurrentUserResolver actors) {
+    AdminListingsController(ListingAdministration listings, CurrentUserResolver actors, ListingDeletion deletion) {
+        this.deletion = deletion;
         this.listings = listings;
         this.actors = actors;
     }
@@ -84,5 +89,13 @@ class AdminListingsController {
             @Valid @RequestBody ListingUpdateRequest request) {
         ListingCityParameter.requireConsistent(cityCode, request.cityCode());
         return listings.update(listingId, request.expectedVersion(), request.revision(), actors.resolve());
+    }
+
+    @DeleteMapping("/{listingId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminListing(@PathVariable UUID listingId, @RequestParam @Nullable String cityCode,
+            @Valid @RequestBody CatalogDeletionRequest request) {
+        deletion.delete(listingId, request.expectedVersion(), ListingCityParameter.resolve(cityCode, request.cityCode()),
+                request.reason(), actors.resolve());
     }
 }

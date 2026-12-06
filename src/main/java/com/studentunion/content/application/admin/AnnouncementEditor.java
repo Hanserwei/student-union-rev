@@ -13,6 +13,7 @@ import com.studentunion.content.domain.Publication;
 import com.studentunion.content.domain.announcement.Announcement;
 import com.studentunion.content.domain.announcement.AnnouncementRepository;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 
@@ -73,6 +74,19 @@ public class AnnouncementEditor {
         context.changing(item, item.cityCode(), cityCode, version);
         item.repin(pinned, pinOrder);
         return save(id, item, "ANNOUNCEMENT_REPINNED");
+    }
+
+    /**
+     * 删除运营人员已确认的公告版本，并在同一事务保留标题、城市及删除原因。
+     * @throws ConflictException 稿件状态或版本不允许删除
+     * @throws ResourceNotFoundException 公告不存在
+     */
+    public void delete(UUID id, long version, String reason) {
+        Announcement item = find(id);
+        AggregateVersions.require(item, version);
+        item.requireDeletable();
+        items.delete(item);
+        context.recordDeletion(id, item.cityCode(), "ANNOUNCEMENT", item.title(), version, reason);
     }
 
     private Announcement find(UUID id) {

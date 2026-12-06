@@ -49,6 +49,28 @@ class AdminAuditWebTests {
         verifyNoInteractions(audit);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ActorRole.class, names = {"MEMBER", "REVIEWER"})
+    @DisplayName("会员及审核员无法枚举管理操作字典")
+    void protectsFacets(ActorRole role) throws Exception {
+        mvc.perform(get(URL + "/facets").with(user("operator").roles(role.roleName())))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    @DisplayName("管理员使用会话即可读取三类筛选值")
+    void listsFacets() throws Exception {
+        given(audit.facets()).willReturn(new AdminAuditFacets(List.of("catalog"), List.of("TAG_DELETED"), List.of("TAG")));
+
+        mvc.perform(get(URL + "/facets").with(user("admin").roles(ActorRole.ADMIN.roleName()))
+                        .header(CityContextResolver.CITY_HEADER, "../"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.modules[0]").value("catalog"))
+                .andExpect(jsonPath("$.actions[0]").value("TAG_DELETED"))
+                .andExpect(jsonPath("$.targetTypes[0]").value("TAG"));
+    }
+
     @Test
     @DisplayName("审计时间上下界颠倒时返回 400")
     void rejectsReversedInterval() throws Exception {

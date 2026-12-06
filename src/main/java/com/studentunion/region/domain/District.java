@@ -7,6 +7,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 隶属于单一城市的行政区，停用后不可作为新的车库筛选条件。 */
@@ -51,5 +52,17 @@ public final class District extends AuditedAggregate {
     /** 调整同城行政区的显示顺序，越小越靠前。 */
     public void reorder(int sortOrder) {
         this.sortOrder = RegionFields.order(sortOrder);
+    }
+
+    /** @throws ConflictException 仍在使用的行政区须先停用再删除 */
+    public void requireDisabledForDeletion() {
+        if (enabled) {
+            throw new ConflictException("请先停用行政区再删除");
+        }
+    }
+
+    /** 返回行政区的业务编码，供删除审计保留可辨识的快照。 */
+    public String code() {
+        return code;
     }
 }

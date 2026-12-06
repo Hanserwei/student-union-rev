@@ -6,6 +6,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,6 +24,7 @@ import com.studentunion.region.application.admin.view.AdminDistrict;
 import com.studentunion.region.application.admin.view.AdminRegionStats;
 import com.studentunion.region.infrastructure.AdminRegionReader;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.web.VersionedReasonRequest;
 
 /** 站点运营由管理员完成，操作归属只取显式编码。 */
 @RestController
@@ -81,5 +83,18 @@ class RegionAdminController {
             @Valid @RequestBody DistrictRevision request) {
         return writes.editDistrict(new CityCode(cityCode), districtId, request.name(), request.enabled(),
                 request.sortOrder(), request.expectedVersion());
+    }
+
+    @DeleteMapping("/cities/{cityCode}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminCity(@PathVariable String cityCode, @Valid @RequestBody VersionedReasonRequest request) {
+        writes.deleteCity(new CityCode(cityCode), request.expectedVersion(), request.reason());
+    }
+
+    @DeleteMapping("/cities/{cityCode}/districts/{districtId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminDistrict(@PathVariable String cityCode, @PathVariable UUID districtId,
+            @Valid @RequestBody VersionedReasonRequest request) {
+        writes.deleteDistrict(new CityCode(cityCode), districtId, request.expectedVersion(), request.reason());
     }
 }

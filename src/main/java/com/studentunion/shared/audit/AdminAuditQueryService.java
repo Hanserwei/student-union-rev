@@ -55,6 +55,19 @@ public class AdminAuditQueryService {
         return new PageResult<>(records, page, total);
     }
 
+    /** 在一次聚合查询中返回全站可选筛选值，空库返回三个空列表。 */
+    public AdminAuditFacets facets() {
+        return jdbc.sql("""
+                SELECT coalesce(array_agg(DISTINCT module ORDER BY module), '{}') AS modules,
+                       coalesce(array_agg(DISTINCT action ORDER BY action), '{}') AS actions,
+                       coalesce(array_agg(DISTINCT target_type ORDER BY target_type), '{}') AS target_types
+                FROM admin_audit_log
+                """).query((row, index) -> new AdminAuditFacets(
+                        List.of((String[]) row.getArray("modules").getArray()),
+                        List.of((String[]) row.getArray("actions").getArray()),
+                        List.of((String[]) row.getArray("target_types").getArray()))).single();
+    }
+
     private static void condition(StringBuilder where, Map<String, Object> bindings, String column,
             @Nullable Object value) {
         if (value != null) {

@@ -19,6 +19,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.jdbc.ForeignKeyConflict;
 import com.studentunion.shared.security.CurrentUserResolver;
 
 /** 站点及行政区按各自聚合版本更新，数据库唯一键裁决并发创建。 */
@@ -99,6 +100,30 @@ public class RegionAdminService {
         audit.record(actors.resolve(), "region", "DISTRICT_UPDATED", "DISTRICT", id.toString(), code,
                 null, Map.of("enabled", enabled, "version", saved.version()));
         return reads.district(code, id);
+    }
+
+    /** 删除已停用且没有行政区或外部业务引用的城市；外键冲突回滚审计与删除。 */
+    public void deleteCity(CityCode code, long version, String reason) {
+        City city = cities.findForDeletionByCode(code).orElseThrow(() -> new ResourceNotFoundException("城市不存在"));
+        AggregateVersions.require(city, version);
+        city.requireDisabledForDeletion();
+        if (districts.existsByCityCode(code)) {
+            throw new ConflictException("城市下仍有行政区，请先删除行政区");
+        }
+        ForeignKeyConflict.run(() -> cities.delete(city), "城市仍存在关联业务数据，无法删除");
+        audit.record(actors.resolve(), "region", "CITY_DELETED", "CITY", code.value(), code, reason,
+                Map.of("version", version, "code", code.value()));
+    }
+
+    /** 先限定路径城市，再对已停用行政区执行版本与档案引用检查。 */
+    public void deleteDistrict(CityCode city, UUID id, long version, String reason) {
+        District district = districts.findForDeletionByIdAndCityCode(id, city)
+                .orElseThrow(() -> new ResourceNotFoundException("行政区不存在"));
+        AggregateVersions.require(district, version);
+        district.requireDisabledForDeletion();
+        ForeignKeyConflict.run(() -> districts.delete(district), "行政区仍被档案引用，无法删除");
+        audit.record(actors.resolve(), "region", "DISTRICT_DELETED", "DISTRICT", id.toString(), city, reason,
+                Map.of("version", version, "code", district.code()));
     }
 
     private City saveCity(CityCode code, City city) {

@@ -13,6 +13,7 @@ import org.springframework.data.relational.core.mapping.Table;
 import com.studentunion.content.domain.EditorialArticle;
 import com.studentunion.content.domain.Publication;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
 /** 分城娱乐文章聚合，精选推荐与普通列表使用互斥的展示位置。 */
@@ -70,5 +71,23 @@ public final class EntertainmentPost extends AuditedAggregate {
     /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */
     public CityCode cityCode() {
         return cityCode;
+    }
+
+    /**
+     * 核对娱乐文章的删除条件，拒绝删除仍在展示的内容。
+     * @throws ConflictException 文章已发布
+     */
+    public void requireDeletable() {
+        publication.publishStatus().requireDeletable();
+    }
+
+    /** 提供删除前审计快照使用的娱乐文章标题。 */
+    public String title() {
+        return article.title();
+    }
+
+    /** 单独调整推荐位置，保留文章的发布安排。 */
+    public void feature(boolean featured) {
+        this.featured = featured;
     }
 }

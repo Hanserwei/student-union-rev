@@ -74,6 +74,14 @@ public class AdminAuditRecorder {
         if (key.equals("grantedCities") && value instanceof Collection<?> cities) {
             return cities.stream().map(AdminAuditRecorder::city).distinct().sorted().toList();
         }
+        // 历史编码和标题允许长文本，审计仅保留可追溯的前 256 个 Unicode 码点。
+        if (Set.of("title", "code", "displayCode", "slug").contains(key)) {
+            if (!(value instanceof String text) || text.isEmpty()) {
+                throw rejected();
+            }
+            int length = Math.min(256, text.codePointCount(0, text.length()));
+            return text.substring(0, text.offsetByCodePoints(0, length));
+        }
         Object name = value instanceof Enum<?> state ? state.name() : value;
         boolean valid = switch (key) {
             case "version" -> value instanceof Long || value instanceof Integer;

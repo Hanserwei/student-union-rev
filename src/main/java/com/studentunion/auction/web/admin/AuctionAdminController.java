@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,6 +33,7 @@ import com.studentunion.auction.infrastructure.admin.AdminAuctionReader;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;
+import com.studentunion.shared.web.VersionedReasonRequest;
 
 /** 场次以全站 UUID 定位，管理路由的角色检查与 CSRF 防护由共享安全过滤链执行。 */
 @RestController
@@ -77,6 +79,12 @@ class AuctionAdminController {
         return writes.revise(auctionId, request.configuration(), request.expectedVersion(), actors.resolve());
     }
 
+    @DeleteMapping("/{auctionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminAuction(@PathVariable UUID auctionId, @Valid @RequestBody VersionedReasonRequest request) {
+        writes.delete(auctionId, request.expectedVersion(), request.reason(), actors.resolve());
+    }
+
     @PostMapping("/{auctionId}/activate")
     AuctionChangeReceipt activateAuction(@PathVariable UUID auctionId, @Valid @RequestBody AuctionVersionRequest request) {
         return writes.activate(auctionId, request.expectedVersion(), actors.resolve());
@@ -106,8 +114,8 @@ class AuctionAdminController {
 
     @GetMapping("/qualifications")
     PageResult<AuctionQualificationEntry> qualifications(@RequestParam @Nullable UUID userId,
-            @RequestParam @Nullable UUID auctionId, @RequestParam @Nullable String qualificationCode,
+            @RequestParam @Nullable UUID auctionId, @RequestParam @Nullable String qualificationCode, @RequestParam @Nullable String q,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return reads.qualifications(userId, auctionId, qualificationCode, PageParameters.of(page, size));
+        return reads.qualifications(userId, auctionId, qualificationCode, q, PageParameters.of(page, size));
     }
 }

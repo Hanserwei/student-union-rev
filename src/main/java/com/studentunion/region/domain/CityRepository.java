@@ -1,6 +1,10 @@
 package com.studentunion.region.domain;
 
+import java.util.Optional;
+
 import org.springframework.data.jdbc.repository.query.Query;
+import org.springframework.data.relational.core.sql.LockMode;
+import org.springframework.data.relational.repository.Lock;
 import org.springframework.data.repository.CrudRepository;
 
 import com.studentunion.shared.domain.CityCode;
@@ -13,4 +17,8 @@ public interface CityRepository extends CrudRepository<City, CityCode> {
             SELECT EXISTS (SELECT 1 FROM city WHERE code <> :code AND site_domain = :domain)
             """)
     boolean domainHeldByAnotherCity(CityCode code, String domain);
+
+    /** 锁定城市根行，确保读取删除快照后不会再新增外键引用或并发修改版本。 */
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<City> findForDeletionByCode(CityCode code);
 }

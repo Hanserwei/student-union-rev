@@ -82,6 +82,17 @@ public class CollectionAdministration {
         return save(collection, actor, published ? "COLLECTION_PUBLISHED" : "COLLECTION_UNPUBLISHED");
     }
 
+    /** 删除指定版本的草稿或下架专区，规则及手工选入与审计随根行一并提交。 */
+    public void delete(UUID id, long version, @Nullable CityCode city, String reason, CurrentUser actor) {
+        ListingCollection collection = collections.findForDeletionById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("专区不存在"));
+        requireVersion(collection, version, city);
+        collection.publishStatus().requireDeletable("专区");
+        collections.delete(collection);
+        audit.record(actor, "catalog", "COLLECTION_DELETED", "COLLECTION", id.toString(), collection.cityCode(),
+                reason, Map.of("version", version, "slug", collection.slug(), "publishStatus", collection.publishStatus()));
+    }
+
     private void replaceRules(ListingCollection collection, CollectionRevision edit) {
         reader.requireReferences(edit);
         collection.replaceRules(edit.ruleMode(), edit.tagIds(), edit.manualListings());
@@ -89,11 +100,15 @@ public class CollectionAdministration {
 
     private ListingCollection requireVersion(UUID id, long version, @Nullable CityCode city) {
         ListingCollection collection = collections.findById(id).orElseThrow(() -> new ResourceNotFoundException("专区不存在"));
+        requireVersion(collection, version, city);
+        return collection;
+    }
+
+    private static void requireVersion(ListingCollection collection, long version, @Nullable CityCode city) {
         if (city != null && !city.equals(collection.cityCode())) {
             throw new ResourceNotFoundException("指定城市没有该专区");
         }
         AggregateVersions.require(collection, version);
-        return collection;
     }
 
     private AdminCollectionDetail save(ListingCollection collection, CurrentUser actor, String action) {

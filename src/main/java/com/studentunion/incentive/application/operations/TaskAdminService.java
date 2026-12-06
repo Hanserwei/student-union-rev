@@ -10,8 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.incentive.application.operations.view.IncentiveConfigRevision;
 import com.studentunion.incentive.domain.task.TaskDefinition;
 import com.studentunion.incentive.domain.task.TaskDefinitionRepository;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.jdbc.ForeignKeyConflict;
 
 /** 任务配置更新和领取通过同一任务行协调，已领取会员保留历史奖励。 */
 @Service
@@ -47,6 +49,23 @@ public class TaskAdminService {
         TaskDefinition task = current(id, version);
         task.changeStatus(enabled);
         return save(task, enabled ? "TASK_ENABLED" : "TASK_DISABLED");
+    }
+
+    /**
+     * 核对配置状态与版本后删除，审计快照随删除一并提交。
+     * @throws ConflictException 删除条件不满足或配置已被修改
+     * @throws ResourceNotFoundException 配置不存在
+     */
+    public void delete(UUID id, long version, String reason) {
+        TaskDefinition task = current(id, version);
+        task.requireDeletable();
+        String conflict = "任务已有会员进度或领取记录，不能删除";
+        if (tasks.hasMemberProgress(id)) {
+            throw new ConflictException(conflict);
+        }
+        // 校验后新插入的进度由同一外键保护，数据库最终裁决并发删除。
+        ForeignKeyConflict.run(() -> tasks.delete(task), conflict);
+        audit.recordDeletion("TASK", id, reason, Map.of("title", task.title(), "version", version, "code", task.code()));
     }
 
     private TaskDefinition current(UUID id, long version) {

@@ -6,6 +6,7 @@ import java.util.UUID;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +25,7 @@ import com.studentunion.incentive.web.admin.config.IncentiveVersionRequest;
 import com.studentunion.incentive.web.admin.config.TaskSettingsRequest;
 import com.studentunion.incentive.web.admin.config.TaskStatusRequest;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.web.VersionedReasonRequest;
 
 /** 任务规则及启停配置的管理端入口。 */
 @RestController
@@ -61,5 +63,11 @@ class TaskAdminController {
     @PatchMapping("/{id}/status")
     IncentiveConfigRevision setIncentiveTaskStatus(@PathVariable UUID id, @Valid @RequestBody TaskStatusRequest request) {
         return editor.status(id, request.expectedVersion(), request.enabled());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminTask(@PathVariable UUID id, @Valid @RequestBody VersionedReasonRequest request) {
+        editor.delete(id, request.expectedVersion(), request.reason());
     }
 }

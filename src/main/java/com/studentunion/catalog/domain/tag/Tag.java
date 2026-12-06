@@ -66,4 +66,9 @@ public final class Tag extends AuditedAggregate {
         this.quickFilter = quickFilter;
         this.enabled = enabled;
     }
+
+    /** 返回标签的业务编码，供删除审计保留可辨识的快照。 */
+    public String code() {
+        return code;
+    }
 }

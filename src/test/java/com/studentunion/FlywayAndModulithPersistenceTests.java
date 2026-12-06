@@ -175,11 +175,11 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V18 顺序执行并建立发布、浏览、会话、凭证、资金与运维索引")
+    @DisplayName("V1 至 V19 顺序执行并建立发布、浏览、会话、凭证、资金与运维索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
                 .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-                        "11", "12", "13", "14", "15", "16", "17", "18");
+                        "11", "12", "13", "14", "15", "16", "17", "18", "19");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",
@@ -194,6 +194,20 @@ class FlywayAndModulithPersistenceTests {
                         "auction_participant_state_idx", "admin_audit_time_idx", "admin_audit_target_idx", "admin_audit_actor_idx",
                         "media_access_audit_time_idx", "media_access_audit_report_time_idx", "media_access_audit_actor_time_idx",
                         "media_asset_orphan_purge_idx", "event_publication_incomplete_time_idx");
+    }
+
+    @Test
+    @DisplayName("后台会员视图只提供检索与参榜资格字段，数据库拒绝通过视图写入")
+    void readOnlyMemberDirectory() {
+        assertThat(jdbc.sql("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema=current_schema() AND table_name='identity_admin_member_directory'
+                ORDER BY ordinal_position
+                """).query(String.class).list()).containsExactly("user_id", "username", "display_name", "active_telegram_member");
+        assertThat(jdbc.sql("""
+                SELECT is_updatable FROM information_schema.views
+                WHERE table_schema=current_schema() AND table_name='identity_admin_member_directory'
+                """).query(String.class).single()).isEqualTo("NO");
     }
 
     @Test

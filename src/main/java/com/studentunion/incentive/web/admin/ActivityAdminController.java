@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,6 +27,7 @@ import com.studentunion.incentive.web.admin.config.IncentiveVersionRequest;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.web.PageParameters;
+import com.studentunion.shared.web.VersionedReasonRequest;
 
 /** 全站激励活动的运营入口。 */
 @RestController
@@ -71,5 +73,11 @@ class ActivityAdminController {
     @PostMapping("/{id}/archive")
     IncentiveConfigRevision archive(@PathVariable UUID id, @Valid @RequestBody IncentiveVersionRequest request) {
         return editor.archive(id, request.expectedVersion());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAdminActivity(@PathVariable UUID id, @Valid @RequestBody VersionedReasonRequest request) {
+        editor.delete(id, request.expectedVersion(), request.reason());
     }
 }

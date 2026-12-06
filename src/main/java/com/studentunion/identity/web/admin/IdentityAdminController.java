@@ -118,8 +118,8 @@ class IdentityAdminController {
     @GetMapping("/referrals")
     PageResult<AdminReferralEntry> referrals(@RequestParam @Nullable UUID inviterUserId,
             @RequestParam @Nullable UUID inviteeUserId,
-            @RequestParam @Nullable ReferralStatus status,
+            @RequestParam @Nullable ReferralStatus status, @RequestParam @Nullable String q,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return reads.referrals(inviterUserId, inviteeUserId, status, PageParameters.of(page, size));
+        return reads.referrals(inviterUserId, inviteeUserId, status, q, PageParameters.of(page, size));
     }
 }

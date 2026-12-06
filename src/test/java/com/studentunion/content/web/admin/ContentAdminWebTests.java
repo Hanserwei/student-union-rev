@@ -212,6 +212,18 @@ class ContentAdminWebTests {
                 .andExpect(status().isBadRequest());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"featured\":true}", "{\"expectedVersion\":0}", "{\"featured\":false,\"expectedVersion\":-1}"})
+    @DisplayName("调整精选位置须显式提供标记和非负版本")
+    void invalidFeature(String body) throws Exception {
+        mvc.perform(write(patch(ROOT + "entertainments/{id}/featured", UUID.randomUUID()), ActorRole.ADMIN)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").exists());
+
+        verifyNoInteractions(entertainmentWrites);
+    }
+
     private MockHttpServletRequestBuilder write(MockHttpServletRequestBuilder request, ActorRole role) throws Exception {
         Cookie csrf = CsrfTestTokens.issue(mvc);
         return request.cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())

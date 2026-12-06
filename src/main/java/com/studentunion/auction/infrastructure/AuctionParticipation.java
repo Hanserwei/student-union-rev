@@ -21,6 +21,15 @@ public class AuctionParticipation {
 
     AuctionParticipation(JdbcClient jdbc) { this.jdbc = jdbc; }
 
+    /** 在场次行锁内检查全部资金历史，包括已归还的担保和已发放的资格。 */
+    public boolean hasHistory(UUID auctionId) {
+        return jdbc.sql("""
+                SELECT EXISTS(SELECT 1 FROM auction_bid WHERE auction_id=:id)
+                    OR EXISTS(SELECT 1 FROM auction_participant_hold WHERE auction_id=:id)
+                    OR EXISTS(SELECT 1 FROM auction_qualification WHERE auction_id=:id)
+                """).param("id", auctionId).query(Boolean.class).single();
+    }
+
     /** 返回个人仍在场内的冻结额，无参与记录为零。 */
     public long frozen(UUID auctionId, UUID userId) {
         return jdbc.sql("SELECT frozen_points FROM auction_participant_hold WHERE auction_id=? AND user_id=?")

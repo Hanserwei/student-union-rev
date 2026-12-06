@@ -2,12 +2,15 @@ package com.studentunion.region.web.admin;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -35,6 +38,7 @@ import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -155,5 +159,59 @@ class RegionAdminWebTests {
     private MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder request, ActorRole role) throws Exception {
         Cookie csrf = CsrfTestTokens.issue(mvc);
         return request.cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).with(user(ADMIN).roles(role.roleName()));
+    }
+
+    static Stream<Arguments> invalidDeletions() {
+        return Stream.of(
+                Arguments.of("{\"reason\":\"重复站点\"}", "expectedVersion"),
+                Arguments.of("{\"expectedVersion\":-1,\"reason\":\"重复站点\"}", "expectedVersion"),
+                Arguments.of("{\"expectedVersion\":0,\"reason\":\"  \"}", "reason"),
+                Arguments.of("{\"expectedVersion\":0,\"reason\":\"" + "长".repeat(501) + "\"}", "reason"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidDeletions")
+    @DisplayName("删除理由或版本不合法时以字段级错误返回 400")
+    void validatesDeleteBody(String body, String field) throws Exception {
+        mvc.perform(withCsrf(delete(CITIES + "/cd"), ActorRole.ADMIN)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field));
+    }
+
+    @Test
+    @DisplayName("版本过期的地区删除响应为 409")
+    void staleDelete() throws Exception {
+        City city = new City(CD, "成都", "cd.example.org", null, false, 0);
+        ReflectionTestUtils.setField(city, "version", 2L);
+        when(cities.findForDeletionByCode(CD)).thenReturn(Optional.of(city));
+
+        mvc.perform(withCsrf(delete(CITIES + "/cd"), ActorRole.ADMIN).contentType("application/json").content("""
+                        {"expectedVersion":1,"reason":"重复站点"}
+                        """))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+    }
+
+    @Test
+    @DisplayName("指定城市下找不到待删除行政区时返回 404")
+    void missingDistrictOnDelete() throws Exception {
+        mvc.perform(withCsrf(delete(CITIES + "/cd/districts/{id}", UUID.randomUUID()), ActorRole.ADMIN)
+                        .contentType("application/json").content("""
+                                {"expectedVersion":0,"reason":"重复配置"}
+                                """))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("管理员删除无引用的停用城市后得到空响应")
+    void deletesCity() throws Exception {
+        City city = new City(CD, "成都", "cd.example.org", null, false, 0);
+        ReflectionTestUtils.setField(city, "version", 2L);
+        when(cities.findForDeletionByCode(CD)).thenReturn(Optional.of(city));
+
+        mvc.perform(withCsrf(delete(CITIES + "/cd"), ActorRole.ADMIN).contentType("application/json").content("""
+                        {"expectedVersion":2,"reason":"重复站点"}
+                        """)).andExpect(status().isNoContent());
+        verify(cities).delete(city);
     }
 }
