@@ -100,7 +100,8 @@ final class BrowserApiDocumentation {
         if (write || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")) {
             problem(operation, HttpStatus.FORBIDDEN);
         }
-        if (path.contains("{") || path.startsWith("/api/v1/public/regions")
+        if (path.contains("{") || (method == HttpMethod.PATCH && (path.endsWith("/order") || path.endsWith("/pin-order")))
+                || path.startsWith("/api/v1/public/regions")
                 || path.startsWith("/api/v1/public/collections") || path.startsWith("/api/v1/public/listings")) {
             problem(operation, HttpStatus.NOT_FOUND);
         }

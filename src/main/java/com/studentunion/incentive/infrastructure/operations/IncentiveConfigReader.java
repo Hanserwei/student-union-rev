@@ -37,7 +37,8 @@ public class IncentiveConfigReader {
         String from = " FROM incentive_activity WHERE (CAST(:status AS text) IS NULL OR publish_status = :status)";
         String filter = status == null ? null : status.name();
         long total = jdbc.sql("SELECT count(*)" + from).param("status", filter).query(Long.class).single();
-        List<AdminActivity> items = jdbc.sql("SELECT " + ACTIVITY_COLUMNS + from + " ORDER BY created_at DESC,id DESC LIMIT :size OFFSET :offset")
+        String order = " ORDER BY sort_order ASC, created_at DESC, id DESC LIMIT :size OFFSET :offset";
+        List<AdminActivity> items = jdbc.sql("SELECT " + ACTIVITY_COLUMNS + from + order)
                 .param("status", filter).param("size", page.size()).param("offset", page.offset())
                 .query(AdminActivity.class).list();
         return new PageResult<>(items, page, total);

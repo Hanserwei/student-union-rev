@@ -24,6 +24,7 @@ import com.studentunion.region.application.admin.view.AdminDistrict;
 import com.studentunion.region.application.admin.view.AdminRegionStats;
 import com.studentunion.region.infrastructure.AdminRegionReader;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.order.OrderRequest;
 import com.studentunion.shared.web.VersionedReasonRequest;
 
 /** 站点运营由管理员完成，操作归属只取显式编码。 */
@@ -36,6 +37,16 @@ class RegionAdminController {
     RegionAdminController(AdminRegionReader reads, RegionAdminService writes) {
         this.reads = reads;
         this.writes = writes;
+    }
+
+    @PatchMapping("/cities/order")
+    List<AdminCity> reorderAdminCities(@Valid @RequestBody CityOrderRequest request) {
+        return writes.reorderCities(request.items());
+    }
+
+    @PatchMapping("/cities/{cityCode}/districts/order")
+    List<AdminDistrict> reorderAdminDistricts(@PathVariable String cityCode, @Valid @RequestBody OrderRequest request) {
+        return writes.reorderDistricts(new CityCode(cityCode), request.items());
     }
 
     @GetMapping("/stats")

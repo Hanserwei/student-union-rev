@@ -24,6 +24,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.domain.PublicMediaUsage;
+import com.studentunion.shared.order.VersionedOrder;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
 /** 将服务端操作快照追加至调用方事务。业务保存、决策流水及审计记录共同提交或回滚。 */
@@ -74,6 +75,13 @@ public class AdminAuditRecorder {
         if (key.equals("grantedCities") && value instanceof Collection<?> cities) {
             return cities.stream().map(AdminAuditRecorder::city).distinct().sorted().toList();
         }
+        if (key.equals("orders") && value instanceof Collection<?> orders) {
+            return orders.stream().map(AdminAuditRecorder::orderDetail).toList();
+        }
+        if (key.equals("orderedMediaIds") && value instanceof Collection<?> ids && ids.stream().allMatch(UUID.class::isInstance)) {
+            return ids.stream().map(UUID.class::cast).toList();
+        }
+
         // 历史编码和标题允许长文本，审计仅保留可追溯的前 256 个 Unicode 码点。
         if (Set.of("title", "code", "displayCode", "slug").contains(key)) {
             if (!(value instanceof String text) || text.isEmpty()) {
@@ -101,7 +109,7 @@ public class AdminAuditRecorder {
             case "direction" -> named(name, "CREDIT", "DEBIT");
             case "amount" -> value instanceof Long amount && amount > 0;
             case "statDate" -> date(value);
-            case "revokedSessionCount", "settledCount", "refundedCount",
+            case "reorderedCount", "revokedSessionCount", "settledCount", "refundedCount",
                     "purgedExpiredCount", "purgedOrphanCount", "resubmittedCount" ->
                     value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
             case "jobStatus" -> named(name, "PENDING", "PROCESSING", "SUCCEEDED", "FAILED");
@@ -114,6 +122,17 @@ public class AdminAuditRecorder {
             throw rejected();
         }
         return name;
+    }
+
+    /** 排序审计仅保留稳定标识、序号与读到的版本，避免序列化命令上的其他属性。 */
+    private static Map<String, ?> orderDetail(Object value) {
+        if (!(value instanceof VersionedOrder<?> order) || order.sortOrder() < 0 || order.expectedVersion() < 0) {
+            throw rejected();
+        }
+        if (order.key() instanceof UUID id) {
+            return Map.of("id", id, "sortOrder", order.sortOrder(), "expectedVersion", order.expectedVersion());
+        }
+        return Map.of("code", city(order.key()), "sortOrder", order.sortOrder(), "expectedVersion", order.expectedVersion());
     }
 
     private static IllegalArgumentException rejected() {

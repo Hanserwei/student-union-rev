@@ -61,16 +61,17 @@ public final class SiteNotice extends AuditedAggregate {
      * 更改有效窗口和展示顺序，确认新计划后可再次启用。
      * @throws IllegalArgumentException 结束时间不晚于开始时间或排序为负
      */
-    public void reschedule(Instant startsAt, @Nullable Instant endsAt, int sortOrder) {
+    public void reschedule(Instant startsAt, @Nullable Instant endsAt, @Nullable Integer sortOrder) {
         Objects.requireNonNull(startsAt, "缺少通知开始时间");
         if (endsAt != null && !endsAt.isAfter(startsAt)) {
             throw new IllegalArgumentException("结束时间须晚于开始时间");
         }
-        EditorialText.order(sortOrder);
+        if (sortOrder != null) {
+            reorder(sortOrder);
+        }
 
         this.startsAt = startsAt;
         this.endsAt = endsAt;
-        this.sortOrder = sortOrder;
         enabled = false;
     }
 
@@ -107,5 +108,10 @@ public final class SiteNotice extends AuditedAggregate {
     /** 提供删除前审计快照使用的通知条标题。 */
     public String title() {
         return title;
+    }
+
+    /** 仅更改展示位置，保留已确认的启用状态与生效窗口。 */
+    public void reorder(int sortOrder) {
+        this.sortOrder = EditorialText.order(sortOrder);
     }
 }

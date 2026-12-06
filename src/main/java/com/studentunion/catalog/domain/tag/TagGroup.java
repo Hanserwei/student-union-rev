@@ -3,6 +3,7 @@ package com.studentunion.catalog.domain.tag;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -33,17 +34,23 @@ public final class TagGroup extends AuditedAggregate {
     }
 
     /** 维护筛选面板的名称、选择方式、顺序与启用状态。 */
-    public void configure(String name, boolean multiSelect, int sortOrder, boolean enabled) {
+    public void configure(String name, boolean multiSelect, @Nullable Integer sortOrder, boolean enabled) {
         CatalogValues.required(name, "分组名称");
-        CatalogValues.order(sortOrder);
+        if (sortOrder != null) {
+            reorder(sortOrder);
+        }
         this.name = name;
         this.multiSelect = multiSelect;
-        this.sortOrder = sortOrder;
         this.enabled = enabled;
     }
 
     /** 返回标签组的业务编码，供删除审计保留可辨识的快照。 */
     public String code() {
         return code;
+    }
+
+    /** 仅调整展示顺序。负值无法作为字典项的位置。 */
+    public void reorder(int sortOrder) {
+        this.sortOrder = CatalogValues.order(sortOrder);
     }
 }

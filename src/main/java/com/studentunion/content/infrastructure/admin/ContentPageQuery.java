@@ -49,9 +49,9 @@ final class ContentPageQuery {
         }
     }
 
-    <T> PageResult<T> page(String columns, PageQuery page, RowMapper<T> mapper) {
+    <T> PageResult<T> page(String columns, ContentListOrder order, PageQuery page, RowMapper<T> mapper) {
         long total = jdbc.sql("SELECT count(*)" + from).params(parameters).query(Long.class).single();
-        List<T> rows = jdbc.sql("SELECT " + columns + from + " ORDER BY modified_at DESC, id DESC LIMIT :size OFFSET :offset")
+        List<T> rows = jdbc.sql("SELECT " + columns + from + " ORDER BY " + order.sql + " LIMIT :size OFFSET :offset")
                 .params(parameters).param("size", page.size()).param("offset", page.offset()).query(mapper).list();
         return new PageResult<>(rows, page, total);
     }

@@ -7,6 +7,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.Table;
 
+import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 
@@ -17,6 +18,7 @@ public final class IncentiveActivity extends AuditedAggregate {
     @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
     private ActivityContent content;
     private ActivityPublication publishStatus;
+    private int sortOrder;
 
     IncentiveActivity(UUID id, ActivityContent content, ActivityPublication publishStatus) {
         this.id = id;
@@ -25,8 +27,10 @@ public final class IncentiveActivity extends AuditedAggregate {
     }
 
     /** 创建尚未向会员开放的草稿。 */
-    public static IncentiveActivity draft(ActivityContent content) {
-        return new IncentiveActivity(UUID.randomUUID(), content, ActivityPublication.DRAFT);
+    public static IncentiveActivity draft(ActivityContent content, int sortOrder) {
+        var activity = new IncentiveActivity(UUID.randomUUID(), content, ActivityPublication.DRAFT);
+        activity.reorder(sortOrder);
+        return activity;
     }
 
     /** 整包替换展示资料，拒绝非法链接或倒置的有效窗口。 */
@@ -57,4 +61,15 @@ public final class IncentiveActivity extends AuditedAggregate {
 
     /** 运营审计留存删除前的配置标题。 */
     public String title() { return content.title(); }
+
+    /**
+     * 独立调整运营列表中的展示位置。
+     * @throws BusinessException 序号为负
+     */
+    public void reorder(int sortOrder) {
+        if (sortOrder < 0) {
+            throw new BusinessException("展示序号不能为负");
+        }
+        this.sortOrder = sortOrder;
+    }
 }

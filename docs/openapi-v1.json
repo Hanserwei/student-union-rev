@@ -130,7 +130,9 @@
           "sortOrder": {
             "anyOf": [
               {
+                "description": "省略时新建追加到活动末尾，编辑保留当前序号。",
                 "format": "int32",
+                "minimum": 0,
                 "type": "integer"
               },
               {
@@ -2649,12 +2651,28 @@
             ]
           },
           "pinOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "description": "省略时新建为 0，编辑保留原序号。",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pinned": {
-            "type": "boolean"
+            "anyOf": [
+              {
+                "description": "省略时新建为 false，编辑保留原置顶状态。",
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "referencedListingCodes": {
             "anyOf": [
@@ -2720,8 +2738,6 @@
         "required": [
           "body",
           "category",
-          "pinOrder",
-          "pinned",
           "sourceName",
           "summary",
           "title"
@@ -2757,9 +2773,17 @@
             "type": "integer"
           },
           "pinOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "description": "省略时置顶追加到同范围已置顶末尾，取消置顶保留原序号。",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pinned": {
             "type": "boolean"
@@ -2767,7 +2791,6 @@
         },
         "required": [
           "expectedVersion",
-          "pinOrder",
           "pinned"
         ],
         "type": "object"
@@ -3657,9 +3680,16 @@
             "type": "string"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supportContactUrl": {
             "anyOf": [
@@ -3676,8 +3706,47 @@
           "code",
           "enabled",
           "name",
-          "siteDomain",
+          "siteDomain"
+        ],
+        "type": "object"
+      },
+      "CityOrderItem": {
+        "properties": {
+          "code": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "expectedVersion": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "expectedVersion",
           "sortOrder"
+        ],
+        "type": "object"
+      },
+      "CityOrderRequest": {
+        "description": "需要调整的城市。code 不得重复，各城市按自身的版本更新。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CityOrderItem"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -3697,9 +3766,16 @@
             "type": "string"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supportContactUrl": {
             "anyOf": [
@@ -3715,8 +3791,7 @@
         "required": [
           "expectedVersion",
           "name",
-          "siteDomain",
-          "sortOrder"
+          "siteDomain"
         ],
         "type": "object"
       },
@@ -3812,6 +3887,27 @@
             "$ref": "#/components/schemas/PageResultListingCardResponse"
           }
         },
+        "type": "object"
+      },
+      "CollectionOrderRequest": {
+        "description": "仅调整显式城市中的专区，id 不得重复。",
+        "properties": {
+          "cityCode": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "cityCode",
+          "items"
+        ],
         "type": "object"
       },
       "CollectionSelection": {
@@ -3929,6 +4025,34 @@
         ],
         "type": "object"
       },
+      "ContentOrderRequest": {
+        "description": "仅调整同一作用域的稿件。id 不得重复，公告必须已置顶，其目标置顶序号使用 sortOrder。",
+        "properties": {
+          "cityCode": {
+            "anyOf": [
+              {
+                "description": "显式 null 为全站，否则仅包括该城市。",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "cityCode",
+          "items"
+        ],
+        "type": "object"
+      },
       "ContentRevision": {
         "properties": {
           "id": {
@@ -4033,6 +4157,7 @@
           "sortOrder": {
             "anyOf": [
               {
+                "description": "省略时追加到本城市末尾。",
                 "format": "int32",
                 "minimum": 0,
                 "type": "integer"
@@ -4149,16 +4274,22 @@
             "type": "string"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "code",
           "enabled",
-          "name",
-          "sortOrder"
+          "name"
         ],
         "type": "object"
       },
@@ -4177,16 +4308,22 @@
             "type": "string"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "enabled",
           "expectedVersion",
-          "name",
-          "sortOrder"
+          "name"
         ],
         "type": "object"
       },
@@ -4733,17 +4870,23 @@
             "type": "string"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "answer",
           "category",
           "keywords",
-          "question",
-          "sortOrder"
+          "question"
         ],
         "type": "object"
       },
@@ -6342,9 +6485,16 @@
             ]
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "startsAt": {
             "format": "date-time",
@@ -6361,7 +6511,6 @@
         },
         "required": [
           "content",
-          "sortOrder",
           "startsAt",
           "summary",
           "title"
@@ -6530,6 +6679,46 @@
           "priceAmount",
           "serviceCount",
           "sortOrder"
+        ],
+        "type": "object"
+      },
+      "OrderItem": {
+        "properties": {
+          "expectedVersion": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "id",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
+      "OrderRequest": {
+        "description": "同作用域内需要调整的项。id 不得重复，各项版本和排序在同一事务提交。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -7959,6 +8148,40 @@
         ],
         "type": "object"
       },
+      "RealShotOrderRequest": {
+        "description": "按档案版本提交完整的会员实拍排列。原件、缩略图和人工核验结论沿用。",
+        "properties": {
+          "cityCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedVersion": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "orderedMediaIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "orderedMediaIds"
+        ],
+        "type": "object"
+      },
       "ReferralRewardSummary": {
         "properties": {
           "earnedPoints": {
@@ -9102,9 +9325,16 @@
             "type": "boolean"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supportNote": {
             "anyOf": [
@@ -9123,8 +9353,7 @@
           "enabled",
           "groupId",
           "name",
-          "quickFilter",
-          "sortOrder"
+          "quickFilter"
         ],
         "type": "object"
       },
@@ -9197,17 +9426,23 @@
             "type": "string"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "code",
           "enabled",
           "multiSelect",
-          "name",
-          "sortOrder"
+          "name"
         ],
         "type": "object"
       },
@@ -9260,9 +9495,16 @@
             "type": "string"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -9270,8 +9512,7 @@
           "enabled",
           "expectedVersion",
           "multiSelect",
-          "name",
-          "sortOrder"
+          "name"
         ],
         "type": "object"
       },
@@ -9338,9 +9579,16 @@
             "type": "boolean"
           },
           "sortOrder": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supportNote": {
             "anyOf": [
@@ -9360,8 +9608,7 @@
           "expectedVersion",
           "groupId",
           "name",
-          "quickFilter",
-          "sortOrder"
+          "quickFilter"
         ],
         "type": "object"
       },
@@ -9453,7 +9700,9 @@
           "sortOrder": {
             "anyOf": [
               {
+                "description": "省略时新建追加到任务末尾，编辑保留当前序号。",
                 "format": "int32",
+                "minimum": 0,
                 "type": "integer"
               },
               {
@@ -9714,6 +9963,7 @@
           "sortOrder": {
             "anyOf": [
               {
+                "description": "省略时保留专区原有序号。",
                 "format": "int32",
                 "minimum": 0,
                 "type": "integer"
@@ -11487,6 +11737,105 @@
         ]
       }
     },
+    "/api/v1/admin/collections/order": {
+      "patch": {
+        "operationId": "reorderAdminCollections",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminCollectionRow"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "admin-collections-controller"
+        ]
+      }
+    },
     "/api/v1/admin/collections/{collectionId}": {
       "delete": {
         "operationId": "deleteAdminCollection",
@@ -12193,6 +12542,105 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "admin-announcement-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/announcements/pin-order": {
+      "patch": {
+        "operationId": "reorderPinnedAdminAnnouncements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContentRevision"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -13939,6 +14387,105 @@
         ]
       }
     },
+    "/api/v1/admin/content/faqs/order": {
+      "patch": {
+        "operationId": "reorderAdminFaqs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContentRevision"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "admin-faq-controller"
+        ]
+      }
+    },
     "/api/v1/admin/content/faqs/{id}": {
       "delete": {
         "operationId": "deleteAdminFaq",
@@ -14644,6 +15191,105 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "admin-notice-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/notices/order": {
+      "patch": {
+        "operationId": "reorderAdminNotices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContentRevision"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -15728,6 +16374,105 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "activity-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/incentives/activities/order": {
+      "patch": {
+        "operationId": "reorderAdminActivities",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IncentiveConfigRevision"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -16933,6 +17678,105 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "task-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/incentives/tasks/order": {
+      "patch": {
+        "operationId": "reorderAdminTasks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IncentiveConfigRevision"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {
@@ -18679,7 +19523,10 @@
                   "sortOrder": {
                     "format": "int32",
                     "minimum": 0,
-                    "type": "integer"
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
                   },
                   "thumbnail": {
                     "format": "binary",
@@ -18689,8 +19536,7 @@
                 "required": [
                   "expectedVersion",
                   "file",
-                  "mediaType",
-                  "sortOrder"
+                  "mediaType"
                 ],
                 "type": "object"
               }
@@ -18767,6 +19613,124 @@
               }
             },
             "description": "Content Too Large"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "listing-real-shots-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{listingId}/real-shots/order": {
+      "patch": {
+        "operationId": "reorderListingRealShots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listingId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cityCode",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RealShotOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingChangeResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "500": {
             "content": {
@@ -20190,6 +21154,105 @@
         ]
       }
     },
+    "/api/v1/admin/regions/cities/order": {
+      "patch": {
+        "operationId": "reorderAdminCities",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CityOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminCity"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "region-admin-controller"
+        ]
+      }
+    },
     "/api/v1/admin/regions/cities/{cityCode}": {
       "delete": {
         "operationId": "deleteAdminCity",
@@ -20512,6 +21575,115 @@
               }
             },
             "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "region-admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/regions/cities/{cityCode}/districts/order": {
+      "patch": {
+        "operationId": "reorderAdminDistricts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cityCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminDistrict"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
           },
           "400": {
             "content": {
@@ -21871,6 +23043,105 @@
         ]
       }
     },
+    "/api/v1/admin/tag-groups/order": {
+      "patch": {
+        "operationId": "reorderAdminTagGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TagGroupAdminView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "admin-tags-controller"
+        ]
+      }
+    },
     "/api/v1/admin/tag-groups/{groupId}": {
       "delete": {
         "operationId": "deleteAdminTagGroup",
@@ -21999,6 +23270,116 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TagWriteResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "tags": [
+          "admin-tags-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/tag-groups/{groupId}/tags/order": {
+      "patch": {
+        "operationId": "reorderAdminTags",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TagAdminView"
+                  },
+                  "type": "array"
                 }
               }
             },

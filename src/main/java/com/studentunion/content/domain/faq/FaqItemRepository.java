@@ -2,8 +2,16 @@ package com.studentunion.content.domain.faq;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.CrudRepository;
+
+import com.studentunion.shared.domain.CityCode;
 
 /** 官方问答写仓储，保存时校验聚合版本及同步其所有从属数据。 */
 public interface FaqItemRepository extends CrudRepository<FaqItem, UUID> {
+
+    /** 返回当前作用域的最大展示序号，空集合返回 -1，供同事务追加。 */
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM faq_item WHERE city_code IS NOT DISTINCT FROM :city")
+    int maxOrder(@Nullable CityCode city);
 }

@@ -2,6 +2,7 @@ package com.studentunion.incentive.domain.task;
 
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.Table;
@@ -22,30 +23,33 @@ public final class TaskDefinition extends AuditedAggregate {
     private boolean enabled;
     private int sortOrder;
 
-    TaskDefinition(UUID id, String code, String title, String description, TaskRule rule, boolean enabled, int sortOrder) {
+    TaskDefinition(UUID id, String code, String title, String description, TaskRule rule, boolean enabled) {
         this.id = id;
         this.code = code;
         this.title = title;
         this.description = description;
         this.rule = rule;
         this.enabled = enabled;
-        this.sortOrder = sortOrder;
     }
 
     /** 建立可独立启停的任务，奖励与领取条件在首次保存前核验。 */
     public static TaskDefinition create(String code, String title, String description, TaskRule rule, boolean enabled, int sortOrder) {
         validate(code, title, description, rule);
-        return new TaskDefinition(UUID.randomUUID(), code, title, description, rule, enabled, sortOrder);
+        var task = new TaskDefinition(UUID.randomUUID(), code, title, description, rule, enabled);
+        task.reorder(sortOrder);
+        return task;
     }
 
     /** 更新后续领取时使用的目标和奖励，历史已领取状态继续有效。 */
-    public void revise(String code, String title, String description, TaskRule rule, int sortOrder) {
+    public void revise(String code, String title, String description, TaskRule rule, @Nullable Integer sortOrder) {
         validate(code, title, description, rule);
+        if (sortOrder != null) {
+            reorder(sortOrder);
+        }
         this.code = code;
         this.title = title;
         this.description = description;
         this.rule = rule;
-        this.sortOrder = sortOrder;
     }
 
     private static void validate(String code, String title, String description, TaskRule rule) {
@@ -76,4 +80,15 @@ public final class TaskDefinition extends AuditedAggregate {
 
     /** 提供运营人员为该任务指定的业务编码。 */
     public String code() { return code; }
+
+    /**
+     * 独立调整运营列表中的展示位置。
+     * @throws BusinessException 序号为负
+     */
+    public void reorder(int sortOrder) {
+        if (sortOrder < 0) {
+            throw new BusinessException("展示序号不能为负");
+        }
+        this.sortOrder = sortOrder;
+    }
 }

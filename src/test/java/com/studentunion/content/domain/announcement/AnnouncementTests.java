@@ -36,4 +36,18 @@ class AnnouncementTests {
 
         assertThatIllegalArgumentException().isThrownBy(() -> current.repin(false, -1));
     }
+
+    @Test
+    @DisplayName("置顶序号调整保留发布计划")
+    void reorderKeepsPublication() {
+        Publication published = Publication.startingAt(Instant.EPOCH);
+        var announcement = new Announcement(UUID.randomUUID(), null, AnnouncementCategory.OFFICIAL,
+                new EditorialArticle("公告", "摘要", "正文", null), null, "编辑", null, new String[0], new String[0],
+                List.of(), true, 5, published);
+
+        announcement.reorderPinned(2);
+
+        assertThat(announcement.pinOrder()).isEqualTo(2);
+        assertThat(announcement).extracting("publication", "pinned").containsExactly(published, true);
+    }
 }

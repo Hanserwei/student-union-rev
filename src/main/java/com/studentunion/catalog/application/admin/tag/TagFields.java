@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param description 供访客阅读的标签释义，须符合成年语义约束
  * @param supportNote 随标签释义展示的扶持说明，未配置时为空
  * @param quickFilter 该标签是否可在启用时作为车库快捷筛选入口
- * @param sortOrder 标签的非负展示顺序，数值越小越靠前
+ * @param sortOrder 标签的非负展示顺序，数值越小越靠前；省略时新建追加末尾，编辑保留原值
  * @param enabled 是否启用该标签，公开展示还要求所属分组已启用
  * @param expectedVersion 创建字典项时可省略或传零，修订时须核对上次读取的版本号
  */
@@ -27,6 +27,6 @@ public record TagFields(
         @NotNull String description,
         @Nullable String supportNote,
         boolean quickFilter,
-        @PositiveOrZero int sortOrder,
+        @Nullable @PositiveOrZero Integer sortOrder,
         boolean enabled,
         @Nullable Long expectedVersion) {}

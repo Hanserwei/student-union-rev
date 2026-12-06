@@ -80,7 +80,7 @@ class CollectionAdminWebTests {
         mvc.perform(request).andExpect(status().is(code));
         if (role == ActorRole.ADMIN) {
             CollectionRevision revision = CollectionRevision.from("cq", "guide", "场地指引", null, null, RuleMode.MANUAL,
-                    0, null, null);
+                    null, null, null);
             then(collections).should().create(revision, null, new CurrentUser(ADMIN.toString(), Set.of(ActorRole.ADMIN)));
         }
     }

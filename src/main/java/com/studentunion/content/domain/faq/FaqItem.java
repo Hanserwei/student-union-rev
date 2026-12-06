@@ -51,11 +51,11 @@ public final class FaqItem extends AuditedAggregate {
     }
 
     /** 整包修订分类、检索词及官方解答，沿用同一稿件的标识并刷新业务更新时间。 */
-    public void revise(String question, String answer, String category, String[] keywords, int sortOrder, Instant at) {
+    public void revise(String question, String answer, String category, String[] keywords, @Nullable Integer sortOrder, Instant at) {
         String checkedQuestion = EditorialText.required(question);
         String checkedCategory = category.strip();
         String[] checkedKeywords = Arrays.stream(keywords).map(EditorialText::required).distinct().toArray(String[]::new);
-        int checkedOrder = EditorialText.order(sortOrder);
+        int checkedOrder = sortOrder == null ? this.sortOrder : EditorialText.order(sortOrder);
         reviseAnswer(answer, at);
         this.question = checkedQuestion;
         this.category = checkedCategory;
@@ -89,5 +89,10 @@ public final class FaqItem extends AuditedAggregate {
     /** 提供删除前审计快照使用的问答标题。 */
     public String title() {
         return question;
+    }
+
+    /** 调整问答展示位置，正文修订时间仍代表最后一次编辑解答的时刻。 */
+    public void reorder(int sortOrder) {
+        this.sortOrder = EditorialText.order(sortOrder);
     }
 }

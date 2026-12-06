@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -15,12 +16,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.studentunion.catalog.application.admin.tag.TagAdminView;
 import com.studentunion.catalog.application.admin.tag.TagAdministration;
 import com.studentunion.catalog.application.admin.tag.TagFields;
 import com.studentunion.catalog.application.admin.tag.TagGroupAdminView;
 import com.studentunion.catalog.application.admin.tag.TagGroupFields;
 import com.studentunion.catalog.application.admin.tag.TagWriteResult;
 import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
+import com.studentunion.shared.order.OrderRequest;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.VersionedReasonRequest;
 
@@ -35,6 +38,16 @@ class AdminTagsController {
         this.commands = commands;
         this.reads = reads;
         this.actors = actors;
+    }
+
+    @PatchMapping("/tag-groups/order")
+    List<TagGroupAdminView> reorderAdminTagGroups(@Valid @RequestBody OrderRequest request) {
+        return commands.reorderGroups(request.items(), actors.resolve());
+    }
+
+    @PatchMapping("/tag-groups/{groupId}/tags/order")
+    List<TagAdminView> reorderAdminTags(@PathVariable UUID groupId, @Valid @RequestBody OrderRequest request) {
+        return commands.reorderTags(groupId, request.items(), actors.resolve());
     }
 
     @GetMapping("/tag-groups")

@@ -43,4 +43,17 @@ class SiteNoticeTests {
         assertThatIllegalArgumentException().isThrownBy(() -> new SiteNotice(UUID.randomUUID(), null,
                 "通知", "摘要", "正文", START, START, true, 0, List.of()));
     }
+
+    @Test
+    @DisplayName("重排启用中的通知保留原来的半开时间窗")
+    void reorderPreservesWindow() {
+        SiteNotice notice = new SiteNotice(UUID.randomUUID(), null, "通知", "摘要", "正文", START,
+                START.plusSeconds(10), true, 12, List.of());
+
+        notice.reorder(3);
+
+        assertThat(notice.isActiveAt(START.minusNanos(1))).isFalse();
+        assertThat(notice.isActiveAt(START)).isTrue();
+        assertThat(notice.isActiveAt(START.plusSeconds(10))).isFalse();
+    }
 }

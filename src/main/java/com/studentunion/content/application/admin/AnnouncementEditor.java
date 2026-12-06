@@ -1,6 +1,9 @@
 package com.studentunion.content.application.admin;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -16,6 +19,8 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.order.OrderBatch;
+import com.studentunion.shared.order.OrderItem;
 
 /** 公告的运营写事务，与内容版本及后台审计记录一并提交。 */
 @Service
@@ -36,8 +41,8 @@ public class AnnouncementEditor {
         @Nullable CityCode city = context.city(draft.cityCode());
         Announcement item = new Announcement(id, city, draft.category(), draft.article(), draft.thumbnailUrl(),
                 draft.sourceName(), draft.sourceAvatarUrl(), draft.topics().toArray(String[]::new),
-                draft.referencedListingCodes().toArray(String[]::new), draft.externalLinks(), draft.pinned(),
-                draft.pinOrder(), Publication.draft());
+                draft.referencedListingCodes().toArray(String[]::new), draft.externalLinks(), Boolean.TRUE.equals(draft.pinned()),
+                Objects.requireNonNullElse(draft.pinOrder(), 0), Publication.draft());
         return save(id, item, "ANNOUNCEMENT_CREATED");
     }
 
@@ -69,10 +74,12 @@ public class AnnouncementEditor {
     }
 
     /** 核对所属城市与已读版本后调整展示顺序，置顶审计与版本修改同事务提交。 */
-    public ContentRevision repin(UUID id, @Nullable String cityCode, long version, boolean pinned, int pinOrder) {
+    public ContentRevision repin(UUID id, @Nullable String cityCode, long version, boolean pinned, @Nullable Integer pinOrder) {
         Announcement item = find(id);
         context.changing(item, item.cityCode(), cityCode, version);
-        item.repin(pinned, pinOrder);
+        int order = pinned ? context.position(pinOrder, "ANNOUNCEMENT", item.cityCode(), () -> items.maxOrder(item.cityCode()))
+                : Objects.requireNonNullElse(pinOrder, item.pinOrder());
+        item.repin(pinned, order);
         return save(id, item, "ANNOUNCEMENT_REPINNED");
     }
 
@@ -87,6 +94,16 @@ public class AnnouncementEditor {
         item.requireDeletable();
         items.delete(item);
         context.recordDeletion(id, item.cityCode(), "ANNOUNCEMENT", item.title(), version, reason);
+    }
+
+    /** 在显式全站或单城范围内重排，成功时返回与输入逐项对应的新版本。 */
+    public List<ContentRevision> reorderPinned(@Nullable String cityCode, List<OrderItem> changes) {
+        @Nullable CityCode city = context.city(cityCode);
+        Map<UUID, Long> versions = OrderBatch.apply(changes,
+                id -> items.findById(id).filter(item -> Objects.equals(item.cityCode(), city))
+                        .orElseThrow(() -> new ResourceNotFoundException("指定范围没有该稿件")),
+                Announcement::reorderPinned, items::save);
+        return context.reordered("ANNOUNCEMENT", "ANNOUNCEMENTS_PIN_ORDER_UPDATED", city, changes, versions);
     }
 
     private Announcement find(UUID id) {

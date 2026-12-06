@@ -20,4 +20,4 @@ public record TaskSettings(
         String description,
         TaskRule rule,
         @Nullable Boolean enabled,
-        int sortOrder) {}
+        @Nullable Integer sortOrder) {}

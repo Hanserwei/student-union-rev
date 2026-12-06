@@ -193,6 +193,32 @@ app:
 
 列表、详情及新写入结果提供 `version`。客户端更新、删除或转换状态时提交 `expectedVersion`。预检过时或仓储保存时遇到并发更新均返回 409 `CONFLICT`。创建请求可省略版本或传零，重复唯一键由数据库拒绝。报告的通过、驳回和撤销均须回传审核时读取的版本。缺少版本、显式传 null 或版本为负返回 400。
 
+### 展示排序
+
+以下路径相对 `/api/v1/admin`，方法均为 PATCH，要求管理员会话与 SPA CSRF。每次请求在一个事务内保存排序、递增版本并写入一条管理审计。
+
+| 路径 | 排序范围 | 成功响应 |
+| --- | --- | --- |
+| `/regions/cities/order` | 城市面板，按 `code` 标识站点 | 完整有序的 `AdminCity[]` |
+| `/regions/cities/{cityCode}/districts/order` | 路径城市的行政区 | 同城 `AdminDistrict[]` |
+| `/tag-groups/order` | 全站标签分组 | 含标签的 `TagGroupAdminView[]` |
+| `/tag-groups/{groupId}/tags/order` | 路径分组的标签 | 该组的 `TagAdminView[]` |
+| `/collections/order` | 正文中的必填 `cityCode` | 本批专区按展示顺序排列的 `AdminCollectionRow[]` |
+| `/listings/{listingId}/real-shots/order` | 档案的全部会员实拍，可附 `cityCode` | `ListingChangeResult` |
+| `/content/notices/order` | 正文显式指定的全站或城市通知 | `ContentRevision[]` |
+| `/content/faqs/order` | 正文显式指定的全站或城市问答 | `ContentRevision[]` |
+| `/content/announcements/pin-order` | 正文显式指定范围内的已置顶公告 | `ContentRevision[]` |
+| `/incentives/activities/order` | 全站限时活动 | `IncentiveConfigRevision[]` |
+| `/incentives/tasks/order` | 全站任务规则 | `IncentiveConfigRevision[]` |
+
+独立聚合使用非空 `items` 数组，可只提交需要调整的项。每项提供 `id`（城市用 `code`）、非负 `sortOrder` 和非负 `expectedVersion`。公告批量接口也使用 `sortOrder` 指定目标置顶序号。序号可并列，标识重复返回 400。对象或父级不存在、归属越界返回 404。版本过期或批次包含未置顶公告返回 409 `CONFLICT`，整批回滚。版本回执列表与请求项一一对应。审计详情保留 `reorderedCount` 及包含目标、序号和已读版本的 `orders`。
+
+CMS 排序正文必须包含 `cityCode`，显式 `null` 仅匹配全站稿件，城市代码仅匹配该城稿件。通知保留启用状态和时间窗，FAQ 保留发布状态和正文修订时间，公告保留发布状态和发布时间。后台通知与 FAQ 按序号、UUID 升序。公告先显示置顶项，再按置顶序号升序、修改时间和 UUID 降序。活动按序号升序、创建时间和 UUID 降序。
+
+实拍使用档案级 `expectedVersion` 和非空 `orderedMediaIds`。服务端校验它是本档案全部 `MEMBER_ONLY` 素材的无重复排列，按数组下标从零编号，保留原件、缩略图、公开封面及已有发布与核验结论。重复或遗漏返回 400，引用其他档案的素材或公开封面返回 404。审计保存有序媒体标识与数量。
+
+上述资源在新建与整包修订时均可省略展示序号。新建按同一作用域的最大序号加一追加，空列表从零开始。并发自动追加按作用域串行分配。实拍上传在档案版本内计算会员素材的末尾序号。编辑省略排序字段保留原值，标签换组时也沿用原序号。公告新建省略置顶字段时取 `false` 和 `0`，编辑时两个字段可各自省略。单条置顶仍使用 `/{id}/pin`，置顶时省略 `pinOrder` 会追加到同范围已置顶公告末尾，取消置顶时省略则保留序号。
+
 ### 审计与私有素材
 
 后台审计使用 `admin_audit_log`。应用服务在业务事务内追加操作者 UUID、当时角色、目标、城市、原因、UTC 时间与服务端请求标识。可使用响应头 `X-Request-Id` 对照审计的 `traceId`。结构化详情按字段校验值域，例如版本、审核标志、UUID 和服务端生成的公开对象键。报告审核决策流水与通用审计在同一事务提交，失败或回滚的操作不会产生成功记录。PostgreSQL 触发器对历史行的 UPDATE 和 DELETE 返回 SQLSTATE `23514`。全站、目标及操作者时间线分别使用独立索引，检索按发生时间和 UUID 倒序分页，时间边界为 `[from, to)`。
@@ -413,7 +439,7 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 | GET | `/admin/reports` | 按 `cityCode`、`reviewStatus`、`complianceStatus`、`listingId`、`hasEvidence`、`pinned`、`page`、`size` 分页，默认全站及全部审核状态，最近投稿在前 |
 | GET | `/admin/reports/stats` | 可选 `cityCode`，汇总待审、带凭证待审、已通过、UTC 今日通过决策、已驳回及已撤销合规数 |
 | PATCH | `/admin/content/entertainments/{id}/featured` | 提交 `featured` 和 `expectedVersion` 切换精选，保留发布状态与发布时间，返回 `ContentRevision` 并记录审计 |
-| PATCH | `/admin/content/announcements/{id}/pin` | 提交 `pinned`、`pinOrder`、`expectedVersion`，可附 `cityCode` 核对归属。保留发布状态与发布时间，返回新版本并记录审计 |
+| PATCH | `/admin/content/announcements/{id}/pin` | 提交 `pinned`、`expectedVersion`，可指定 `pinOrder` 并附 `cityCode` 核对归属。保留发布状态与发布时间，返回新版本并记录审计 |
 | GET | `/admin/content/notices/{id}`、`/admin/content/faqs/{id}` | 按标识获取通知或 FAQ 全部编辑字段与当前版本 |
 | GET | `/admin/incentives/activities/{id}`、`/admin/incentives/tasks/{id}` | 按标识获取各状态活动或任务的运营详情与当前版本 |
 

@@ -89,15 +89,39 @@ class OpenApiSnapshotTests {
         assertThat(responses.required("204").has("content")).isFalse();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "regions/cities/order,reorderAdminCities",
+            "regions/cities/{cityCode}/districts/order,reorderAdminDistricts",
+            "tag-groups/order,reorderAdminTagGroups",
+            "tag-groups/{groupId}/tags/order,reorderAdminTags",
+            "collections/order,reorderAdminCollections",
+            "listings/{listingId}/real-shots/order,reorderListingRealShots",
+            "content/notices/order,reorderAdminNotices",
+            "content/faqs/order,reorderAdminFaqs",
+            "content/announcements/pin-order,reorderPinnedAdminAnnouncements",
+            "incentives/activities/order,reorderAdminActivities",
+            "incentives/tasks/order,reorderAdminTasks"
+    })
+    @DisplayName("批量排序契约声明管理会话、CSRF、必填正文及原子失败状态")
+    void atomicOrder(String path, String operationId) {
+        JsonNode operation = PATHS.required("/api/v1/admin/" + path).required("patch");
+
+        assertThat(operation.required("operationId").asString()).isEqualTo(operationId);
+        assertThat(operation.required("security").required(0).propertyNames()).containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
+        assertThat(operation.required("requestBody").required("required").asBoolean()).isTrue();
+        assertThat(operation.required("responses").propertyNames()).contains("200", "400", "401", "403", "404", "409");
+    }
+
     @Test
-    @DisplayName("实拍上传表单允许省略缩略图和城市，原件及版本仍必填")
+    @DisplayName("实拍上传表单允许省略缩略图、城市及展示序号")
     void optionalUploadFields() {
         JsonNode form = PATHS.required("/api/v1/admin/listings/{listingId}/real-shots").required("post")
                 .required("requestBody").required("content").required("multipart/form-data").required("schema");
 
-        assertThat(form.required("properties").propertyNames()).contains("thumbnail", "cityCode");
+        assertThat(form.required("properties").propertyNames()).contains("thumbnail", "cityCode", "sortOrder");
         assertThat(form.required("required").valueStream().map(JsonNode::asString))
-                .containsExactlyInAnyOrder("expectedVersion", "file", "mediaType", "sortOrder");
+                .containsExactlyInAnyOrder("expectedVersion", "file", "mediaType");
     }
 
     @Test

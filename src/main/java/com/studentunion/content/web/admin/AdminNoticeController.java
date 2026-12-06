@@ -1,5 +1,6 @@
 package com.studentunion.content.web.admin;
 
+import java.util.List;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +40,11 @@ class AdminNoticeController {
     AdminNoticeController(AdminBulletinReader reads, NoticeEditor writes) {
         this.reads = reads;
         this.writes = writes;
+    }
+
+    @PatchMapping("/order")
+    List<ContentRevision> reorderAdminNotices(@Valid @RequestBody ContentOrderRequest request) {
+        return writes.reorder(request.cityCode(), request.items());
     }
 
     @Operation(operationId = "listAdminNotices")

@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @param siteDomain 拟分配给该站点的唯一主机名，不能含协议、端口或路径
  * @param supportContactUrl 公开 HTTPS 客服链接，为空表示不配客服入口
  * @param enabled 新建后是否立即启用该站点
- * @param sortOrder 城市面板的非负排序值，越小越靠前
+ * @param sortOrder 城市面板的非负排序值，越小越靠前；省略时追加到末尾
  * @param expectedVersion 创建时仅接受空值或零，表示客户端预期此站点尚不存在
  */
 record CityCreation(
@@ -21,6 +21,6 @@ record CityCreation(
         @NotBlank String siteDomain,
         @Nullable String supportContactUrl,
         boolean enabled,
-        @PositiveOrZero int sortOrder,
+        @Nullable @PositiveOrZero Integer sortOrder,
         @Nullable Long expectedVersion) {
 }

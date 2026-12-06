@@ -55,7 +55,7 @@ public class AdminBulletinReader {
             query.bind("now", Timestamp.from(clock.instant()));
             query.bind("active", activeNow);
         }
-        return query.page(NOTICE, page, this::mapNotice);
+        return query.page(NOTICE, ContentListOrder.DISPLAY, page, this::mapNotice);
     }
 
     /** 按唯一标识读取编辑所需的正文、排序链接和版本，缺失时返回 404。 */
@@ -85,7 +85,7 @@ public class AdminBulletinReader {
         query.equal("category", category);
         query.equal("publish_status", status);
         query.search("concat_ws(' ', question, answer, category, array_to_string(keywords, ' '))", q);
-        return query.page(FAQ, page, this::mapFaq);
+        return query.page(FAQ, ContentListOrder.DISPLAY, page, this::mapFaq);
     }
 
     /** 按唯一标识读取任意发布状态的问答与当前编辑版本，缺失时返回 404。 */

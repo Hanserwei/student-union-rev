@@ -1,11 +1,12 @@
 package com.studentunion.content.web.admin;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 仅调整公告排序。显式要求客户端提交位置和标记，避免漏传字段覆盖当前展示。
+ * 仅调整公告排序。置顶时省略位置即追加同范围已置顶列表末尾，取消置顶时可沿用原序号。
  *
  * @param pinned 管理员要求采用的公告置顶标记
  * @param pinOrder 调整后的非负排列序号，在相同置顶标记内按升序展示
@@ -14,7 +15,8 @@ import org.jspecify.annotations.Nullable;
  */
 record AnnouncementPinRequest(
         @NotNull Boolean pinned,
-        @NotNull @PositiveOrZero Integer pinOrder,
+        @Schema(description = "省略时置顶追加到同范围已置顶末尾，取消置顶保留原序号。")
+        @Nullable @PositiveOrZero Integer pinOrder,
         @NotNull @PositiveOrZero Long expectedVersion,
         @Nullable String cityCode) {
 }

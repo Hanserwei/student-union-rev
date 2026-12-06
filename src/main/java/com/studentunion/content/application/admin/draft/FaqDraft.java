@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param answer 官方解答的 CommonMark 正文，链接及图片须使用 HTTPS
  * @param category 问答的检索与展示分类，空字符串表示未分类
  * @param keywords 必须显式提交的检索词列表，空列表表示清空关键词
- * @param sortOrder 展示顺序，从零开始，较小值在前
+ * @param sortOrder 展示顺序，越小越靠前，省略时新建追加同范围末尾，编辑保留原值
  * @param expectedVersion 创建时可省略或传零，修订时须传回读取稿件时的聚合版本
  */
 public record FaqDraft(
@@ -24,6 +24,6 @@ public record FaqDraft(
         @NotBlank String answer,
         @NotNull String category,
         @NotNull List<@NotBlank String> keywords,
-        @PositiveOrZero int sortOrder,
+        @Nullable @PositiveOrZero Integer sortOrder,
         @Nullable Long expectedVersion) {
 }

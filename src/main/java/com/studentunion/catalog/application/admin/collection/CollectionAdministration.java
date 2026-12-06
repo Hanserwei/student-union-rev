@@ -1,5 +1,6 @@
 package com.studentunion.catalog.application.admin.collection;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -21,6 +22,9 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.order.OrderAllocation;
+import com.studentunion.shared.order.OrderBatch;
+import com.studentunion.shared.order.OrderItem;
 
 /** 专区资料、规则及发布状态由同一带版本聚合保存，写操作与运营审计共同提交。 */
 @Service
@@ -30,13 +34,15 @@ public class CollectionAdministration {
     private final AdminCollectionReader reader;
     private final RegionQueryPort regions;
     private final AdminAuditRecorder audit;
+    private final OrderAllocation orders;
 
     CollectionAdministration(ListingCollectionRepository collections, AdminCollectionReader reader, RegionQueryPort regions,
-            AdminAuditRecorder audit) {
+            AdminAuditRecorder audit, OrderAllocation orders) {
         this.collections = collections;
         this.reader = reader;
         this.regions = regions;
         this.audit = audit;
+        this.orders = orders;
     }
 
     /** 从同一快照中读取符合显式城市、状态条件的总数与结果页。 */
@@ -55,8 +61,10 @@ public class CollectionAdministration {
     public AdminCollectionDetail create(CollectionRevision edit, @Nullable Long expectedVersion, CurrentUser actor) {
         AggregateVersions.requireNew(expectedVersion);
         regions.requireEnabledCity(edit.city());
+        int order = orders.resolve(edit.sortOrder(), "catalog:collections:" + edit.city().value(),
+                () -> collections.maxOrder(edit.city()));
         var collection = new ListingCollection(UUID.randomUUID(), edit.city(), edit.slug(), edit.title(), edit.description(),
-                edit.coverUrl(), edit.ruleMode(), edit.sortOrder());
+                edit.coverUrl(), edit.ruleMode(), order);
         replaceRules(collection, edit);
         return save(collection, actor, "COLLECTION_CREATED");
     }
@@ -80,6 +88,16 @@ public class CollectionAdministration {
             collection.unpublish();
         }
         return save(collection, actor, published ? "COLLECTION_PUBLISHED" : "COLLECTION_UNPUBLISHED");
+    }
+
+    /** 批量调整同城专区的入口位置，返回本批专区按新序号和稳定标识排列的卡片。 */
+    public List<AdminCollectionRow> reorder(CityCode city, List<OrderItem> items, CurrentUser actor) {
+        OrderBatch.apply(items, id -> collections.findById(id).filter(collection -> city.equals(collection.cityCode()))
+                        .orElseThrow(() -> new ResourceNotFoundException("指定城市没有该专区")),
+                ListingCollection::reorder, collections::save);
+        audit.record(actor, "catalog", "COLLECTIONS_REORDERED", "COLLECTION", city.value(), city, null,
+                OrderBatch.auditDetails(items));
+        return reader.reordered(city, items.stream().map(OrderItem::id).toList());
     }
 
     /** 删除指定版本的草稿或下架专区，规则及手工选入与审计随根行一并提交。 */

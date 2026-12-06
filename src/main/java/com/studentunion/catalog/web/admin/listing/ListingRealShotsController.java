@@ -5,13 +5,16 @@ import java.io.InputStream;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -35,13 +38,20 @@ class ListingRealShotsController {
         this.actors = actors;
     }
 
+    @PatchMapping("/order")
+    ListingChangeResult reorderListingRealShots(@PathVariable UUID listingId, @RequestParam @Nullable String cityCode,
+            @Valid @RequestBody RealShotOrderRequest request) {
+        return shots.reorder(listingId, request.expectedVersion(), request.orderedMediaIds(),
+                ListingCityParameter.resolve(cityCode, request.cityCode()), actors.resolve());
+    }
+
     @Operation(operationId = "uploadListingRealShot")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     RealShotCreated upload(@PathVariable UUID listingId, @RequestPart MultipartFile file,
             @RequestPart @Nullable MultipartFile thumbnail,
             @RequestParam com.studentunion.catalog.domain.profile.MediaType mediaType,
-            @RequestParam @PositiveOrZero int sortOrder, @RequestParam @PositiveOrZero long expectedVersion,
+            @RequestParam(required = false) @Nullable @PositiveOrZero Integer sortOrder, @RequestParam @PositiveOrZero long expectedVersion,
             @RequestParam @Nullable String cityCode)
             throws IOException {
         try (InputStream original = file.getInputStream();

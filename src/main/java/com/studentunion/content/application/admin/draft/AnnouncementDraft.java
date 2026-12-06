@@ -2,6 +2,7 @@ package com.studentunion.content.application.admin.draft;
 
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -26,8 +27,8 @@ import com.studentunion.content.domain.announcement.AnnouncementLink;
  * @param topics 公告话题标签，按输入顺序保存，省略时取空列表
  * @param referencedListingCodes 供站内导航的档案展示编号，省略时清空引用，目标可见性在打开时校验
  * @param externalLinks 有序 HTTPS 站外导航，省略时保存空列表
- * @param pinned 公告是否优先于普通公告展示
- * @param pinOrder 同一置顶标记下的排列序号，从零开始，较小值在前
+ * @param pinned 公告是否优先于普通公告展示，省略时新建取 false，编辑保留原值
+ * @param pinOrder 同一置顶标记下的排列序号，越小越靠前，省略时新建取零，编辑保留原值
  * @param expectedVersion 创建时可省略或传零，修订时须传回读取稿件时的聚合版本
  */
 public record AnnouncementDraft(
@@ -43,8 +44,10 @@ public record AnnouncementDraft(
         @Nullable List<@NotBlank String> topics,
         @Nullable List<@NotBlank String> referencedListingCodes,
         @Nullable List<@NotNull AnnouncementLink> externalLinks,
-        boolean pinned,
-        @PositiveOrZero int pinOrder,
+        @Schema(description = "省略时新建为 false，编辑保留原置顶状态。")
+        @Nullable Boolean pinned,
+        @Schema(description = "省略时新建为 0，编辑保留原序号。")
+        @Nullable @PositiveOrZero Integer pinOrder,
         @Nullable Long expectedVersion) {
     /** 省略的多值展示字段使用空集合，维持整包替换契约。 */
     public AnnouncementDraft {

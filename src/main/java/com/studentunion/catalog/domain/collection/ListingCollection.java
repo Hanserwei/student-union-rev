@@ -62,15 +62,16 @@ public final class ListingCollection extends AuditedAggregate {
     }
 
     /** 维护专区入口卡片。封面可空，前端据此展示无图入口。 */
-    public void configure(String title, String description, @Nullable String coverUrl, int sortOrder) {
+    public void configure(String title, String description, @Nullable String coverUrl, @Nullable Integer sortOrder) {
         CatalogValues.required(title, "标题");
         Objects.requireNonNull(description, "专区说明");
         @Nullable String safeCover = PublicMediaUrl.optional(coverUrl);
-        CatalogValues.order(sortOrder);
+        if (sortOrder != null) {
+            reorder(sortOrder);
+        }
         this.title = title;
         this.description = description;
         this.coverUrl = safeCover;
-        this.sortOrder = sortOrder;
     }
 
     /** 原子替换两类成员来源，防止切换匹配方式时读到旧的手工顺序或标签。 */
@@ -104,5 +105,10 @@ public final class ListingCollection extends AuditedAggregate {
     /** 运营决策依据的当前发布状态。 */
     public PublishStatus publishStatus() {
         return publishStatus;
+    }
+
+    /** 调整同城入口的展示位置，保留发布状态与选入规则。 */
+    public void reorder(int sortOrder) {
+        this.sortOrder = CatalogValues.order(sortOrder);
     }
 }

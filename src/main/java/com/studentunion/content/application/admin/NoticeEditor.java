@@ -1,5 +1,8 @@
 package com.studentunion.content.application.admin;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -14,6 +17,8 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.order.OrderBatch;
+import com.studentunion.shared.order.OrderItem;
 
 /** 通知条的运营写事务，与内容版本及后台审计记录一并提交。 */
 @Service
@@ -32,8 +37,9 @@ public class NoticeEditor {
         AggregateVersions.requireNew(draft.expectedVersion());
         UUID id = UUID.randomUUID();
         @Nullable CityCode city = context.city(draft.cityCode());
+        int order = context.position(draft.sortOrder(), "NOTICE", city, () -> items.maxOrder(city));
         SiteNotice item = new SiteNotice(id, city, draft.title(), draft.summary(), draft.content(), draft.startsAt(),
-                draft.endsAt(), Boolean.TRUE.equals(draft.enabled()), draft.sortOrder(), draft.links());
+                draft.endsAt(), Boolean.TRUE.equals(draft.enabled()), order, draft.links());
         return save(id, item, "NOTICE_CREATED");
     }
 
@@ -69,6 +75,16 @@ public class NoticeEditor {
         item.requireDeletable();
         items.delete(item);
         context.recordDeletion(id, item.cityCode(), "NOTICE", item.title(), version, reason);
+    }
+
+    /** 在显式全站或单城范围内重排，成功时返回与输入逐项对应的新版本。 */
+    public List<ContentRevision> reorder(@Nullable String cityCode, List<OrderItem> changes) {
+        @Nullable CityCode city = context.city(cityCode);
+        Map<UUID, Long> versions = OrderBatch.apply(changes,
+                id -> items.findById(id).filter(item -> Objects.equals(item.cityCode(), city))
+                        .orElseThrow(() -> new ResourceNotFoundException("指定范围没有该稿件")),
+                SiteNotice::reorder, items::save);
+        return context.reordered("NOTICE", "NOTICES_REORDERED", city, changes, versions);
     }
 
     private SiteNotice find(UUID id) {

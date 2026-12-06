@@ -1,5 +1,8 @@
 package com.studentunion.content.application.admin;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -15,6 +18,8 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.order.OrderBatch;
+import com.studentunion.shared.order.OrderItem;
 
 /** 问答的运营写事务，与内容版本及后台审计记录一并提交。 */
 @Service
@@ -33,7 +38,8 @@ public class FaqEditor {
         AggregateVersions.requireNew(draft.expectedVersion());
         UUID id = UUID.randomUUID();
         @Nullable CityCode city = context.city(draft.cityCode());
-        FaqItem item = new FaqItem(id, city, draft.question(), draft.answer(), draft.sortOrder(),
+        int order = context.position(draft.sortOrder(), "FAQ", city, () -> items.maxOrder(city));
+        FaqItem item = new FaqItem(id, city, draft.question(), draft.answer(), order,
                 PublishStatus.DRAFT, context.now(), draft.category(), draft.keywords().toArray(String[]::new));
         return save(id, item, "FAQ_CREATED");
     }
@@ -74,6 +80,16 @@ public class FaqEditor {
         item.requireDeletable();
         items.delete(item);
         context.recordDeletion(id, item.cityCode(), "FAQ", item.title(), version, reason);
+    }
+
+    /** 在显式全站或单城范围内重排，成功时返回与输入逐项对应的新版本。 */
+    public List<ContentRevision> reorder(@Nullable String cityCode, List<OrderItem> changes) {
+        @Nullable CityCode city = context.city(cityCode);
+        Map<UUID, Long> versions = OrderBatch.apply(changes,
+                id -> items.findById(id).filter(item -> Objects.equals(item.cityCode(), city))
+                        .orElseThrow(() -> new ResourceNotFoundException("指定范围没有该稿件")),
+                FaqItem::reorder, items::save);
+        return context.reordered("FAQ", "FAQS_REORDERED", city, changes, versions);
     }
 
     private FaqItem find(UUID id) {

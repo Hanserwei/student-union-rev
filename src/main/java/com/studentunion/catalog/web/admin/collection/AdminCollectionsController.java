@@ -1,5 +1,6 @@
 package com.studentunion.catalog.web.admin.collection;
 
+import java.util.List;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -8,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -36,6 +38,11 @@ class AdminCollectionsController {
     AdminCollectionsController(CollectionAdministration collections, CurrentUserResolver actors) {
         this.collections = collections;
         this.actors = actors;
+    }
+
+    @PatchMapping("/order")
+    List<AdminCollectionRow> reorderAdminCollections(@Valid @RequestBody CollectionOrderRequest request) {
+        return collections.reorder(new CityCode(request.cityCode()), request.items(), actors.resolve());
     }
 
     @Operation(operationId = "listAdminCollections")

@@ -52,4 +52,9 @@ public record ListingMedia(
         thumbnailUrl = PublicMediaUrl.optional(thumbnailUrl);
         CatalogValues.order(sortOrder);
     }
+
+    /** 复制同一素材的展示位置，保留标识、访问边界和缩略图属性。 */
+    public ListingMedia withSortOrder(int order) {
+        return new ListingMedia(id, accessLevel, mediaType, url, thumbnailUrl, order, privateThumbnail);
+    }
 }

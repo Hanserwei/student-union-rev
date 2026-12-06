@@ -1,5 +1,6 @@
 package com.studentunion.catalog.application.admin.tag;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -20,6 +21,9 @@ import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.jdbc.AuditedAggregate;
 import com.studentunion.shared.jdbc.ForeignKeyConflict;
+import com.studentunion.shared.order.OrderAllocation;
+import com.studentunion.shared.order.OrderBatch;
+import com.studentunion.shared.order.OrderItem;
 
 /** 运营标签与分组分别保存、分别校验版本，每次变更与操作者一同落库。 */
 @Service
@@ -29,19 +33,23 @@ public class TagAdministration {
     private final TagRepository tags;
     private final AdminAuditRecorder audit;
     private final AdminTagReader reader;
+    private final OrderAllocation orders;
 
-    TagAdministration(TagGroupRepository groups, TagRepository tags, AdminAuditRecorder audit, AdminTagReader reader) {
+    TagAdministration(TagGroupRepository groups, TagRepository tags, AdminAuditRecorder audit, AdminTagReader reader,
+            OrderAllocation orders) {
         this.groups = groups;
         this.tags = tags;
         this.audit = audit;
         this.reader = reader;
+        this.orders = orders;
     }
 
     /** 创建可启用或停用的分组，重复编码返回冲突。 */
     public TagWriteResult createGroup(TagGroupFields fields, CurrentUser actor) {
         AggregateVersions.requireNew(fields.expectedVersion());
         UUID id = UUID.randomUUID();
-        TagGroup group = new TagGroup(id, fields.code(), fields.name(), fields.multiSelect(), fields.sortOrder(), fields.enabled());
+        int order = orders.resolve(fields.sortOrder(), "catalog:tag-groups", groups::maxOrder);
+        TagGroup group = new TagGroup(id, fields.code(), fields.name(), fields.multiSelect(), order, fields.enabled());
         return record(actor, "TAG_GROUP_CREATED", "TAG_GROUP", id, groups.save(group));
     }
 
@@ -58,19 +66,41 @@ public class TagAdministration {
     public TagWriteResult createTag(TagFields fields, CurrentUser actor) {
         AggregateVersions.requireNew(fields.expectedVersion());
         UUID id = UUID.randomUUID();
-        Tag tag = new Tag(id, groupReference(fields.groupId()), fields.code(), fields.name(), fields.description(),
-                fields.supportNote(), fields.quickFilter(), fields.sortOrder(), fields.enabled());
+        AggregateReference<TagGroup, UUID> group = requireGroupReference(fields.groupId());
+        int order = orders.resolve(fields.sortOrder(), "catalog:tags:" + fields.groupId(), () -> tags.maxOrder(fields.groupId()));
+        Tag tag = new Tag(id, group, fields.code(), fields.name(), fields.description(),
+                fields.supportNote(), fields.quickFilter(), order, fields.enabled());
         return record(actor, "TAG_CREATED", "TAG", id, tags.save(tag));
     }
 
-    /** 整体修订字典项，明确复核新的编码、分组及说明。 */
+    /** 整体修订字典项，明确复核新的编码、分组及说明。更换分组且省略排序时保留标签原序号。 */
     public TagWriteResult reviseTag(UUID id, TagFields fields, long version, CurrentUser actor) {
         Tag tag = tags.findById(id).orElseThrow(() -> new ResourceNotFoundException("标签不存在"));
         AggregateVersions.require(tag, version);
-        tag.classify(groupReference(fields.groupId()), fields.code());
+        tag.classify(requireGroupReference(fields.groupId()), fields.code());
         tag.describe(fields.name(), fields.description(), fields.supportNote());
         tag.configure(fields.quickFilter(), fields.sortOrder(), fields.enabled());
         return record(actor, "TAG_UPDATED", "TAG", id, tags.save(tag));
+    }
+
+    /** 调整全站标签分组的展示位置，返回附有最新版本和标签的分组目录。 */
+    public List<TagGroupAdminView> reorderGroups(List<OrderItem> items, CurrentUser actor) {
+        OrderBatch.apply(items, id -> groups.findById(id).orElseThrow(() -> new ResourceNotFoundException("标签分组不存在")),
+                TagGroup::reorder, groups::save);
+        audit.record(actor, "catalog", "TAG_GROUPS_REORDERED", "TAG_GROUP", "global", null, null,
+                OrderBatch.auditDetails(items));
+        return reader.groups();
+    }
+
+    /** 校验父分组和各标签归属，在同一事务内保存各自版本并返回组内有序列表。 */
+    public List<TagAdminView> reorderTags(UUID groupId, List<OrderItem> items, CurrentUser actor) {
+        requireGroupReference(groupId);
+        OrderBatch.apply(items, id -> tags.findById(id).filter(tag -> tag.belongsTo(groupId))
+                        .orElseThrow(() -> new ResourceNotFoundException("分组中没有该标签")),
+                Tag::reorder, tags::save);
+        audit.record(actor, "catalog", "TAGS_REORDERED", "TAG_GROUP", groupId.toString(), null, null,
+                OrderBatch.auditDetails(items));
+        return reader.tags(groupId);
     }
 
     /** 组内有任意标签时返回冲突，避免连带删除筛选字典。 */
@@ -99,7 +129,7 @@ public class TagAdministration {
                 Map.of("version", version, "code", tag.code()));
     }
 
-    private AggregateReference<TagGroup, UUID> groupReference(UUID id) {
+    private AggregateReference<TagGroup, UUID> requireGroupReference(UUID id) {
         if (!groups.existsById(id)) {
             throw new ResourceNotFoundException("标签分组不存在");
         }

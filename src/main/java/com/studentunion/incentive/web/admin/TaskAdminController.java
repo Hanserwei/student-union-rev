@@ -25,6 +25,7 @@ import com.studentunion.incentive.web.admin.config.IncentiveVersionRequest;
 import com.studentunion.incentive.web.admin.config.TaskSettingsRequest;
 import com.studentunion.incentive.web.admin.config.TaskStatusRequest;
 import com.studentunion.shared.jdbc.AggregateVersions;
+import com.studentunion.shared.order.OrderRequest;
 import com.studentunion.shared.web.VersionedReasonRequest;
 
 /** 任务规则及启停配置的管理端入口。 */
@@ -37,6 +38,11 @@ class TaskAdminController {
     TaskAdminController(TaskAdminService editor, IncentiveConfigReader reader) {
         this.editor = editor;
         this.reader = reader;
+    }
+
+    @PatchMapping("/order")
+    List<IncentiveConfigRevision> reorderAdminTasks(@Valid @RequestBody OrderRequest request) {
+        return editor.reorder(request.items());
     }
 
     @GetMapping

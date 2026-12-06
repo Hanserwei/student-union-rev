@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PublicMediaUsage;
+import com.studentunion.shared.order.OrderItem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -69,7 +70,9 @@ class AdminAuditRecorderTests {
     }
 
     static Stream<Arguments> forbidden() {
-        return Stream.of(Arguments.of("title", 42), Arguments.of("password", "secret"), Arguments.of("token", "secret"),
+        return Stream.of(Arguments.of("orders", List.of("原始请求")), Arguments.of("reorderedCount", -1),
+                Arguments.of("orders", List.of(new OrderItem(UUID.randomUUID(), -1, 0))),
+                Arguments.of("orderedMediaIds", List.of("文件路径")), Arguments.of("title", 42), Arguments.of("password", "secret"), Arguments.of("token", "secret"),
                 Arguments.of("roles", List.of(ActorRole.GUEST)), Arguments.of("roles", List.of("token")),
                 Arguments.of("grantedCities", List.of("ab", "/private/key")), Arguments.of("provider", "OTHER"),
                 Arguments.of("accountStatus", "missing"), Arguments.of("amount", 1), Arguments.of("amount", 0L),

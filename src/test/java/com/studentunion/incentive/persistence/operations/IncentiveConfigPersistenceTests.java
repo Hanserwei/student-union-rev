@@ -73,14 +73,14 @@ class IncentiveConfigPersistenceTests {
     @DisplayName("活动按草稿、发布、归档推进，旧页面无法覆盖归档状态")
     void activityLifecycle() {
         ActivityContent content = new ActivityContent("竞赛", "摘要", "内容", "https://example.org/cover", START,
-                START.plusSeconds(3600), 0);
-        IncentiveConfigRevision drafted = activities.create(content);
+                START.plusSeconds(3600));
+        IncentiveConfigRevision drafted = activities.create(content, 0);
         UUID id = UUID.fromString(drafted.id());
         assertThat(reader.activities(ActivityPublication.DRAFT, PageQuery.of(0)).items()).filteredOn(row -> row.id().equals(id)).singleElement()
                 .satisfies(row -> assertThat(row.startsAt()).isEqualTo(START));
 
         IncentiveConfigRevision edited = activities.revise(id, drafted.version(), new ActivityContent("新标题",
-                content.summary(), content.body(), null, START, content.endsAt(), 1));
+                content.summary(), content.body(), null, START, content.endsAt()), 1);
         IncentiveConfigRevision published = activities.publish(id, edited.version());
         activities.archive(id, published.version());
 
@@ -93,8 +93,8 @@ class IncentiveConfigPersistenceTests {
     @Test
     @DisplayName("管理员可通过深链接重读草稿活动的完整正文和当前版本")
     void readActivityDetail() throws Exception {
-        var content = new ActivityContent("春季活动", "摘要", "参加规则", null, START, START.plusSeconds(3600), 0);
-        IncentiveConfigRevision created = activities.create(content);
+        var content = new ActivityContent("春季活动", "摘要", "参加规则", null, START, START.plusSeconds(3600));
+        IncentiveConfigRevision created = activities.create(content, 0);
 
         mvc.perform(get("/api/v1/admin/incentives/activities/{id}", created.id()))
                 .andExpect(status().isOk())
@@ -135,7 +135,7 @@ class IncentiveConfigPersistenceTests {
     @Test
     @DisplayName("活动有效窗口必须有正向时长")
     void rejectsEmptyWindow() {
-        assertThatThrownBy(() -> new ActivityContent("标题", "摘要", "正文", null, START, START, 0))
+        assertThatThrownBy(() -> new ActivityContent("标题", "摘要", "正文", null, START, START))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -143,7 +143,7 @@ class IncentiveConfigPersistenceTests {
     @DisplayName("活动修订提交非 HTTPS 封面时保留原草稿与创建审计")
     void rejectsUnsafeCover() throws Exception {
         IncentiveConfigRevision draft = activities.create(new ActivityContent("导览", "摘要", "正文", null,
-                START, START.plusSeconds(3600), 0));
+                START, START.plusSeconds(3600)), 0);
         Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
         String request = """
                 {"title":"导览","summary":"摘要","body":"正文","coverUrl":"http://example.org/cover",

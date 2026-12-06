@@ -50,6 +50,12 @@ public class AdminCollectionReader {
         return new PageResult<>(rows, page, total);
     }
 
+    /** 返回重排批次的最新卡片，与后台分页使用同一稳定顺序。 */
+    public List<AdminCollectionRow> reordered(CityCode city, List<UUID> ids) {
+        return jdbc.sql(COLUMNS + " FROM collection WHERE city_code=:city AND id IN (:ids) ORDER BY sort_order, id")
+                .param("city", city.value()).param("ids", ids).query(AdminCollectionRow.class).list();
+    }
+
     /** 返回指定专区的完整规则，手工项顺序与 C 端匹配时一致。 */
     public AdminCollectionDetail detail(UUID id) {
         AdminCollectionRow row = jdbc.sql(COLUMNS + " FROM collection WHERE id=?")

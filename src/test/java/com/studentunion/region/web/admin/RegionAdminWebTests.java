@@ -29,6 +29,7 @@ import com.studentunion.region.infrastructure.AdminRegionReader;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.order.OrderAllocation;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.testsupport.TestEndpointsController;
@@ -40,6 +41,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,6 +58,7 @@ class RegionAdminWebTests {
     @Autowired MockMvc mvc;
     @MockitoBean AdminRegionReader reads;
     @MockitoBean AdminAuditRecorder audit;
+    @MockitoBean OrderAllocation orders;
     @MockitoBean CityRepository cities;
     @MockitoBean DistrictRepository districts;
 
@@ -213,5 +216,18 @@ class RegionAdminWebTests {
                         {"expectedVersion":2,"reason":"重复站点"}
                         """)).andExpect(status().isNoContent());
         verify(cities).delete(city);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}", "{\"items\":[]}", "{\"items\":[null]}",
+            "{\"items\":[{\"code\":\"cd\",\"expectedVersion\":0}]}",
+            "{\"items\":[{\"code\":\"cd\",\"sortOrder\":0}]}",
+            "{\"items\":[{\"code\":\"cd\",\"sortOrder\":-1,\"expectedVersion\":0}]}",
+            "{\"items\":[{\"code\":\"cd\",\"sortOrder\":0,\"expectedVersion\":-1}]}"})
+    @DisplayName("排序请求必须提供非空批次及每项的非负序号和版本")
+    void rejectsIncompleteOrder(String body) throws Exception {
+        mvc.perform(withCsrf(patch(CITIES + "/order"), ActorRole.ADMIN).contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,7 +24,7 @@ import com.studentunion.catalog.domain.collection.RuleMode;
  * @param description 专区展示说明，省略时使用空字符串
  * @param coverUrl 专区封面的公开媒体地址，未配置时为空
  * @param ruleMode 专区成员的选取方式，可按标签规则、手工选入或合并两种来源
- * @param sortOrder 专区入口的非负展示顺序，越小越靠前，省略时取 0
+ * @param sortOrder 专区入口的非负展示顺序，越小越靠前，省略时追加到同城末尾
  * @param tagIds 标签规则使用的字典标识，省略时按空规则保存
  * @param manualListings 手工选入的同城档案及其顺序，省略时按空集合保存
  * @param expectedVersion 创建时可省略或传零，非零值将被视为版本冲突
@@ -35,6 +36,7 @@ record CreateCollectionRequest(
         @Nullable String description,
         @Nullable String coverUrl,
         @NotNull RuleMode ruleMode,
+        @Schema(description = "省略时追加到本城市末尾。")
         @PositiveOrZero @Nullable Integer sortOrder,
         @Nullable Set<@NotNull UUID> tagIds,
         @Nullable List<@NotNull @Valid CollectionSelection> manualListings,
@@ -42,6 +44,6 @@ record CreateCollectionRequest(
 
     CollectionRevision revision() {
         return CollectionRevision.from(cityCode, slug, title, description, coverUrl, ruleMode,
-                sortOrder == null ? 0 : sortOrder, tagIds, manualListings);
+                sortOrder, tagIds, manualListings);
     }
 }

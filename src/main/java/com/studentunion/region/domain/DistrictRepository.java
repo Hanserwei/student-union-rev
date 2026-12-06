@@ -3,6 +3,7 @@ package com.studentunion.region.domain;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.relational.core.sql.LockMode;
 import org.springframework.data.relational.repository.Lock;
 import org.springframework.data.repository.CrudRepository;
@@ -18,4 +19,8 @@ public interface DistrictRepository extends CrudRepository<District, UUID> {
 
     /** 包括已停用的行政区；存在任何一条时都应保留城市。 */
     boolean existsByCityCode(CityCode code);
+
+    /** 返回当前作用域的最大展示序号，空集合返回 -1，供同事务追加。 */
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM district WHERE city_code = :city")
+    int maxOrder(CityCode city);
 }

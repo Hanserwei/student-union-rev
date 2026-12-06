@@ -160,7 +160,7 @@ class IncentiveDeletionPersistenceTests {
     }
 
     private IncentiveConfigRevision draftActivity() {
-        return activities.create(new ActivityContent("冬季活动", "简介", "正文", null, Instant.EPOCH, Instant.EPOCH.plusSeconds(3600), 0));
+        return activities.create(new ActivityContent("冬季活动", "简介", "正文", null, Instant.EPOCH, Instant.EPOCH.plusSeconds(3600)), 0);
     }
 
     private IncentiveConfigRevision task(boolean enabled) {

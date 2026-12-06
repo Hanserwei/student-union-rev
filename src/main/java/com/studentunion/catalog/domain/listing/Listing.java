@@ -2,9 +2,12 @@ package com.studentunion.catalog.domain.listing;
 
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -26,6 +29,7 @@ import com.studentunion.shared.domain.AccessLevel;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -289,6 +293,33 @@ public final class Listing extends AuditedAggregate {
         Set<ListingMedia> updated = new HashSet<>(media);
         updated.add(item);
         replaceMedia(updated);
+    }
+
+    /**
+     * 仅重新编号现有会员实拍。完整核对标识后一次替换集合，原件、缩略图及人工核验结论继续有效。
+     * @throws BusinessException 顺序为空、重复或遗漏了本档案的实拍
+     * @throws ResourceNotFoundException 标识未指向本档案的会员实拍
+     */
+    public void reorderMemberMedia(List<UUID> orderedMediaIds) {
+        Set<UUID> requested = new HashSet<>(orderedMediaIds);
+        if (requested.isEmpty() || requested.size() != orderedMediaIds.size()) {
+            throw new BusinessException("实拍排序须是非空且无重复的完整列表");
+        }
+        Map<UUID, ListingMedia> members = media.stream().filter(item -> item.accessLevel() == AccessLevel.MEMBER_ONLY)
+                .collect(Collectors.toMap(ListingMedia::id, Function.identity()));
+        if (!members.keySet().containsAll(requested)) {
+            throw new ResourceNotFoundException("档案中没有指定的会员实拍");
+        }
+        if (members.size() != requested.size()) {
+            throw new BusinessException("排序须包含本档案的全部会员实拍");
+        }
+
+        Set<ListingMedia> updated = new HashSet<>();
+        media.stream().filter(item -> item.accessLevel() == AccessLevel.PUBLIC).forEach(updated::add);
+        for (int index = 0; index < orderedMediaIds.size(); index++) {
+            updated.add(members.get(orderedMediaIds.get(index)).withSortOrder(index));
+        }
+        media = Set.copyOf(updated);
     }
 
     /** 移除本档案拥有的会员实拍，公开封面和其他档案的媒体均按不存在处理。 */

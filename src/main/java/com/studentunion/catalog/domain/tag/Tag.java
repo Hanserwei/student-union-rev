@@ -61,8 +61,10 @@ public final class Tag extends AuditedAggregate {
     }
 
     /** 启用状态和快捷入口由字典统一控制，标签标识始终保留。 */
-    public void configure(boolean quickFilter, int sortOrder, boolean enabled) {
-        this.sortOrder = CatalogValues.order(sortOrder);
+    public void configure(boolean quickFilter, @Nullable Integer sortOrder, boolean enabled) {
+        if (sortOrder != null) {
+            reorder(sortOrder);
+        }
         this.quickFilter = quickFilter;
         this.enabled = enabled;
     }
@@ -70,5 +72,15 @@ public final class Tag extends AuditedAggregate {
     /** 返回标签的业务编码，供删除审计保留可辨识的快照。 */
     public String code() {
         return code;
+    }
+
+    /** 仅调整展示顺序。负值无法作为字典项的位置。 */
+    public void reorder(int sortOrder) {
+        this.sortOrder = CatalogValues.order(sortOrder);
+    }
+
+    /** 以标签自身的持久化归属核对排序路径，拒绝跨组写入。 */
+    public boolean belongsTo(UUID group) {
+        return group.equals(groupId.getId());
     }
 }

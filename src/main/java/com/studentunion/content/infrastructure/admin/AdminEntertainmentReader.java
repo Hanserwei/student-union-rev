@@ -44,7 +44,7 @@ public class AdminEntertainmentReader {
         query.equal("publish_status", status);
         query.equal("featured", featured);
         query.search("concat_ws(' ', title, summary, body)", q);
-        return query.page(COLUMNS, page, (rs, row) -> card(rs));
+        return query.page(COLUMNS, ContentListOrder.MODIFIED, page, (rs, row) -> card(rs));
     }
 
     /** 返回整包修订所需的正文、导航及并发版本，未找到稿件时返回 404。 */

@@ -1,5 +1,6 @@
 package com.studentunion.incentive.application.operations;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -14,6 +15,9 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.jdbc.ForeignKeyConflict;
+import com.studentunion.shared.order.OrderAllocation;
+import com.studentunion.shared.order.OrderBatch;
+import com.studentunion.shared.order.OrderItem;
 
 /** 任务配置更新和领取通过同一任务行协调，已领取会员保留历史奖励。 */
 @Service
@@ -21,16 +25,19 @@ import com.studentunion.shared.jdbc.ForeignKeyConflict;
 public class TaskAdminService {
     private final TaskDefinitionRepository tasks;
     private final IncentiveConfigAudit audit;
+    private final OrderAllocation orders;
 
-    TaskAdminService(TaskDefinitionRepository tasks, IncentiveConfigAudit audit) {
+    TaskAdminService(TaskDefinitionRepository tasks, IncentiveConfigAudit audit, OrderAllocation orders) {
         this.tasks = tasks;
         this.audit = audit;
+        this.orders = orders;
     }
 
     /** 新建任务；数据库唯一索引裁决并发创建同一编码。 */
     public IncentiveConfigRevision create(TaskSettings settings) {
+        int order = orders.resolve(settings.sortOrder(), "incentive:tasks", tasks::maxOrder);
         TaskDefinition task = TaskDefinition.create(settings.code(), settings.title(), settings.description(),
-                settings.rule(), !Boolean.FALSE.equals(settings.enabled()), settings.sortOrder());
+                settings.rule(), !Boolean.FALSE.equals(settings.enabled()), order);
         return save(task, "TASK_CREATED");
     }
 
@@ -68,8 +75,18 @@ public class TaskAdminService {
         audit.recordDeletion("TASK", id, reason, Map.of("title", task.title(), "version", version, "code", task.code()));
     }
 
+    /** 原子重排任务，保留运营配置，按请求顺序返回各项的新版本。 */
+    public List<IncentiveConfigRevision> reorder(List<OrderItem> items) {
+        Map<UUID, Long> versions = OrderBatch.apply(items, this::find, TaskDefinition::reorder, tasks::save);
+        return audit.reordered("TASK", "TASKS_REORDERED", items, versions);
+    }
+
+    private TaskDefinition find(UUID id) {
+        return tasks.findById(id).orElseThrow(() -> new ResourceNotFoundException("任务不存在"));
+    }
+
     private TaskDefinition current(UUID id, long version) {
-        TaskDefinition task = tasks.findById(id).orElseThrow(() -> new ResourceNotFoundException("任务不存在"));
+        TaskDefinition task = find(id);
         AggregateVersions.require(task, version);
         return task;
     }

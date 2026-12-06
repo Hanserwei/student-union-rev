@@ -35,6 +35,7 @@ import com.studentunion.region.RegionQueryPort;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.order.OrderAllocation;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.testsupport.TestEndpointsController;
@@ -71,6 +72,7 @@ class ContentAdminWebTests {
     @MockitoBean FaqItemRepository faqWrites;
     @MockitoBean RegionQueryPort regions;
     @MockitoBean AdminAuditRecorder audit;
+    @MockitoBean OrderAllocation orders;
 
     @ParameterizedTest
     @ValueSource(strings = {"notices", "announcements", "faqs", "entertainments", "stats"})
@@ -202,10 +204,9 @@ class ContentAdminWebTests {
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"pinned\":true,\"pinOrder\":0}",
-            "{\"pinned\":true,\"expectedVersion\":0}",
             "{\"pinned\":true,\"pinOrder\":-1,\"expectedVersion\":0}",
             "{\"pinOrder\":0,\"expectedVersion\":0}"})
-    @DisplayName("缺少置顶标记、位置、版本或位置为负时拒绝修改")
+    @DisplayName("缺少置顶标记、版本或位置为负时拒绝修改")
     void rejectInvalidRepin(String body) throws Exception {
         mvc.perform(write(patch(ROOT + "announcements/{id}/pin", UUID.randomUUID()), ActorRole.ADMIN)
                         .contentType("application/json").content(body))

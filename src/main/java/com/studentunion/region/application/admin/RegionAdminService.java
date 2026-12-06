@@ -1,5 +1,6 @@
 package com.studentunion.region.application.admin;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,6 +21,9 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.jdbc.ForeignKeyConflict;
+import com.studentunion.shared.order.OrderAllocation;
+import com.studentunion.shared.order.OrderBatch;
+import com.studentunion.shared.order.OrderItem;
 import com.studentunion.shared.security.CurrentUserResolver;
 
 /** 站点及行政区按各自聚合版本更新，数据库唯一键裁决并发创建。 */
@@ -31,21 +35,24 @@ public class RegionAdminService {
     private final AdminRegionReader reads;
     private final AdminAuditRecorder audit;
     private final CurrentUserResolver actors;
+    private final OrderAllocation orders;
 
     RegionAdminService(CityRepository cities, DistrictRepository districts, AdminRegionReader reads,
-            AdminAuditRecorder audit, CurrentUserResolver actors) {
+            AdminAuditRecorder audit, CurrentUserResolver actors, OrderAllocation orders) {
         this.cities = cities;
         this.districts = districts;
         this.reads = reads;
         this.audit = audit;
         this.actors = actors;
+        this.orders = orders;
     }
 
     /** 新站点以预分配城市编码插入，重复编码或域名返回冲突。 */
     public AdminCity createCity(CityCode code, String name, String domain, @Nullable String contact,
-            boolean enabled, int sortOrder, @Nullable Long expectedVersion) {
+            boolean enabled, @Nullable Integer sortOrder, @Nullable Long expectedVersion) {
         AggregateVersions.requireNew(expectedVersion);
-        City city = new City(code, name, domain, contact, enabled, sortOrder);
+        int position = orders.resolve(sortOrder, "region:cities", cities::maxOrder);
+        City city = new City(code, name, domain, contact, enabled, position);
         City saved = saveCity(code, city);
         audit.record(actors.resolve(), "region", "CITY_CREATED", "CITY", code.value(), code,
                 null, Map.of("version", saved.version()));
@@ -54,11 +61,13 @@ public class RegionAdminService {
 
     /** 编辑站点资料和排序，启停决策由单独用例留痕。 */
     public AdminCity editCity(CityCode code, String name, String domain, @Nullable String contact,
-            int sortOrder, long expectedVersion) {
+            @Nullable Integer sortOrder, long expectedVersion) {
         City city = city(code);
         AggregateVersions.require(city, expectedVersion);
         city.configure(name, domain, contact);
-        city.reorder(sortOrder);
+        if (sortOrder != null) {
+            city.reorder(sortOrder);
+        }
         City saved = saveCity(code, city);
         audit.record(actors.resolve(), "region", "CITY_UPDATED", "CITY", code.value(), code,
                 null, Map.of("version", saved.version()));
@@ -77,25 +86,27 @@ public class RegionAdminService {
     }
 
     /** 已停用站点仍可维护行政区，以便重新启用前完成配置。 */
-    public AdminDistrict createDistrict(CityCode code, String districtCode, String name, boolean enabled, int order,
+    public AdminDistrict createDistrict(CityCode code, String districtCode, String name, boolean enabled, @Nullable Integer order,
             @Nullable Long expectedVersion) {
         AggregateVersions.requireNew(expectedVersion);
         city(code);
         UUID id = UUID.randomUUID();
-        District district = districts.save(new District(id, code, districtCode, name, enabled, order));
+        int position = orders.resolve(order, "region:districts:" + code.value(), () -> districts.maxOrder(code));
+        District district = districts.save(new District(id, code, districtCode, name, enabled, position));
         audit.record(actors.resolve(), "region", "DISTRICT_CREATED", "DISTRICT", id.toString(), code,
                 null, Map.of("version", district.version()));
         return reads.district(code, id);
     }
 
     /** 异城行政区与不存在的行政区统一返回 404，先核归属再判断版本。 */
-    public AdminDistrict editDistrict(CityCode code, UUID id, String name, boolean enabled, int order, long version) {
-        District district = districts.findById(id).filter(value -> code.equals(value.cityCode()))
-                .orElseThrow(() -> new ResourceNotFoundException("行政区不存在"));
+    public AdminDistrict editDistrict(CityCode code, UUID id, String name, boolean enabled, @Nullable Integer order, long version) {
+        District district = district(code, id);
         AggregateVersions.require(district, version);
         district.rename(name);
         district.setEnabled(enabled);
-        district.reorder(order);
+        if (order != null) {
+            district.reorder(order);
+        }
         District saved = districts.save(district);
         audit.record(actors.resolve(), "region", "DISTRICT_UPDATED", "DISTRICT", id.toString(), code,
                 null, Map.of("enabled", enabled, "version", saved.version()));
@@ -124,6 +135,28 @@ public class RegionAdminService {
         ForeignKeyConflict.run(() -> districts.delete(district), "行政区仍被档案引用，无法删除");
         audit.record(actors.resolve(), "region", "DISTRICT_DELETED", "DISTRICT", id.toString(), city, reason,
                 Map.of("version", version, "code", district.code()));
+    }
+
+    /** 原子调整站点面板，成功后返回含新版本的完整目录。 */
+    public List<AdminCity> reorderCities(List<CityOrderItem> items) {
+        OrderBatch.apply(items, code -> city(new CityCode(code)), City::reorder, cities::save);
+        audit.record(actors.resolve(), "region", "CITIES_REORDERED", "CITY", "global", null, null,
+                OrderBatch.auditDetails(items));
+        return reads.cities(null);
+    }
+
+    /** 行政区必须同属路径城市，任一越界或版本冲突均回滚整批。 */
+    public List<AdminDistrict> reorderDistricts(CityCode cityCode, List<OrderItem> items) {
+        city(cityCode);
+        OrderBatch.apply(items, id -> district(cityCode, id), District::reorder, districts::save);
+        audit.record(actors.resolve(), "region", "DISTRICTS_REORDERED", "DISTRICT", cityCode.value(), cityCode, null,
+                OrderBatch.auditDetails(items));
+        return reads.districts(cityCode);
+    }
+
+    private District district(CityCode code, UUID id) {
+        return districts.findById(id).filter(value -> code.equals(value.cityCode()))
+                .orElseThrow(() -> new ResourceNotFoundException("行政区不存在"));
     }
 
     private City saveCity(CityCode code, City city) {

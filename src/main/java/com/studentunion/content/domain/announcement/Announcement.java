@@ -78,13 +78,13 @@ public final class Announcement extends AuditedAggregate {
      * @throws IllegalArgumentException 展示顺序为负、来源为空白或图片地址无效
      */
     public void configureCard(AnnouncementCategory category, @Nullable String thumbnailUrl, String sourceName,
-            @Nullable String sourceAvatarUrl, boolean pinned, int pinOrder) {
+            @Nullable String sourceAvatarUrl, @Nullable Boolean pinned, @Nullable Integer pinOrder) {
         Objects.requireNonNull(category, "缺少公告分类");
         EditorialText.required(sourceName);
         @Nullable String checkedThumbnail = PublicMediaUrl.optional(thumbnailUrl);
         @Nullable String checkedAvatar = EditorialText.optionalUrl(sourceAvatarUrl);
 
-        repin(pinned, pinOrder);
+        repin(Objects.requireNonNullElse(pinned, this.pinned), Objects.requireNonNullElse(pinOrder, this.pinOrder));
         this.category = category;
         this.thumbnailUrl = checkedThumbnail;
         this.sourceName = sourceName;
@@ -132,5 +132,21 @@ public final class Announcement extends AuditedAggregate {
     /** 提供删除前审计快照使用的公告标题。 */
     public String title() {
         return article.title();
+    }
+
+    /**
+     * 在已有置顶集合内调整序号，发布状态及发布时间继续沿用。
+     * @throws ConflictException 公告尚未置顶
+     */
+    public void reorderPinned(int order) {
+        if (!pinned) {
+            throw new ConflictException("公告尚未置顶，无法调整置顶顺序");
+        }
+        pinOrder = EditorialText.order(order);
+    }
+
+    /** 返回当前卡片序号，取消置顶时可继续沿用。 */
+    public int pinOrder() {
+        return pinOrder;
     }
 }

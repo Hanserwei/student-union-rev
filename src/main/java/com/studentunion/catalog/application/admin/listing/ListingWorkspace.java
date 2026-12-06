@@ -42,21 +42,18 @@ public final class ListingWorkspace {
 
     /** 仅在聚合成功保存后记录操作，二者随外层事务一起提交或回滚。 */
     public ListingChangeResult save(Listing listing, CurrentUser actor, String action, @Nullable String reason) {
-        return save(listing, actor, action, reason, null);
+        return save(listing, actor, action, reason, Map.of());
     }
 
-    /** 实拍变更的审计仅保留服务端媒体标识，永不序列化素材载荷与文件路径。 */
+    /** 实拍操作可追加稳定标识与排序明细，审计记录器统一核验允许的字段。 */
     ListingChangeResult save(Listing listing, CurrentUser actor, String action, @Nullable String reason,
-            @Nullable UUID mediaId) {
+            Map<String, ?> mediaDetails) {
         ListingChangeResult result = ListingChangeResult.from(listings.save(listing));
-        Map<String, Object> detail = new HashMap<>();
+        Map<String, Object> detail = new HashMap<>(mediaDetails);
         detail.put("version", result.version());
         detail.put("publishStatus", result.publishStatus());
         detail.put("complianceStatus", result.complianceStatus());
         detail.put("availabilityStatus", listing.availabilityStatus());
-        if (mediaId != null) {
-            detail.put("mediaId", mediaId);
-        }
         audit.record(actor, "catalog", action, "LISTING", listing.id().toString(), listing.cityCode(), reason, detail);
         return result;
     }

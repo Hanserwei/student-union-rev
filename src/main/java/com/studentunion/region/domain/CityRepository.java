@@ -21,4 +21,8 @@ public interface CityRepository extends CrudRepository<City, CityCode> {
     /** 锁定城市根行，确保读取删除快照后不会再新增外键引用或并发修改版本。 */
     @Lock(LockMode.PESSIMISTIC_WRITE)
     Optional<City> findForDeletionByCode(CityCode code);
+
+    /** 返回当前作用域的最大展示序号，空集合返回 -1，供同事务追加。 */
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM city")
+    int maxOrder();
 }

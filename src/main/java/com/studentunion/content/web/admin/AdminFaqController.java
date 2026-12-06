@@ -1,5 +1,6 @@
 package com.studentunion.content.web.admin;
 
+import java.util.List;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -8,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -38,6 +40,11 @@ class AdminFaqController {
     AdminFaqController(AdminBulletinReader reads, FaqEditor writes) {
         this.reads = reads;
         this.writes = writes;
+    }
+
+    @PatchMapping("/order")
+    List<ContentRevision> reorderAdminFaqs(@Valid @RequestBody ContentOrderRequest request) {
+        return writes.reorder(request.cityCode(), request.items());
     }
 
     @Operation(operationId = "listAdminFaqs")
