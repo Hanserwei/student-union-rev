@@ -49,7 +49,7 @@ class IncentiveAccountAdminWebTests {
     private static final String ADMIN = UUID.randomUUID().toString();
     private static final String ROOT = "/api/v1/admin/incentives/accounts/" + USER;
     private static final String REQUEST = """
-            {"kind":"POINTS","direction":"CREDIT","amount":%d,"reason":"%s","idempotencyKey":"%s"}
+            {"kind":"POINTS","direction":"CREDIT","amount":%s,"reason":"%s","idempotencyKey":"%s"}
             """;
 
     @Autowired MockMvc mvc;
@@ -92,9 +92,9 @@ class IncentiveAccountAdminWebTests {
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"0|核对|k", "-1|核对|k", "1|''|k", "1|核对|''", "1|核对|a\\tb"}, delimiter = '|')
-    @DisplayName("非正金额、空白原因、空键及含控制字符的键均返回 400")
-    void validatesBody(int amount, String reason, String key) throws Exception {
+    @CsvSource(value = {"0|核对|k", "-1|核对|k", "1.5|核对|k", "1|''|k", "1|核对|''", "1|核对|a\\tb"}, delimiter = '|')
+    @DisplayName("非正数或小数金额、空白原因、空键及含控制字符的键均返回 400")
+    void validatesBody(String amount, String reason, String key) throws Exception {
         mvc.perform(asAdmin(REQUEST.formatted(amount, reason, key))).andExpect(status().isBadRequest());
 
         verifyNoInteractions(adjustments);

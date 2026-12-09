@@ -364,7 +364,34 @@ app:
 
 ## 账号、激励与竞拍管理
 
-账号、激励与竞拍管理接口使用 `/api/v1/admin` 前缀、管理员会话和既有 SPA CSRF。仅具 MEMBER 或 REVIEWER 角色的主体访问返回 403，游客返回 401。账号、运营规则与竞拍场次的版本由服务端给出，请求中的 `expectedVersion` 过时返回 409 `CONFLICT`。分城覆盖和会话全量吊销按锁定账号时的当前状态执行，人工调账按业务键去重，日榜按 UTC 日期去重。所有管理端读写都使用显式目标。
+账号、激励与竞拍管理接口使用 `/api/v1/admin` 前缀、管理员会话和既有 SPA CSRF。仅具 MEMBER 或 REVIEWER 角色的主体访问返回 403，游客返回 401。账号、运营规则与竞拍场次的版本由服务端给出，单条请求中的 `expectedVersion` 过时返回 409 `CONFLICT`。分城覆盖和会话全量吊销按锁定账号时的当前状态执行，人工调账按业务键去重，日榜按 UTC 日期去重。所有管理端读写都使用显式目标。
+
+### 会员治理、激励与竞拍的批量写入
+
+下表路径相对 `/api/v1/admin`。版本化操作提交 `items: [{id, expectedVersion}]`，其中 `id` 为 UUID，`expectedVersion` 为已读的非负整数。各批次至少一项。目标重复、超量或缺少必填字段时整批返回 400，首项也不写入。所有 `reason` 均要求 1–500 个字符且含非空白字符。
+
+| 方法与路径 | 上限 | 请求与执行约束 |
+| --- | ---: | --- |
+| `POST /users/batch-suspend`、`POST /users/batch-activate` | 100 | 版本化账号与 `reason`。停用同时吊销有效会话，恢复成功返回保存后的账号版本 |
+| `POST /users/batch-revoke-sessions` | 100 | `userIds` 与 `reason`，禁止吊销操作者自己的全部会话 |
+| `PUT /users/batch-review-cities` | 100 | `userIds`、`reason` 与 `cityCodes`。首项前经启用站点目录校验所有城市，再逐账号核对有效审核员资格和最新目录。空数组清空动态分城 |
+| `POST /incentives/activities/batch-publish`、`POST /incentives/activities/batch-archive` | 100 | 版本化活动 |
+| `POST /incentives/activities/batch-delete` | 100 | 版本化活动与 `reason`。仅草稿或已归档活动可删除 |
+| `POST /incentives/tasks/batch-status`、`POST /incentives/tasks/batch-delete` | 100 | 版本化任务。启停另传布尔值 `enabled`，删除另传 `reason`，仅已停用且无会员进度或领取记录的规则可删除 |
+| `PUT /incentives/tasks/{taskId}/members/batch-progress` | 100 | `items: [{userId, observedValue}]`，按会员去重，累计值为非负整数。较小的观测值保留已有进度 |
+| `PUT /incentives/speech-samples/batch` | 200 | `items` 每项含 `telegramUserId`、`statDate`、`messageCount`、`sampledAt`。按外部标识和 UTC 日期的组合去重。回执标识为 `telegramUserId:statDate` |
+| `POST /incentives/rankings/batch-settle` | 31 | `statDates` 为不同 UTC 统计日，按日期升序执行并返回明细。未结束日为单项 `CONFLICT`，已结算日重放成功，奖励与审计均只写一次 |
+| `POST /incentives/accounts/batch-adjustments` | 100 | `userIds`、`batchIdempotencyKey`、`kind`（`POINTS` 或 `REPUTATION`）、`direction`（`CREDIT` 或 `DEBIT`）、正整数 `amount` 与 `reason`。金额作用于每位会员 |
+| `POST /auctions/batch-activate`、`POST /auctions/batch-settle` | 50 | 版本化场次。手结复用到期交割用例，未到期、已结算和已取消场次各自返回 `CONFLICT` |
+| `POST /auctions/batch-cancel`、`POST /auctions/batch-delete` | 50 | 版本化场次与 `reason`。取消逐场全额退款，删除保留状态、零出价、无持仓与无资格历史约束 |
+
+`shared.batch` 在当前请求线程为每项开启 `REQUIRES_NEW`、`READ_COMMITTED` 事务。停用自身返回单项 `FAILED / CONFLICT`。停用管理员先取得 `identity:admin-governance` 事务锁，再用新的语句快照检查其他 ACTIVE 管理员。两批互停同时等待治理锁时，后取得锁的一方可见前一笔提交，并保留最后一名活跃管理员。
+
+批量人工调账的批次键为 1–40 个字符，禁止空白和控制字符。每个目标的单笔键为 `batch:<批次键>:<32位无横杠会员UUID>`，最长 79 字符。会员顺序、失败项重试以及批次拆分均不影响派生键。单笔服务按原有锁序核对账号、账本、方向及金额。命中原分录即恢复原回执并计入成功，同键改金额等语义变化产生单项 `CONFLICT`。余额不足仅回滚该会员的事务，停用账号仍可处理争议账目，敏感原因按单笔规则脱敏。批量接口仅返回逐会员的操作状态。
+
+采样沿用单条同步的成功跳过语义。未绑定有效会员、统计日已结算、采样时间早于或等于已保存时间，均保留原数据。竞拍取消按场次锁定全部持仓，依现有顺序退还每位参与者的冻结积分。任一退款失败时，该场先前的退款、持仓变更和成功审计一并回滚，其他场次继续执行。
+
+完成预检的批次返回 HTTP 200 及 `BatchOperationResult`。除日榜按日期升序外，明细按输入顺序排列。成功的版本化更新返回实际保存的版本。删除、会话吊销、分城替换、进度及采样同步、日榜补结和人工调账的 `version` 为空。单项失败通过 `errorCode` 与 `detail` 表达，客户端可只重试失败目标。[OpenAPI 契约](openapi-v1.json)
 
 ### 会员、会话与审核授权
 

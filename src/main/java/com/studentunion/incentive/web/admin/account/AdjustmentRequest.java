@@ -5,10 +5,12 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import com.studentunion.incentive.domain.adjustment.AdjustmentDirection;
 import com.studentunion.incentive.domain.adjustment.AdjustmentKind;
 import com.studentunion.incentive.domain.adjustment.ManualAdjustment;
+import com.studentunion.shared.web.json.ExactLongConverter;
 
 /**
  * 管理员只能提交正金额，服务端依据方向生成不可变分录的有符号差额。
@@ -20,9 +22,9 @@ import com.studentunion.incentive.domain.adjustment.ManualAdjustment;
  * @param reason 供会员账单和后台审计使用的订正原因，非空白且最多 500 个字符，敏感内容会隐去
  */
 record AdjustmentRequest(
-        @NotNull AdjustmentKind kind,
-        @NotNull AdjustmentDirection direction,
-        @Positive long amount,
+        @NotNull @JsonDeserialize(converter = AdjustmentKindConverter.class) AdjustmentKind kind,
+        @NotNull @JsonDeserialize(converter = AdjustmentDirectionConverter.class) AdjustmentDirection direction,
+        @Positive @JsonDeserialize(converter = ExactLongConverter.class) long amount,
         @NotBlank @Size(max = 80) @Pattern(regexp = "[^\\p{Cc}]*") String idempotencyKey,
         @NotBlank @Size(max = 500) String reason) {
 

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
@@ -30,7 +31,7 @@ import com.studentunion.shared.web.trace.RequestIdFilter;
 /** 在当前请求线程按序执行单条用例，沿用操作者、城市及审计追踪上下文。 */
 @Component
 public final class BatchExecutionSupport {
-    /** 每个请求最多占用的单项写事务数。 */
+    /** 常规管理操作的单批目标上限。 */
     public static final int MAX_BATCH_SIZE = 100;
     /** 新建目标还需逐项分配组内序号，每批最多创建 50 项。 */
     public static final int MAX_CREATE_SIZE = 50;
@@ -42,6 +43,8 @@ public final class BatchExecutionSupport {
     public BatchExecutionSupport(PlatformTransactionManager manager) {
         transaction = new TransactionTemplate(manager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // 单条用例加入这里开启的事务。等待治理锁、账户锁后，下一条 SQL 须能看到前一事务的提交。
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     /**
@@ -88,6 +91,23 @@ public final class BatchExecutionSupport {
         });
     }
 
+    /**
+     * 按稳定业务标识预检并逐项提交无需回传聚合版本的命令。
+     * @param items 按执行顺序排列的目标或观测值
+     * @param limit 该用例每次请求允许的最大项数
+     * @param key 提取批内唯一且有稳定文本表示的标识
+     * @param operation 在目标的独立事务内调用单条用例
+     * @return 按执行顺序返回提交结果，版本为空
+     * @throws BusinessException 目标数量越界、目标或标识为空、标识重复
+     */
+    public <T, K> BatchOperationResult executeByKey(List<T> items, int limit, Function<T, K> key,
+            Consumer<T> operation) {
+        return run(items, limit, key, item -> {
+            operation.accept(item);
+            return null;
+        });
+    }
+
     /** 先固定所有标识与执行顺序，防止末尾的重复项在前序事务提交后才被发现。 */
     private <T, K> BatchOperationResult run(List<T> items, int limit, Function<T, K> key,
             Function<T, @Nullable Long> operation) {
@@ -99,7 +119,11 @@ public final class BatchExecutionSupport {
             if (item == null) {
                 throw new BusinessException("批量操作包含空项");
             }
-            if (targets.putIfAbsent(key.apply(item), item) != null) {
+            K id = key.apply(item);
+            if (id == null) {
+                throw new BusinessException("每项须提供目标标识");
+            }
+            if (targets.putIfAbsent(id, item) != null) {
                 throw new BusinessException("批量操作包含重复的目标标识");
             }
         }

@@ -46,9 +46,10 @@ public class IdentityGovernanceService {
 
     /**
      * 停用并吊销所有当前有效设备。
+     * @return 停用后实际保存的账号版本
      * @throws ConflictException 操作为自锁、会导致失去最后管理员、版本过时或已经停用
      */
-    public void suspend(UUID id, long expectedVersion, String reason, CurrentUser actor) {
+    public long suspend(UUID id, long expectedVersion, String reason, CurrentUser actor) {
         rejectSelf(id, actor);
         store.lockAdministratorGovernance();
         UserAccount account = locked(id, expectedVersion);
@@ -56,21 +57,24 @@ public class IdentityGovernanceService {
             store.requireOtherActiveAdmin(id);
         }
         account.suspend();
-        accounts.save(account);
+        UserAccount saved = accounts.save(account);
         int revoked = store.revokeSessions(id, clock.instant());
         record(actor, "USER_SUSPENDED", id, reason,
                 Map.of("accountStatus", account.status().name(), "revokedSessionCount", revoked));
+        return Objects.requireNonNull(saved.version());
     }
 
     /**
      * 只恢复停用账号，历史会话吊销继续生效。
+     * @return 恢复后实际保存的账号版本
      * @throws ConflictException 版本过时或账号已经启用
      */
-    public void activate(UUID id, long expectedVersion, String reason, CurrentUser actor) {
+    public long activate(UUID id, long expectedVersion, String reason, CurrentUser actor) {
         UserAccount account = locked(id, expectedVersion);
         account.activate();
-        accounts.save(account);
+        UserAccount saved = accounts.save(account);
         record(actor, "USER_ACTIVATED", id, reason, Map.of("accountStatus", account.status().name()));
+        return Objects.requireNonNull(saved.version());
     }
 
     /**
@@ -120,12 +124,21 @@ public class IdentityGovernanceService {
         if (account.status() != AccountStatus.ACTIVE || !account.roles().contains(ActorRole.REVIEWER)) {
             throw new ConflictException("只能为有效审核员分配城市");
         }
-        if (!directory.enabledCities().containsAll(cities)) {
-            throw new BusinessException("授权城市必须存在且已启用");
-        }
+        requireEnabledCities(cities);
         store.replaceCities(id, cities, actorId(actor), clock.instant());
         record(actor, "REVIEW_CITIES_REPLACED", id, reason,
                 Map.of("grantedCities", cities.stream().map(CityCode::value).sorted().toList()));
+    }
+
+    /**
+     * 批量授权在首项写入前核对公共分城，单条用例在持有账号锁后再次核对最新目录。
+     * @throws BusinessException 目录中缺少请求的启用城市
+     */
+    @Transactional(readOnly = true)
+    public void requireEnabledCities(Set<CityCode> cities) {
+        if (!directory.enabledCities().containsAll(cities)) {
+            throw new BusinessException("授权城市必须存在且已启用");
+        }
     }
 
     /**

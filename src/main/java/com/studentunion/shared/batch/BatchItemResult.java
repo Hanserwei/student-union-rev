@@ -10,7 +10,7 @@ import com.studentunion.shared.error.ErrorCode;
  * 与输入目标一一对应的回执。
  * @param id 输入标识的文本表示
  * @param status 单项操作的结果
- * @param version 成功写入后的版本，删除或失败时为空
+ * @param version 成功写入后的聚合版本，无版本回执、删除或失败时为空
  * @param errorCode 失败时的稳定错误码
  * @param detail 失败时可向操作者展示的说明
  */

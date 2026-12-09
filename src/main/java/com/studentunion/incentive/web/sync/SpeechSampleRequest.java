@@ -6,6 +6,10 @@ import java.time.LocalDate;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import tools.jackson.databind.annotation.JsonDeserialize;
+
+import com.studentunion.shared.web.json.ExactIntegerConverter;
+import com.studentunion.shared.web.json.ExactLongConverter;
 
 /**
  * UTC 日累计发言快照；相同采样时间重放不会覆盖已有统计。
@@ -16,7 +20,7 @@ import jakarta.validation.constraints.PositiveOrZero;
  * @param sampledAt 来源采集累计数的 UTC 时刻，须在统计日起点与服务端当前时刻之间，用于判定采样先后
  */
 record SpeechSampleRequest(
-        @Positive long telegramUserId,
+        @Positive @JsonDeserialize(converter = ExactLongConverter.class) long telegramUserId,
         @NotNull LocalDate statDate,
-        @NotNull @PositiveOrZero Integer messageCount,
+        @NotNull @PositiveOrZero @JsonDeserialize(converter = ExactIntegerConverter.class) Integer messageCount,
         @NotNull Instant sampledAt) {}

@@ -44,27 +44,56 @@ class BatchOpenApiSnapshotTests {
             "admin/tags/batch-status,TagBatchStatusRequest",
             "admin/tags/batch-delete,BatchReasonRequest",
             "admin/regions/cities/{cityCode}/districts/batch-status,DistrictBatchStatusRequest",
-            "admin/regions/cities/{cityCode}/districts/batch-delete,BatchReasonRequest"
+            "admin/regions/cities/{cityCode}/districts/batch-delete,BatchReasonRequest",
+            "admin/users/batch-suspend,BatchReasonRequest",
+            "admin/users/batch-activate,BatchReasonRequest",
+            "admin/incentives/activities/batch-publish,ActivityBatchRequest",
+            "admin/incentives/activities/batch-archive,ActivityBatchRequest",
+            "admin/incentives/activities/batch-delete,BatchReasonRequest",
+            "admin/incentives/tasks/batch-status,TaskBatchStatusRequest",
+            "admin/incentives/tasks/batch-delete,BatchReasonRequest"
     })
     @DisplayName("每个批量写入口声明会话、CSRF、专用正文和承载逐项错误的 200 回执")
     void batchContract(String route, String requestSchema) {
-        checkBatch(route, requestSchema, 100, "VersionedTargetUUID");
+        JsonNode items = checkBatch("post", route, requestSchema, "items", 100);
+        assertThat(items.at("/items/$ref").asString()).isEqualTo(REF + "VersionedTargetUUID");
     }
 
     @ParameterizedTest
     @CsvSource({
-            "admin/tags/batch-create,TagBatchCreateRequest,50,TagBatchCreateItem",
-            "admin/regions/cities/{cityCode}/districts/batch-create,DistrictBatchCreateRequest,50,DistrictBatchCreateItem",
-            "admin/regions/cities/batch-status,CityBatchStatusRequest,100,CityBatchTarget",
-            "admin/regions/cities/batch-delete,CityBatchDeleteRequest,100,CityBatchTarget"
+            "post,admin/tags/batch-create,TagBatchCreateRequest,50,TagBatchCreateItem",
+            "post,admin/regions/cities/{cityCode}/districts/batch-create,DistrictBatchCreateRequest,50,DistrictBatchCreateItem",
+            "post,admin/regions/cities/batch-status,CityBatchStatusRequest,100,CityBatchTarget",
+            "post,admin/regions/cities/batch-delete,CityBatchDeleteRequest,100,CityBatchTarget",
+            "put,admin/incentives/tasks/{taskId}/members/batch-progress,TaskProgressBatchRequest,100,TaskProgressBatchItem",
+            "put,admin/incentives/speech-samples/batch,SpeechSampleBatchRequest,200,SpeechSampleRequest",
+            "post,admin/auctions/batch-activate,AuctionBatchRequest,50,VersionedTargetUUID",
+            "post,admin/auctions/batch-settle,AuctionBatchRequest,50,VersionedTargetUUID",
+            "post,admin/auctions/batch-cancel,AuctionBatchReasonRequest,50,VersionedTargetUUID",
+            "post,admin/auctions/batch-delete,AuctionBatchReasonRequest,50,VersionedTargetUUID"
     })
-    @DisplayName("使用编码的批次公布目标格式与创建或变更的数量上限")
-    void codeBatch(String route, String requestSchema, int max, String itemSchema) {
-        checkBatch(route, requestSchema, max, itemSchema);
+    @DisplayName("各批次公布匹配操作的条目类型和资源上限")
+    void typedItems(String method, String route, String requestSchema, int max, String itemSchema) {
+        JsonNode items = checkBatch(method, route, requestSchema, "items", max);
+        assertThat(items.at("/items/$ref").asString()).isEqualTo(REF + itemSchema);
     }
 
-    private static void checkBatch(String route, String requestSchema, int max, String itemSchema) {
-        JsonNode operation = API.required("paths").required("/api/v1/" + route).required("post");
+    @ParameterizedTest
+    @CsvSource({
+            "post,admin/users/batch-revoke-sessions,BatchRevokeSessionsRequest,userIds,100,uuid",
+            "put,admin/users/batch-review-cities,BatchReviewCitiesRequest,userIds,100,uuid",
+            "post,admin/incentives/accounts/batch-adjustments,BatchAdjustmentRequest,userIds,100,uuid",
+            "post,admin/incentives/rankings/batch-settle,RankingBatchRequest,statDates,31,date"
+    })
+    @DisplayName("会员和统计日列表声明精确格式及去重约束")
+    void distinctIds(String method, String route, String requestSchema, String field, int max, String format) {
+        JsonNode items = checkBatch(method, route, requestSchema, field, max);
+        assertThat(items.at("/items/format").asString()).isEqualTo(format);
+        assertThat(items.required("uniqueItems").asBoolean()).isTrue();
+    }
+
+    private static JsonNode checkBatch(String method, String route, String requestSchema, String field, int max) {
+        JsonNode operation = API.required("paths").required("/api/v1/" + route).required(method);
         JsonNode body = operation.required("requestBody");
         JsonNode responses = operation.required("responses");
 
@@ -74,10 +103,10 @@ class BatchOpenApiSnapshotTests {
         assertThat(body.at("/content/application~1json/schema/$ref").asString()).isEqualTo(REF + requestSchema);
         assertThat(responses.propertyNames()).contains("200", "400", "401", "403").doesNotContain("404", "409");
         assertThat(responses.at("/200/content/application~1json/schema/$ref").asString()).isEqualTo(REF + "BatchOperationResult");
-        JsonNode items = SCHEMAS.required(requestSchema).at("/properties/items");
+        JsonNode items = SCHEMAS.required(requestSchema).required("properties").required(field);
         assertThat(items.required("minItems").asInt()).isOne();
         assertThat(items.required("maxItems").asInt()).isEqualTo(max);
-        assertThat(items.at("/items/$ref").asString()).isEqualTo(REF + itemSchema);
+        return items;
     }
 
     @Test

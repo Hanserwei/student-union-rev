@@ -5,11 +5,11 @@ import java.util.List;
 import jakarta.validation.constraints.NotNull;
 
 /**
- * 按请求顺序保留全部单项结果的不可变回执。
+ * 按执行顺序保留全部单项结果的不可变回执。
  * @param totalCount 请求目标总数
  * @param succeededCount 独立提交成功的目标数
  * @param failedCount 操作失败的目标数
- * @param items 按输入顺序排列的成功和失败明细
+ * @param items 按执行顺序排列的成功和失败明细
  */
 public record BatchOperationResult(int totalCount, int succeededCount, int failedCount, @NotNull List<BatchItemResult> items) {
 
