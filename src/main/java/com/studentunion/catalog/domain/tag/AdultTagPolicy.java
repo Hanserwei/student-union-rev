@@ -4,6 +4,9 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ErrorCode;
+
 /** 标签字段进入公共字典前排除未成年描述。中文年龄、英文年龄与全角数字先按统一形式比较。 */
 final class AdultTagPolicy {
     private static final String AGE = "(?:0?[0-9]|1[0-7])";
@@ -17,11 +20,11 @@ final class AdultTagPolicy {
 
     private AdultTagPolicy() {}
 
-    /** @throws IllegalArgumentException 字段宣称或暗示未成年 */
+    /** @throws BusinessException 字段宣称或暗示未成年，对单条或批量写入均提供可公开的固定原因 */
     static void check(String value) {
         String normalized = Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
         if (PROHIBITED.matcher(" " + normalized.replace('_', ' ').replace('-', ' ') + " ").find()) {
-            throw new IllegalArgumentException("标签不得包含未成年主体或低于十八岁的年龄描述");
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "标签不得包含未成年主体或低于十八岁的年龄描述");
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.studentunion.catalog.application.admin.tag;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -13,6 +14,7 @@ import com.studentunion.catalog.domain.tag.Tag;
 import com.studentunion.catalog.domain.tag.TagGroup;
 import com.studentunion.catalog.domain.tag.TagGroupRepository;
 import com.studentunion.catalog.domain.tag.TagRepository;
+import com.studentunion.catalog.domain.tag.TagStatusChange;
 import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.CurrentUser;
@@ -81,6 +83,26 @@ public class TagAdministration {
         tag.describe(fields.name(), fields.description(), fields.supportNote());
         tag.configure(fields.quickFilter(), fields.sortOrder(), fields.enabled());
         return record(actor, "TAG_UPDATED", "TAG", id, tags.save(tag));
+    }
+
+    /**
+     * 对已读版本修改指定标志，审计仅记录本次明确提交的状态和保存后的版本。
+     * @return 标签标识及两个状态标志共用的新版本
+     * @throws ResourceNotFoundException 目标标签不存在
+     * @throws ConflictException 已读版本过期
+     */
+    public TagWriteResult changeStatus(UUID id, long version, TagStatusChange change, CurrentUser actor) {
+        Tag tag = tags.findById(id).orElseThrow(() -> new ResourceNotFoundException("标签不存在"));
+        AggregateVersions.require(tag, version);
+        tag.changeStatus(change);
+        long saved = Objects.requireNonNull(tags.save(tag).version());
+
+        var detail = new HashMap<String, Object>();
+        detail.put("version", saved);
+        if (change.enabled() != null) detail.put("enabled", change.enabled());
+        if (change.quickFilter() != null) detail.put("quickFilter", change.quickFilter());
+        audit.record(actor, "catalog", "TAG_STATUS_CHANGED", "TAG", id.toString(), null, null, detail);
+        return new TagWriteResult(id, saved);
     }
 
     /** 调整全站标签分组的展示位置，返回附有最新版本和标签的分组目录。 */

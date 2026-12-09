@@ -28,6 +28,7 @@ class AdminAuditRecorderTests {
     static Stream<Arguments> permitted() {
         return Stream.of(
                 Arguments.of("title", "接待公告"), Arguments.of("displayCode", "A-12"),
+                Arguments.of("removedMediaIds", List.of(UUID.randomUUID())), Arguments.of("quickFilter", false),
                 Arguments.of("accountStatus", "SUSPENDED"), Arguments.of("roles", Set.of(ActorRole.REVIEWER)),
                 Arguments.of("grantedCities", Set.of("cq")), Arguments.of("revokedSessionCount", 0),
                 Arguments.of("provider", "TELEGRAM"), Arguments.of("adjustmentKind", "POINTS"),
@@ -71,6 +72,7 @@ class AdminAuditRecorderTests {
 
     static Stream<Arguments> forbidden() {
         return Stream.of(Arguments.of("orders", List.of("原始请求")), Arguments.of("reorderedCount", -1),
+                Arguments.of("removedMediaIds", List.of(UUID.randomUUID(), "文件路径")), Arguments.of("quickFilter", "true"),
                 Arguments.of("orders", List.of(new OrderItem(UUID.randomUUID(), -1, 0))),
                 Arguments.of("orderedMediaIds", List.of("文件路径")), Arguments.of("title", 42), Arguments.of("password", "secret"), Arguments.of("token", "secret"),
                 Arguments.of("roles", List.of(ActorRole.GUEST)), Arguments.of("roles", List.of("token")),

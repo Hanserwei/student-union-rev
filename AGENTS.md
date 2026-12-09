@@ -23,7 +23,8 @@
 
 3. **JSpecify 空安全强制约定**
    - 仓库内**每一个** Java 包（包括新增的子包）都必须拥有 `package-info.java` 并标注 `@org.jspecify.annotations.NullMarked`。
-   - 所有可空的参数、字段、返回值必须显式标注 `@org.jspecify.annotations.Nullable`。
+   - 可空的方法或构造器参数、字段、返回值和 record 组件必须在相应类型上显式标注 `@org.jspecify.annotations.Nullable`。
+   - **局部变量的根类型禁止标注 JSpecify 的 `@Nullable` 或 `@NonNull`**，包括 `for` 循环变量及 `try-with-resources` 资源变量。在 `@NullMarked` 包中，局部变量本身能否为 null 也由赋值和控制流推断。泛型实参和数组元素仍按实际契约标注，例如 `List<@Nullable String>` 表示元素可空。[JSpecify 局部变量规范](https://jspecify.dev/docs/user-guide/#local-variables)
 
 ---
 
@@ -92,6 +93,7 @@
 2. **强制必须编写注释的位置**
    - **所有 `package-info.java`**：必须有包级 Javadoc，阐明该限界上下文或基础设施子包的职责、边界及核心约定。
    - **所有 `public` 类、接口、枚举（含关键枚举常量）、`record`、异常类**：必须有类级 Javadoc，说明领域语义、核心不变式（Invariants）、安全边界或使用约束（例如 `AccessLevel.PRIVATE_REVIEW_EVIDENCE` 的隔离要求、`PageQuery` 的防深分页上限）。
+   - **每个 record 的每个组件都必须有字段说明**，包括包私有的请求 DTO 和内部 record。在 record 声明的类级 Javadoc 中，按声明顺序逐项写 `@param 组件名 简体中文说明`，说明业务含义和适用的空值语义、默认值、单位或边界。新增、改名或删除组件时同步更新对应说明。[JDK 25 Javadoc 的 @param 规范](https://docs.oracle.com/en/java/javase/25/docs/specs/javadoc/doc-comment-spec.html#param)
    - **所有 `public` 契约方法、领域服务方法及复杂内部方法**：必须有 Javadoc，交代业务语义、边界条件、返回值含义及 `@throws` 异常说明。
    - **所有“非显而易见 / 反直觉”的架构决策与隐含约束（Why 注释）**：
      - Filter `@Order` 的相对顺序依赖（如 `RequestIdFilter` 必须早于 `CityContextFilter` 和 Spring Security FilterChain，否则错误响应缺少 `X-Request-Id`）。
@@ -184,6 +186,6 @@
 - [ ] **构建与测试通过**：执行 `./mvnw clean test` 全部通过（无 Docker 时持久化测试优雅跳过，其余架构/单元/切片测试 100% 通过）；`target/spring-modulith-docs` 已正常生成。
 - [ ] **无禁用技术栈**：未引入 `spring-boot-starter-web`、`com.fasterxml.jackson.*`、Lombok、`@MockBean`、`RestTemplate`、`TestRestTemplate`。
 - [ ] **类与包结构清爽**：无职责杂糅的配置类，无被跨文件引用的内部类，无超过合理体量的抽屉包或大杂烩测试类。
-- [ ] **空安全完整**：所有新增包均有带 `@NullMarked` 的 `package-info.java`，可空处均标注 `@Nullable`。
-- [ ] **注释到位且克制**：`package-info.java`、所有 `public` 类型与契约方法均有清晰中文 Javadoc；关键顺序、安全、并发、排除项均有 Why 注释；无废话注释。
+- [ ] **空安全完整**：所有新增包均有带 `@NullMarked` 的 `package-info.java`，可空的契约类型已标注 `@Nullable`。逐处检查变更中的局部变量根类型，移除其上的空性注解，保留可空元素的类型标注。
+- [ ] **注释到位且克制**：`package-info.java`、所有 `public` 类型与契约方法均有清晰中文 Javadoc。逐个对照变更的 record 声明与类级 `@param`，确认每个组件均有对应的中文说明。关键顺序、安全、并发、排除项均有 Why 注释，无废话注释。
 - [ ] **边界未越界**：严格遵守当前阶段边界，未提前偷跑未安排的业务表或业务接口。

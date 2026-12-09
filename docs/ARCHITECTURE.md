@@ -195,10 +195,22 @@ app:
 
 ### 逐项提交的批量操作
 
-内容运营、报告置顶和审核驳回共用开放包 `shared.batch`。以下路径相对 `/api/v1`，均使用 POST、会话 Cookie 和 SPA CSRF。每个 JSON 正文都须包含 `items`，每项提供 UUID 类型的 `id` 及已读的非负整数 `expectedVersion`。每批接受 1–100 项。空列表、空项、无效版本或重复标识使整批返回 400，所有目标均未写入。
+车库、地区、内容运营、报告置顶和审核驳回共用开放包 `shared.batch`。下表路径相对 `/api/v1`，均使用 POST、会话 Cookie 和 SPA CSRF。更新和删除的 JSON 正文包含 1–100 个 `items`，每项提供 UUID 类型的 `id`（城市使用字符串 `code`）和已读的非负整数 `expectedVersion`。创建批次使用 1–50 个带编码的条目。空列表、空项、超量、无效版本或批内重复标识使整批返回 400，所有目标均未写入。
 
 | 路径 | 与所有目标共用的正文字段 |
 | --- | --- |
+| `/admin/listings/batch-publish` | 可选 `cityCode`。每份档案均须已通过合规核验 |
+| `/admin/listings/batch-unpublish` | 必填 `reason`，可选 `cityCode`。保留核验结论 |
+| `/admin/listings/batch-availability` | 必填 `availabilityStatus`（`OPEN`、`RESTING`、`UNKNOWN`），可选 `cityCode` |
+| `/admin/listings/batch-delete` | 必填 `reason`，可选 `cityCode`。档案须为草稿或已下架且没有体验报告引用 |
+| `/admin/collections/batch-publish`、`/admin/collections/batch-unpublish` | 可选 `cityCode` |
+| `/admin/collections/batch-delete` | 必填 `reason`，可选 `cityCode`。仅允许删除草稿和已下架专区 |
+| `/admin/tags/batch-create` | 必填 `groupId`。每项含 `code`、`name`，可附 `description`、`quickFilter`、`enabled` |
+| `/admin/tags/batch-status` | `enabled` 与 `quickFilter` 至少指定一个布尔值，未指定的标志保留各标签原值 |
+| `/admin/tags/batch-delete` | 必填 `reason`。若标签已被引用，该项的冲突明细给出档案与专区的引用数 |
+| `/admin/regions/cities/batch-status`、`/admin/regions/cities/batch-delete` | 启停须填 `enabled`，删除须填 `reason`。逐项按 `code` 核对站点 |
+| `/admin/regions/cities/{cityCode}/districts/batch-create` | 每项含 `code`、`name`，可附 `enabled` |
+| `/admin/regions/cities/{cityCode}/districts/batch-status`、`/admin/regions/cities/{cityCode}/districts/batch-delete` | 启停须填 `enabled`，删除须填 `reason`。逐项按 UUID 核对路径城市归属 |
 | `/admin/content/notices/batch-status` | 必填 `enabled`，可选 `cityCode` |
 | `/admin/content/notices/batch-delete` | 必填 `reason`，通知须已停用 |
 | `/admin/content/announcements/batch-publish` | 可选 `cityCode`、`publishedAt` |
@@ -214,11 +226,19 @@ app:
 | `/admin/reports/batch-pin` | 必填 `pinned`，可选 `cityCode`。报告须已通过且合规有效 |
 | `/review/reports/batch-reject` | 必填 `reason`，仅可驳回当前审核城市的待审报告 |
 
-管理端要求 ADMIN 并忽略 `X-City-Code`。支持 `cityCode` 的操作在显式传值时逐项核对归属。审核端取请求城市上下文，进入批处理前先检查审核授权，无权访问该城直接返回 403。授权通过后，在本城找不到的目标得到单项 `RESOURCE_NOT_FOUND`。删除与驳回共用的 `reason` 须为 1–500 个字符且含非空白字符。报告批准和档案核验仍通过逐条人工审核完成。
+管理端要求 ADMIN 并忽略 `X-City-Code`。支持 `cityCode` 的操作在显式传值时逐项核对归属。审核端取请求城市上下文，进入批处理前先检查审核授权，无权访问该城直接返回 403。授权通过后，在本城找不到的目标得到单项 `RESOURCE_NOT_FOUND`。档案下架、批量删除与报告驳回的 `reason` 须为 1–500 个字符且含非空白字符。报告批准和档案核验仍通过逐条人工审核完成。
 
 预检通过后，每项通过 `PROPAGATION_REQUIRES_NEW` 同步调用单条应用服务。聚合变更、原有事件及单条审计随该项目提交或回滚。同一 HTTP 请求的成功审计共享响应头 `X-Request-Id` 对应的 `traceId`。某项失败后继续处理后续项。客户端可根据失败明细重新读取目标、核对版本并仅重试仍需操作的项。
 
-批处理完成始终返回 HTTP 200，包括全部目标失败的情况。`BatchOperationResult` 给出 `totalCount`、`succeededCount`、`failedCount` 和按原顺序排列的 `items`。每项含 `id` 及 `SUCCEEDED` 或 `FAILED` 状态。成功更新返回实际保存的 `version`，删除成功或操作失败时版本为空。失败项提供 `errorCode` 和可公开的 `detail`，例如版本过期或稿件仍在展示时为 `CONFLICT`。未知错误使用 `INTERNAL_ERROR`，服务端按追踪标识保留诊断栈。请求级错误沿用 RFC 9457。[OpenAPI 契约](openapi-v1.json)
+批处理完成始终返回 HTTP 200，包括全部目标失败的情况。`BatchOperationResult` 给出 `totalCount`、`succeededCount`、`failedCount` 和按原顺序排列的 `items`。每项含 `id` 及 `SUCCEEDED` 或 `FAILED` 状态。城市操作、标签创建和行政区创建的回执 `id` 使用请求中的 `code`。成功创建或更新返回实际保存的 `version`，删除成功或操作失败时版本为空。失败项提供 `errorCode` 和可公开的 `detail`，例如版本过期或目标仍被引用时为 `CONFLICT`。未知错误使用 `INTERNAL_ERROR`，服务端按追踪标识保留诊断栈。请求级错误沿用 RFC 9457。[OpenAPI 契约](openapi-v1.json)
+
+标签和行政区按所属分组或城市的当前末尾序号依次追加。省略 `enabled` 时默认启用，标签的 `quickFilter` 默认为 `false`，`description` 默认为空串。低龄语义使该标签得到 `VALIDATION_FAILED`，已占用的全站标签编码或同城行政区编码使该项得到 `CONFLICT`。城市和行政区须先停用，并通过原有的关联数据检查后才能删除。档案的实拍原件和缩略图仅在所属档案的删除事务成功提交后清理。
+
+### 同一档案内原子删除会员实拍
+
+`POST /api/v1/admin/listings/{listingId}/real-shots/batch-delete` 要求 ADMIN 会话和 SPA CSRF。正文包含档案的 `expectedVersion` 和 1–50 个非空、互不重复的 UUID `mediaIds`，可附 `cityCode` 核对归属。服务在同一快照校验档案版本与每项媒体归属，允许选择该档案 `MEMBER_ONLY` 媒体的任意非空子集。标识重复或数量越界返回 400，指定城市内找不到档案、混入公开封面、其他档案媒体或不存在的标识返回 404，版本冲突返回 409。
+
+成功时一次性解除所选关联、使核验回到 `PENDING`、撤下已发布的档案，并返回版本推进一次的 `ListingChangeResult`。一条 `LISTING_REAL_SHOTS_REMOVED` 审计保留 `removedMediaIds` 及新版本。提交后清理所选媒体的原件和缩略图，回滚时全部关联和文件保留。
 
 ### 展示排序
 

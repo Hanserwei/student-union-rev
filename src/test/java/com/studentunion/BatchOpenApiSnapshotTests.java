@@ -33,10 +33,37 @@ class BatchOpenApiSnapshotTests {
             "admin/content/faqs/batch-unpublish,BatchContentScopeRequest",
             "admin/content/faqs/batch-delete,BatchReasonRequest",
             "admin/reports/batch-pin,BatchPinRequest",
-            "review/reports/batch-reject,BatchReasonRequest"
+            "review/reports/batch-reject,BatchReasonRequest",
+            "admin/listings/batch-publish,CatalogBatchScopeRequest",
+            "admin/listings/batch-unpublish,CatalogBatchReasonRequest",
+            "admin/listings/batch-availability,ListingBatchAvailabilityRequest",
+            "admin/listings/batch-delete,CatalogBatchReasonRequest",
+            "admin/collections/batch-publish,CatalogBatchScopeRequest",
+            "admin/collections/batch-unpublish,CatalogBatchScopeRequest",
+            "admin/collections/batch-delete,CatalogBatchReasonRequest",
+            "admin/tags/batch-status,TagBatchStatusRequest",
+            "admin/tags/batch-delete,BatchReasonRequest",
+            "admin/regions/cities/{cityCode}/districts/batch-status,DistrictBatchStatusRequest",
+            "admin/regions/cities/{cityCode}/districts/batch-delete,BatchReasonRequest"
     })
     @DisplayName("每个批量写入口声明会话、CSRF、专用正文和承载逐项错误的 200 回执")
     void batchContract(String route, String requestSchema) {
+        checkBatch(route, requestSchema, 100, "VersionedTargetUUID");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "admin/tags/batch-create,TagBatchCreateRequest,50,TagBatchCreateItem",
+            "admin/regions/cities/{cityCode}/districts/batch-create,DistrictBatchCreateRequest,50,DistrictBatchCreateItem",
+            "admin/regions/cities/batch-status,CityBatchStatusRequest,100,CityBatchTarget",
+            "admin/regions/cities/batch-delete,CityBatchDeleteRequest,100,CityBatchTarget"
+    })
+    @DisplayName("使用编码的批次公布目标格式与创建或变更的数量上限")
+    void codeBatch(String route, String requestSchema, int max, String itemSchema) {
+        checkBatch(route, requestSchema, max, itemSchema);
+    }
+
+    private static void checkBatch(String route, String requestSchema, int max, String itemSchema) {
         JsonNode operation = API.required("paths").required("/api/v1/" + route).required("post");
         JsonNode body = operation.required("requestBody");
         JsonNode responses = operation.required("responses");
@@ -49,8 +76,21 @@ class BatchOpenApiSnapshotTests {
         assertThat(responses.at("/200/content/application~1json/schema/$ref").asString()).isEqualTo(REF + "BatchOperationResult");
         JsonNode items = SCHEMAS.required(requestSchema).at("/properties/items");
         assertThat(items.required("minItems").asInt()).isOne();
-        assertThat(items.required("maxItems").asInt()).isEqualTo(100);
-        assertThat(items.at("/items/$ref").asString()).isEqualTo(REF + "VersionedTargetUUID");
+        assertThat(items.required("maxItems").asInt()).isEqualTo(max);
+        assertThat(items.at("/items/$ref").asString()).isEqualTo(REF + itemSchema);
+    }
+
+    @Test
+    @DisplayName("实拍删除声明档案级回执及请求级归属和版本冲突")
+    void atomicMediaDeletion() {
+        JsonNode operation = API.required("paths").required("/api/v1/admin/listings/{listingId}/real-shots/batch-delete").required("post");
+        assertThat(operation.required("security").required(0).propertyNames()).containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
+        assertThat(operation.at("/responses/200/content/application~1json/schema/$ref").asString()).isEqualTo(REF + "ListingChangeResult");
+        assertThat(operation.required("responses").propertyNames()).contains("400", "404", "409");
+        JsonNode media = SCHEMAS.required("RealShotBatchDeleteRequest").at("/properties/mediaIds");
+        assertThat(media.required("uniqueItems").asBoolean()).isTrue();
+        assertThat(media.required("minItems").asInt()).isOne();
+        assertThat(media.required("maxItems").asInt()).isEqualTo(50);
     }
 
     @Test

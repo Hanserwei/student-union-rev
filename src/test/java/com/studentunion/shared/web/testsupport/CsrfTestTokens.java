@@ -5,6 +5,7 @@ import java.util.Objects;
 import jakarta.servlet.http.Cookie;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static com.studentunion.shared.web.testsupport.TestEndpointsController.CITY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -33,6 +34,12 @@ public final class CsrfTestTokens {
      */
     public static Cookie issue(MockMvc mvc) throws Exception {
         return issue(mvc, CITY);
+    }
+
+    /** 将切片探针签发的 Cookie 和对应请求头一起加入写请求，走生产 SPA 校验流程。 */
+    public static MockHttpServletRequestBuilder withToken(MockMvc mvc, MockHttpServletRequestBuilder request) throws Exception {
+        Cookie token = issue(mvc);
+        return request.cookie(token).header(HEADER_NAME, token.getValue());
     }
 
     /** 允许完整上下文通过生产探针获取 Cookie，切片仍使用测试控制器。 */

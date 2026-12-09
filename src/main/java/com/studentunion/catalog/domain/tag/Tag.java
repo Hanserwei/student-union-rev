@@ -69,6 +69,12 @@ public final class Tag extends AuditedAggregate {
         this.enabled = enabled;
     }
 
+    /** 启停与快捷筛选可以独立调整，未提交的标志保留该版本的原值。 */
+    public void changeStatus(TagStatusChange change) {
+        configure(Objects.requireNonNullElse(change.quickFilter(), quickFilter), null,
+                Objects.requireNonNullElse(change.enabled(), enabled));
+    }
+
     /** 返回标签的业务编码，供删除审计保留可辨识的快照。 */
     public String code() {
         return code;

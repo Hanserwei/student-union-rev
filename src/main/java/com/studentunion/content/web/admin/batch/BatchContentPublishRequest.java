@@ -14,7 +14,13 @@ import com.studentunion.shared.batch.BatchExecutionSupport;
 import com.studentunion.shared.batch.VersionedTarget;
 import com.studentunion.shared.domain.CityCode;
 
-/** 公告与娱乐文章可共用计划生效时刻，省略时沿用单条发布的 UTC 时钟。 */
+/**
+ * 供公告与娱乐文章逐项发布使用的运营请求。
+ *
+ * @param cityCode 用于核对稿件归属的城市代码，省略时按稿件标识定位
+ * @param publishedAt 本批稿件开始公开的 UTC 时刻，省略时各项使用服务端的当前时刻
+ * @param items 1 至 100 份待发布稿件的 UUID 和已读版本，每份稿件独立提交
+ */
 record BatchContentPublishRequest(
         @Nullable @Pattern(regexp = CityCode.REGEX) String cityCode,
         @Nullable Instant publishedAt,

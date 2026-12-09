@@ -74,8 +74,8 @@ public class RegionAdminService {
         return reads.city(code);
     }
 
-    /** 状态变更和审计共享事务，审计失败时回滚公开站点的可见性变更。 */
-    public AdminCity status(CityCode code, boolean enabled, long expectedVersion, String reason) {
+    /** 状态变更和审计共享事务，批量启停仅登记目标状态和版本，单条启停另存操作者提供的原因。 */
+    public AdminCity status(CityCode code, boolean enabled, long expectedVersion, @Nullable String reason) {
         City city = city(code);
         AggregateVersions.require(city, expectedVersion);
         city.setEnabled(enabled);
@@ -107,10 +107,26 @@ public class RegionAdminService {
         if (order != null) {
             district.reorder(order);
         }
+        return saveDistrict(district, id, enabled, "DISTRICT_UPDATED");
+    }
+
+    /**
+     * 仅修改路径城市内指定版本的行政区启用状态，返回保留名称和展示位置的最新行政区资料。
+     * @throws ResourceNotFoundException 路径城市内没有该行政区
+     * @throws ConflictException 已读版本过期
+     */
+    public AdminDistrict districtStatus(CityCode code, UUID id, boolean enabled, long version) {
+        District district = district(code, id);
+        AggregateVersions.require(district, version);
+        district.setEnabled(enabled);
+        return saveDistrict(district, id, enabled, "DISTRICT_STATUS_CHANGED");
+    }
+
+    private AdminDistrict saveDistrict(District district, UUID id, boolean enabled, String action) {
         District saved = districts.save(district);
-        audit.record(actors.resolve(), "region", "DISTRICT_UPDATED", "DISTRICT", id.toString(), code,
+        audit.record(actors.resolve(), "region", action, "DISTRICT", id.toString(), saved.cityCode(),
                 null, Map.of("enabled", enabled, "version", saved.version()));
-        return reads.district(code, id);
+        return reads.district(saved.cityCode(), id);
     }
 
     /** 删除已停用且没有行政区或外部业务引用的城市；外键冲突回滚审计与删除。 */

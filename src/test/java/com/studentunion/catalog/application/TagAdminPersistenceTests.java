@@ -21,6 +21,7 @@ import com.studentunion.catalog.application.admin.tag.TagWriteResult;
 import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
@@ -45,7 +46,7 @@ class TagAdminPersistenceTests {
         TagWriteResult group = commands.createGroup(new TagGroupFields("visit-rules", "导览规则", true, 0, true, null), ADMIN);
         var fields = new TagFields(group.id(), "visit", "参观", "", "未成年", false, 0, true, null);
 
-        assertThatThrownBy(() -> commands.createTag(fields, ADMIN)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> commands.createTag(fields, ADMIN)).isInstanceOf(BusinessException.class);
 
         assertThat(jdbc.sql("SELECT count(*) FROM tag WHERE group_id=?")
                 .param(group.id()).query(Integer.class).single()).isZero();

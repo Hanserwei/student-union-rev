@@ -6,6 +6,7 @@ import java.util.Set;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.media.BooleanSchema;
 import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.ObjectSchema;
@@ -24,6 +25,13 @@ final class AdminWriteDocumentation {
     }
 
     static void apply(OpenAPI api) {
+        Schema<?> tagStatus = api.getComponents().getSchemas().get("TagBatchStatusRequest");
+        if (tagStatus != null) {
+            // 必须有至少一个实际的布尔值，同时提供两项也合法。
+            for (String flag : new String[]{"enabled", "quickFilter"}) {
+                tagStatus.addAnyOfItem(new ObjectSchema().addProperty(flag, new BooleanSchema()).addRequiredItem(flag));
+            }
+        }
         api.getPaths().forEach((path, item) -> {
             if (UPLOADS.contains(path) && item.getPost() != null) {
                 describeFormFields(item.getPost());

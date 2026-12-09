@@ -39,6 +39,9 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 @Table("listing")
 public final class Listing extends AuditedAggregate {
 
+    /** 同次原子删除可解除关联的会员实拍数量上限。 */
+    public static final int MAX_REAL_SHOT_DELETIONS = 50;
+
     @Id private final UUID id;
     private final CityCode cityCode;
     private String displayCode;
@@ -324,8 +327,25 @@ public final class Listing extends AuditedAggregate {
 
     /** 移除本档案拥有的会员实拍，公开封面和其他档案的媒体均按不存在处理。 */
     public void removeMemberMedia(UUID mediaId) {
+        removeMemberMedia(List.of(mediaId));
+    }
+
+    /**
+     * 完整核对归属后一次替换媒体集合，并使本版核验失效。
+     * @throws BusinessException 标识为空、重复或超过单批上限
+     * @throws ResourceNotFoundException 任一标识并非本档案的会员实拍
+     */
+    public void removeMemberMedia(List<UUID> mediaIds) {
+        if (mediaIds.isEmpty() || mediaIds.size() > MAX_REAL_SHOT_DELETIONS) {
+            throw new BusinessException("每次须删除 1 至 " + MAX_REAL_SHOT_DELETIONS + " 项会员实拍");
+        }
+        Set<UUID> requested = new HashSet<>(mediaIds);
+        if (requested.contains(null) || requested.size() != mediaIds.size()) {
+            throw new BusinessException("实拍标识不能为空或重复");
+        }
         Set<ListingMedia> updated = new HashSet<>(media);
-        if (!updated.removeIf(item -> item.accessLevel() == AccessLevel.MEMBER_ONLY && item.id().equals(mediaId))) {
+        updated.removeIf(item -> item.accessLevel() == AccessLevel.MEMBER_ONLY && requested.contains(item.id()));
+        if (media.size() - updated.size() != requested.size()) {
             throw new ResourceNotFoundException("档案实拍不存在");
         }
         replaceMedia(updated);

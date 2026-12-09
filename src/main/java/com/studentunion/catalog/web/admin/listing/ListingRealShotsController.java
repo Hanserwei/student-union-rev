@@ -55,7 +55,7 @@ class ListingRealShotsController {
             @RequestParam @Nullable String cityCode)
             throws IOException {
         try (InputStream original = file.getInputStream();
-                @Nullable InputStream preview = thumbnail == null ? null : thumbnail.getInputStream()) {
+                InputStream preview = thumbnail == null ? null : thumbnail.getInputStream()) {
             return shots.attach(listingId, expectedVersion, mediaType, sortOrder, original, preview,
                     ListingCityParameter.resolve(cityCode, null), actors.resolve());
         }
@@ -67,5 +67,12 @@ class ListingRealShotsController {
             @RequestParam @PositiveOrZero long expectedVersion,
             @RequestParam @Nullable String cityCode) {
         return shots.remove(listingId, expectedVersion, mediaId, ListingCityParameter.resolve(cityCode, null), actors.resolve());
+    }
+
+    @Operation(operationId = "batchDeleteListingRealShots", summary = "按档案版本原子删除所选会员实拍")
+    @PostMapping("/batch-delete")
+    ListingChangeResult removeBatch(@PathVariable UUID listingId, @Valid @RequestBody RealShotBatchDeleteRequest request) {
+        return shots.removeBatch(listingId, request.expectedVersion(), request.mediaIds(),
+                ListingCityParameter.resolve(null, request.cityCode()), actors.resolve());
     }
 }

@@ -69,6 +69,24 @@ public class ListingRealShots {
     }
 
     /**
+     * 按同一档案快照核对版本与全部实拍归属。仅在这次聚合写入和审计共同提交后释放文件。
+     * @return 移除全部所选实拍后的档案版本和核验、发布状态
+     * @throws com.studentunion.shared.error.BusinessException 标识重复或数量不在允许范围内
+     * @throws ConflictException 档案版本已过期
+     * @throws com.studentunion.shared.error.ResourceNotFoundException 档案或其中一项实拍不在指定范围内
+     */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public ListingChangeResult removeBatch(UUID id, long version, List<UUID> mediaIds,
+            @Nullable CityCode city, CurrentUser actor) {
+        Listing listing = workspace.edit(id, city, version);
+        listing.removeMemberMedia(mediaIds);
+        ListingChangeResult saved = workspace.save(listing, actor, "LISTING_REAL_SHOTS_REMOVED", null,
+                Map.of("removedMediaIds", mediaIds));
+        storage.deleteAfterCommit(mediaIds);
+        return saved;
+    }
+
+    /**
      * 在同一数据库快照读取档案版本及其全部实拍，避免并发上传被误判为本次遗漏的标识。
      * @throws ConflictException 客户端档案版本已过期
      */

@@ -78,7 +78,8 @@ public class AdminAuditRecorder {
         if (key.equals("orders") && value instanceof Collection<?> orders) {
             return orders.stream().map(AdminAuditRecorder::orderDetail).toList();
         }
-        if (key.equals("orderedMediaIds") && value instanceof Collection<?> ids && ids.stream().allMatch(UUID.class::isInstance)) {
+        if ((key.equals("orderedMediaIds") || key.equals("removedMediaIds"))
+                && value instanceof Collection<?> ids && ids.stream().allMatch(UUID.class::isInstance)) {
             return ids.stream().map(UUID.class::cast).toList();
         }
 
@@ -99,7 +100,8 @@ public class AdminAuditRecorder {
             case "objectKey", "thumbnailObjectKey" ->
                     value instanceof String objectKey && PublicMediaUrl.isObjectKey(objectKey);
             case "sizeBytes", "thumbnailSizeBytes" -> value instanceof Long size && size > 0;
-            case "pinned", "enabled", "complianceVerified", "evidenceVerified", "authorizedMediaBonus" -> value instanceof Boolean;
+            case "pinned", "enabled", "quickFilter", "complianceVerified", "evidenceVerified", "authorizedMediaBonus" ->
+                    value instanceof Boolean;
             case "publishStatus", "complianceStatus", "availabilityStatus" ->
                     named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
                             "OPEN", "RESTING", "UNKNOWN");
