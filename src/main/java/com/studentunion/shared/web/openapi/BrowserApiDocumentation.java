@@ -100,6 +100,7 @@ final class BrowserApiDocumentation {
         if (write || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")) {
             problem(operation, HttpStatus.FORBIDDEN);
         }
+        if (documentBatchResult(operation)) return;
         if (path.contains("{") || (method == HttpMethod.PATCH && (path.endsWith("/order") || path.endsWith("/pin-order")))
                 || path.startsWith("/api/v1/public/regions")
                 || path.startsWith("/api/v1/public/collections") || path.startsWith("/api/v1/public/listings")) {
@@ -130,6 +131,17 @@ final class BrowserApiDocumentation {
             problem(operation, HttpStatus.CONTENT_TOO_LARGE);
             problem(operation, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         }
+    }
+
+    /** 逐项提交的接口通过 200 明细表达对象缺失和版本冲突，整批预检和授权仍使用请求级错误。 */
+    private static boolean documentBatchResult(Operation operation) {
+        ApiResponse ok = operation.getResponses().get("200");
+        if (ok == null || ok.getContent() == null) return false;
+        MediaType json = ok.getContent().get("application/json");
+        if (json == null || json.getSchema() == null
+                || !"#/components/schemas/BatchOperationResult".equals(json.getSchema().get$ref())) return false;
+        ok.setDescription("按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。");
+        return true;
     }
 
     /** MVC 根据 Range 返回完整资源或字节区间，两种响应共用端点实际声明的媒体类型。 */

@@ -19,7 +19,7 @@ import org.springframework.test.context.jdbc.Sql;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import com.studentunion.shared.order.testsupport.AdminOrderHttp;
+import com.studentunion.shared.web.testsupport.AdminWriteHttp;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @Sql("/catalog/real-shot-order.sql")
 @DisplayName("档案实拍的版本、审核与顺序")
-class ListingRealShotOrderPersistenceTests extends AdminOrderHttp {
+class ListingRealShotOrderPersistenceTests extends AdminWriteHttp {
     private static final UUID PHOTO = UUID.fromString("00000000-0000-0000-0000-000000000031");
     private static final UUID VIDEO = UUID.fromString("00000000-0000-0000-0000-000000000032");
     private static final String SHOTS = ADMIN + "listings/00000000-0000-0000-0000-000000000020/real-shots";

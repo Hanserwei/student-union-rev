@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.shared.web.testsupport.AdminWriteHttp;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -18,7 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 对各模块提供的资源样本逐个执行相同的 HTTP 与持久化断言。测试本身不包事务。 */
-public abstract class OrderEndpointContract extends AdminOrderHttp {
+public abstract class OrderEndpointContract extends AdminWriteHttp {
 
     @ParameterizedTest @MethodSource("endpoints")
     @DisplayName("同批两项各自递增版本，审计记录实际提交的数量和明细")

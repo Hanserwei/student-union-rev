@@ -63,12 +63,13 @@ public class ReportReviews {
 
     /**
      * 在指定版本的待审报告上记录驳回决定，原因仅供作者及获授权的审核人员读取。
+     * @return 仓储保存驳回决定后的聚合版本
      * @throws ConflictException 版本过时或报告已离开待审状态
      */
-    public void reject(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason, long expectedVersion) {
+    public long reject(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason, long expectedVersion) {
         Report report = requireReviewable(reportId, authorizedCity, actor, expectedVersion);
         ReportReviewEvent event = report.reject(reviewer(actor), reason, clock.instant());
-        saveDecision(report, actor, event, "REPORT_REJECTED");
+        return saveDecision(report, actor, event, "REPORT_REJECTED");
     }
 
     /**
@@ -95,14 +96,16 @@ public class ReportReviews {
     }
 
     /** 审核决策事件由仓储同步发布，使用 eventId 将两本流水关联；任一写入失败会一起回滚。 */
-    private void saveDecision(Report report, CurrentUser actor, ReportReviewEvent event, String action) {
+    private long saveDecision(Report report, CurrentUser actor, ReportReviewEvent event, String action) {
+        Report saved;
         try {
-            reports.save(report);
+            saved = reports.save(report);
         } catch (OptimisticLockingFailureException conflict) {
             throw new ConflictException("报告已被其他审核员处理，请重新读取");
         }
         audit.record(actor, "report", action, "REPORT", report.id().toString(), report.cityCode(), event.reason(),
                 Map.of("eventId", event.id(), "complianceVerified", event.complianceVerified(),
                         "evidenceVerified", event.evidenceVerified(), "authorizedMediaBonus", event.authorizedMediaBonus()));
+        return Objects.requireNonNull(saved.version());
     }
 }

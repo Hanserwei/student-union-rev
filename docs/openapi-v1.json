@@ -3448,6 +3448,271 @@
         ],
         "type": "object"
       },
+      "BatchContentPublishRequest": {
+        "properties": {
+          "cityCode": {
+            "anyOf": [
+              {
+                "pattern": "[a-z0-9]{1,16}",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedTargetUUID"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BatchContentScopeRequest": {
+        "properties": {
+          "cityCode": {
+            "anyOf": [
+              {
+                "pattern": "[a-z0-9]{1,16}",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedTargetUUID"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BatchEntertainmentFeatureRequest": {
+        "properties": {
+          "featured": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedTargetUUID"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "featured",
+          "items"
+        ],
+        "type": "object"
+      },
+      "BatchItemResult": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "BUSINESS_ERROR",
+                  "RESOURCE_NOT_FOUND",
+                  "FORBIDDEN",
+                  "AUTHENTICATION_REQUIRED",
+                  "INVALID_CITY_CODE",
+                  "VALIDATION_FAILED",
+                  "CONFLICT",
+                  "REQUEST_REJECTED",
+                  "CONTENT_TOO_LARGE",
+                  "RATE_LIMITED",
+                  "SERVICE_UNAVAILABLE",
+                  "INTERNAL_ERROR"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BatchItemStatus"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "BatchItemStatus": {
+        "enum": [
+          "SUCCEEDED",
+          "FAILED"
+        ],
+        "type": "string"
+      },
+      "BatchNoticeStatusRequest": {
+        "properties": {
+          "cityCode": {
+            "anyOf": [
+              {
+                "pattern": "[a-z0-9]{1,16}",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedTargetUUID"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "items"
+        ],
+        "type": "object"
+      },
+      "BatchOperationResult": {
+        "properties": {
+          "failedCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItemResult"
+            },
+            "type": "array"
+          },
+          "succeededCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "failedCount",
+          "items",
+          "succeededCount",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "BatchPinRequest": {
+        "properties": {
+          "cityCode": {
+            "anyOf": [
+              {
+                "pattern": "[a-z0-9]{1,16}",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedTargetUUID"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "pinned"
+        ],
+        "type": "object"
+      },
+      "BatchReasonRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedTargetUUID"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "reason"
+        ],
+        "type": "object"
+      },
       "BidEligibility": {
         "properties": {
           "availablePoints": {
@@ -10039,6 +10304,24 @@
           "reason"
         ],
         "type": "object"
+      },
+      "VersionedTargetUUID": {
+        "properties": {
+          "expectedVersion": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "id"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -12575,6 +12858,314 @@
         ]
       }
     },
+    "/api/v1/admin/content/announcements/batch-delete": {
+      "post": {
+        "operationId": "batchDeleteAdminAnnouncements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量删除草稿或已下架公告",
+        "tags": [
+          "announcement-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/announcements/batch-pin": {
+      "post": {
+        "operationId": "batchPinAdminAnnouncements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchPinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量调整公告置顶状态，置顶时按顺序追加",
+        "tags": [
+          "announcement-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/announcements/batch-publish": {
+      "post": {
+        "operationId": "batchPublishAdminAnnouncements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchContentPublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量发布公告",
+        "tags": [
+          "announcement-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/announcements/batch-unpublish": {
+      "post": {
+        "operationId": "batchUnpublishAdminAnnouncements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchContentScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量下架公告",
+        "tags": [
+          "announcement-batch-controller"
+        ]
+      }
+    },
     "/api/v1/admin/content/announcements/pin-order": {
       "patch": {
         "operationId": "reorderPinnedAdminAnnouncements",
@@ -13540,6 +14131,314 @@
         ]
       }
     },
+    "/api/v1/admin/content/entertainments/batch-delete": {
+      "post": {
+        "operationId": "batchDeleteAdminEntertainments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量删除草稿或已下架娱乐文章",
+        "tags": [
+          "entertainment-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/entertainments/batch-featured": {
+      "post": {
+        "operationId": "batchFeatureAdminEntertainments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchEntertainmentFeatureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量调整娱乐文章精选状态",
+        "tags": [
+          "entertainment-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/entertainments/batch-publish": {
+      "post": {
+        "operationId": "batchPublishAdminEntertainments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchContentPublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量发布娱乐文章",
+        "tags": [
+          "entertainment-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/entertainments/batch-unpublish": {
+      "post": {
+        "operationId": "batchUnpublishAdminEntertainments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchContentScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量下架娱乐文章",
+        "tags": [
+          "entertainment-batch-controller"
+        ]
+      }
+    },
     "/api/v1/admin/content/entertainments/{id}": {
       "delete": {
         "operationId": "deleteAdminEntertainment",
@@ -14387,6 +15286,237 @@
         ]
       }
     },
+    "/api/v1/admin/content/faqs/batch-delete": {
+      "post": {
+        "operationId": "batchDeleteAdminFaqs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量删除草稿或已下架 FAQ",
+        "tags": [
+          "faq-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/faqs/batch-publish": {
+      "post": {
+        "operationId": "batchPublishAdminFaqs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchContentScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量发布 FAQ",
+        "tags": [
+          "faq-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/faqs/batch-unpublish": {
+      "post": {
+        "operationId": "batchUnpublishAdminFaqs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchContentScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量下架 FAQ",
+        "tags": [
+          "faq-batch-controller"
+        ]
+      }
+    },
     "/api/v1/admin/content/faqs/order": {
       "patch": {
         "operationId": "reorderAdminFaqs",
@@ -15221,6 +16351,160 @@
         ],
         "tags": [
           "admin-notice-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/notices/batch-delete": {
+      "post": {
+        "operationId": "batchDeleteAdminNotices",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量删除已停用通知条",
+        "tags": [
+          "notice-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/content/notices/batch-status": {
+      "post": {
+        "operationId": "batchChangeAdminNoticeStatus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchNoticeStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量启停通知条",
+        "tags": [
+          "notice-batch-controller"
         ]
       }
     },
@@ -22310,6 +23594,83 @@
         ],
         "tags": [
           "admin-reports-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/batch-pin": {
+      "post": {
+        "operationId": "batchPinAdminReports",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchPinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "批量调整已通过且合规报告的置顶状态",
+        "tags": [
+          "report-batch-pin-controller"
         ]
       }
     },
@@ -31294,6 +32655,94 @@
           }
         }
       ]
+    },
+    "/api/v1/review/reports/batch-reject": {
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "batchRejectReviewReports",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "在当前授权城市批量驳回待审报告",
+        "tags": [
+          "report-batch-reject-controller"
+        ]
+      }
     },
     "/api/v1/review/reports/stats": {
       "get": {

@@ -11,7 +11,9 @@ import java.util.regex.Pattern;
  */
 public record CityCode(String value) {
 
-    private static final Pattern FORMAT = Pattern.compile("[a-z0-9]{1,16}");
+    /** Web 表单与领域构造共用的城市代码格式。 */
+    public static final String REGEX = "[a-z0-9]{1,16}";
+    private static final Pattern FORMAT = Pattern.compile(REGEX);
 
     /**
      * 在构造时确保路由、领域及数据库使用相同的代码格式。

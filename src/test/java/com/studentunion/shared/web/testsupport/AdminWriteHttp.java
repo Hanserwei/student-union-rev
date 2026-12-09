@@ -1,4 +1,4 @@
-package com.studentunion.shared.order.testsupport;
+package com.studentunion.shared.web.testsupport;
 
 import jakarta.servlet.http.Cookie;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,8 +19,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import com.studentunion.shared.web.testsupport.CsrfTestTokens;
-
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 
 /** 由每个测试类持有独立数据库。请求使用真实的安全链和业务事务，以便直接断言提交或回滚结果。 */
@@ -30,7 +28,7 @@ import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRE
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @WithMockUser(username = "00000000-0000-0000-0000-000000000001", roles = "ADMIN")
-public abstract class AdminOrderHttp {
+public abstract class AdminWriteHttp {
     protected static final String ADMIN = "/api/v1/admin/";
     @Container @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);

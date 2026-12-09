@@ -193,6 +193,33 @@ app:
 
 列表、详情及新写入结果提供 `version`。客户端更新、删除或转换状态时提交 `expectedVersion`。预检过时或仓储保存时遇到并发更新均返回 409 `CONFLICT`。创建请求可省略版本或传零，重复唯一键由数据库拒绝。报告的通过、驳回和撤销均须回传审核时读取的版本。缺少版本、显式传 null 或版本为负返回 400。
 
+### 逐项提交的批量操作
+
+内容运营、报告置顶和审核驳回共用开放包 `shared.batch`。以下路径相对 `/api/v1`，均使用 POST、会话 Cookie 和 SPA CSRF。每个 JSON 正文都须包含 `items`，每项提供 UUID 类型的 `id` 及已读的非负整数 `expectedVersion`。每批接受 1–100 项。空列表、空项、无效版本或重复标识使整批返回 400，所有目标均未写入。
+
+| 路径 | 与所有目标共用的正文字段 |
+| --- | --- |
+| `/admin/content/notices/batch-status` | 必填 `enabled`，可选 `cityCode` |
+| `/admin/content/notices/batch-delete` | 必填 `reason`，通知须已停用 |
+| `/admin/content/announcements/batch-publish` | 可选 `cityCode`、`publishedAt` |
+| `/admin/content/announcements/batch-unpublish` | 可选 `cityCode` |
+| `/admin/content/announcements/batch-pin` | 必填 `pinned`，可选 `cityCode`。置顶时按输入顺序追加到各自范围的末尾 |
+| `/admin/content/announcements/batch-delete` | 必填 `reason`，公告须为草稿或已下架 |
+| `/admin/content/entertainments/batch-publish` | 可选 `cityCode`、`publishedAt` |
+| `/admin/content/entertainments/batch-unpublish` | 可选 `cityCode` |
+| `/admin/content/entertainments/batch-featured` | 必填 `featured`，按文章标识定位 |
+| `/admin/content/entertainments/batch-delete` | 必填 `reason`，文章须为草稿或已下架 |
+| `/admin/content/faqs/batch-publish`、`/admin/content/faqs/batch-unpublish` | 可选 `cityCode` |
+| `/admin/content/faqs/batch-delete` | 必填 `reason`，问答须为草稿或已下架 |
+| `/admin/reports/batch-pin` | 必填 `pinned`，可选 `cityCode`。报告须已通过且合规有效 |
+| `/review/reports/batch-reject` | 必填 `reason`，仅可驳回当前审核城市的待审报告 |
+
+管理端要求 ADMIN 并忽略 `X-City-Code`。支持 `cityCode` 的操作在显式传值时逐项核对归属。审核端取请求城市上下文，进入批处理前先检查审核授权，无权访问该城直接返回 403。授权通过后，在本城找不到的目标得到单项 `RESOURCE_NOT_FOUND`。删除与驳回共用的 `reason` 须为 1–500 个字符且含非空白字符。报告批准和档案核验仍通过逐条人工审核完成。
+
+预检通过后，每项通过 `PROPAGATION_REQUIRES_NEW` 同步调用单条应用服务。聚合变更、原有事件及单条审计随该项目提交或回滚。同一 HTTP 请求的成功审计共享响应头 `X-Request-Id` 对应的 `traceId`。某项失败后继续处理后续项。客户端可根据失败明细重新读取目标、核对版本并仅重试仍需操作的项。
+
+批处理完成始终返回 HTTP 200，包括全部目标失败的情况。`BatchOperationResult` 给出 `totalCount`、`succeededCount`、`failedCount` 和按原顺序排列的 `items`。每项含 `id` 及 `SUCCEEDED` 或 `FAILED` 状态。成功更新返回实际保存的 `version`，删除成功或操作失败时版本为空。失败项提供 `errorCode` 和可公开的 `detail`，例如版本过期或稿件仍在展示时为 `CONFLICT`。未知错误使用 `INTERNAL_ERROR`，服务端按追踪标识保留诊断栈。请求级错误沿用 RFC 9457。[OpenAPI 契约](openapi-v1.json)
+
 ### 展示排序
 
 以下路径相对 `/api/v1/admin`，方法均为 PATCH，要求管理员会话与 SPA CSRF。每次请求在一个事务内保存排序、递增版本并写入一条管理审计。

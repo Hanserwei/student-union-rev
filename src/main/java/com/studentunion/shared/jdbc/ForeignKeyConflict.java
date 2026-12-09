@@ -18,13 +18,20 @@ public final class ForeignKeyConflict {
         try {
             delete.run();
         } catch (RuntimeException failure) {
-            // Spring Data JDBC 和 JdbcClient 对同一数据库错误的包装层级不同。
-            for (@Nullable Throwable cause = failure; cause != null; cause = cause.getCause()) {
-                if (cause instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
-                    throw new ConflictException(detail);
-                }
+            if (isForeignKeyViolation(failure)) {
+                throw new ConflictException(detail);
             }
             throw failure;
         }
+    }
+
+    /** 识别执行或提交时被 Spring Data JDBC、事务管理器包装的 PostgreSQL 外键冲突。 */
+    public static boolean isForeignKeyViolation(Throwable failure) {
+        for (@Nullable Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 }
