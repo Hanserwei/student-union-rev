@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,6 +55,25 @@ class OpenApiSnapshotTests {
                     assertThat(field.required("in").asString()).isEqualTo("query");
                     assertThat(field.required("required").asBoolean()).isFalse();
                 });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"audit-logs", "media/audit-logs", "referrals", "auctions/qualifications",
+            "incentives/rankings/{statDate}", "users", "listings"})
+    @DisplayName("CSV 附件契约完整沿用列表的筛选参数，声明二进制下载与独立的错误媒体类型")
+    void csvContract(String path) {
+        String resource = "/api/v1/admin/" + path;
+        JsonNode list = PATHS.required(resource).required("get");
+        JsonNode export = PATHS.required(resource + "/export").required("get");
+        JsonNode ok = export.at("/responses/200");
+
+        assertThat(export.required("parameters").values()).containsExactlyElementsOf(
+                list.required("parameters").valueStream().filter(p -> !Set.of("page", "size")
+                        .contains(p.required("name").asString())).toList());
+        assertThat(export.required("security")).isEqualTo(list.required("security"));
+        assertThat(ok.required("content").required("text/csv").at("/schema/format").asString()).isEqualTo("binary");
+        assertThat(ok.required("headers").propertyNames()).contains("Content-Disposition", "Cache-Control", "X-Content-Type-Options");
+        assertThat(export.at("/responses/400/content").propertyNames()).containsExactly("application/problem+json");
     }
 
     @ParameterizedTest

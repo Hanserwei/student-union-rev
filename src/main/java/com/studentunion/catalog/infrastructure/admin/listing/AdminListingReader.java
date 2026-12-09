@@ -20,6 +20,7 @@ import com.studentunion.catalog.infrastructure.ListingKeyword;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 运营与审核队列共用筛选及分页逻辑，总数与列表来自同一个数据库快照。 */
 @Repository
@@ -49,6 +50,28 @@ public class AdminListingReader {
 
     /** 按显式条件查询所有状态，查询文本使用字面子串匹配。 */
     public PageResult<AdminListingRow> search(AdminListingFilter filter, PageQuery page) {
+        JdbcListQuery query = filtered(filter);
+        long total = query.count();
+        String columns = "id,city_code,district_id,display_code,stage_name,landmark,availability_status,"
+                + "publish_status,compliance_status,modified_at,version";
+        List<AdminListingRow> rows = query.page(columns, page)
+                .query((rs, i) -> new AdminListingRow(rs.getObject("id", UUID.class), rs.getString("city_code"),
+                        rs.getObject("district_id", UUID.class), rs.getString("display_code"), rs.getString("stage_name"),
+                        rs.getString("landmark"), rs.getString("availability_status"), rs.getString("publish_status"),
+                        rs.getString("compliance_status"), rs.getTimestamp("modified_at").toInstant(), rs.getLong("version")))
+                .list();
+        return new PageResult<>(rows, page, total);
+    }
+
+    /** 管理摘要只选档案标识、花名、治理状态及版本，联系渠道和媒体资料由详情维护。 */
+    public JdbcClient.StatementSpec export(AdminListingFilter filter, int limit) {
+        return filtered(filter).first("""
+                id, city_code, district_id, display_code, stage_name, availability_status, publish_status,
+                compliance_status, modified_at AS modified_at_utc, version
+                """, limit);
+    }
+
+    private JdbcListQuery filtered(AdminListingFilter filter) {
         Map<String, Object> parameters = new HashMap<>();
         StringBuilder where = new StringBuilder(" FROM listing WHERE true ");
         add(where, parameters, "city_code", filter.city() == null ? null : filter.city().value());
@@ -63,17 +86,7 @@ public class AdminListingReader {
                     """);
             parameters.put("q", new ListingKeyword(filter.q()).value());
         }
-        long total = jdbc.sql("SELECT count(*)" + where).params(parameters).query(Long.class).single();
-        String columns = "SELECT id,city_code,district_id,display_code,stage_name,landmark,availability_status,"
-                + "publish_status,compliance_status,modified_at,version";
-        List<AdminListingRow> rows = jdbc.sql(columns + where + " ORDER BY modified_at DESC,id DESC LIMIT :n OFFSET :s")
-                .params(parameters).param("n", page.size()).param("s", page.offset())
-                .query((rs, i) -> new AdminListingRow(rs.getObject("id", UUID.class), rs.getString("city_code"),
-                        rs.getObject("district_id", UUID.class), rs.getString("display_code"), rs.getString("stage_name"),
-                        rs.getString("landmark"), rs.getString("availability_status"), rs.getString("publish_status"),
-                        rs.getString("compliance_status"), rs.getTimestamp("modified_at").toInstant(), rs.getLong("version")))
-                .list();
-        return new PageResult<>(rows, page, total);
+        return new JdbcListQuery(where.toString(), "modified_at DESC,id DESC", sql -> jdbc.sql(sql).params(parameters));
     }
 
     private static void add(StringBuilder where, Map<String, Object> params, String column, @Nullable Object value) {

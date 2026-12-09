@@ -39,7 +39,7 @@ class AdminAuditRecorderTests {
                 Arguments.of("refundedCount", 0), Arguments.of("refundedPointsTotal", 0L),
                 Arguments.of("winnerUserId", UUID.randomUUID()), Arguments.of("jobId", UUID.randomUUID()),
                 Arguments.of("publicationId", UUID.randomUUID()), Arguments.of("purgedExpiredCount", 0),
-                Arguments.of("purgedOrphanCount", 1L), Arguments.of("resubmittedCount", 100),
+                Arguments.of("exportedCount", 0), Arguments.of("purgedOrphanCount", 1L), Arguments.of("resubmittedCount", 100),
                 Arguments.of("jobStatus", "PENDING"), Arguments.of("jobStatus", "PROCESSING"),
                 Arguments.of("jobStatus", "SUCCEEDED"), Arguments.of("jobStatus", "FAILED"),
                 Arguments.of("usage", PublicMediaUsage.LISTING_PUBLIC), Arguments.of("mediaType", "IMAGE"),
@@ -72,6 +72,7 @@ class AdminAuditRecorderTests {
 
     static Stream<Arguments> forbidden() {
         return Stream.of(Arguments.of("orders", List.of("原始请求")), Arguments.of("reorderedCount", -1),
+                Arguments.of("exportedCount", -1), Arguments.of("exportedCount", "1"), Arguments.of("exportedCount", 1.5),
                 Arguments.of("removedMediaIds", List.of(UUID.randomUUID(), "文件路径")), Arguments.of("quickFilter", "true"),
                 Arguments.of("orders", List.of(new OrderItem(UUID.randomUUID(), -1, 0))),
                 Arguments.of("orderedMediaIds", List.of("文件路径")), Arguments.of("title", 42), Arguments.of("password", "secret"), Arguments.of("token", "secret"),

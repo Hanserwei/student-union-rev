@@ -80,6 +80,8 @@ class BatchOpenApiSnapshotTests {
 
     @ParameterizedTest
     @CsvSource({
+            "post,admin/media/jobs/batch-retry,MediaBatchRetryRequest,jobIds,100,uuid",
+            "post,admin/system/events/batch-resubmit,EventBatchResubmissionRequest,publicationIds,100,uuid",
             "post,admin/users/batch-revoke-sessions,BatchRevokeSessionsRequest,userIds,100,uuid",
             "put,admin/users/batch-review-cities,BatchReviewCitiesRequest,userIds,100,uuid",
             "post,admin/incentives/accounts/batch-adjustments,BatchAdjustmentRequest,userIds,100,uuid",

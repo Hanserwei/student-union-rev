@@ -112,7 +112,7 @@ public class AdminAuditRecorder {
             case "amount" -> value instanceof Long amount && amount > 0;
             case "statDate" -> date(value);
             case "reorderedCount", "revokedSessionCount", "settledCount", "refundedCount",
-                    "purgedExpiredCount", "purgedOrphanCount", "resubmittedCount" ->
+                    "purgedExpiredCount", "purgedOrphanCount", "resubmittedCount", "exportedCount" ->
                     value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
             case "jobStatus" -> named(name, "PENDING", "PROCESSING", "SUCCEEDED", "FAILED");
             case "tierLevel" -> value instanceof Integer tier && tier >= 1 && tier <= 4;

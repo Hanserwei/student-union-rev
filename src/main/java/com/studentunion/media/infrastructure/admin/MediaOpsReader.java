@@ -25,6 +25,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 任务和访问流水均只选取运维字段。列表总数和当前页使用同一 PostgreSQL 快照。 */
 @Repository
@@ -80,6 +81,21 @@ public class MediaOpsReader {
     /** 按凭证访问发生时间和标识倒序，在同一快照核对授权决定与操作者。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<EvidenceAccessEntry> auditLogs(EvidenceAccessFilter filter, PageQuery page) {
+        JdbcListQuery query = accessQuery(filter);
+        long total = query.count();
+        List<EvidenceAccessEntry> entries = query.page(ACCESS_COLUMNS, page).query(MediaOpsReader::access).list();
+        return new PageResult<>(entries, page, total);
+    }
+
+    /** 访问台账仅披露授权元数据，私有对象键和历史自由文本原因均不进入下载投影。 */
+    public JdbcClient.StatementSpec exportAccess(EvidenceAccessFilter filter, int limit) {
+        return accessQuery(filter).first("""
+                id, asset_id, report_id, actor_user_id, array_to_string(actor_roles, ',') AS actor_roles,
+                city_code, action, granted, trace_id, occurred_at AS occurred_at_utc
+                """, limit);
+    }
+
+    private JdbcListQuery accessQuery(EvidenceAccessFilter filter) {
         StringBuilder from = new StringBuilder(" FROM media_access_audit_log WHERE true");
         Map<String, Object> params = new HashMap<>();
         condition(from, params, "asset_id", "=", "asset", filter.assetId());
@@ -90,7 +106,7 @@ public class MediaOpsReader {
         condition(from, params, "granted", "=", "granted", filter.granted());
         condition(from, params, "occurred_at", ">=", "start", filter.from() == null ? null : Timestamp.from(filter.from()));
         condition(from, params, "occurred_at", "<", "end", filter.to() == null ? null : Timestamp.from(filter.to()));
-        return page(ACCESS_COLUMNS, from, "occurred_at DESC,id DESC", params, page, MediaOpsReader::access);
+        return new JdbcListQuery(from.toString(), "occurred_at DESC,id DESC", sql -> jdbc.sql(sql).params(params));
     }
 
     private MediaJobSummary readJob(UUID jobId, String lock) {

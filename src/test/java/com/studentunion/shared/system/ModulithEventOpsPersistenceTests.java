@@ -5,6 +5,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,6 +42,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
+import static com.studentunion.shared.web.trace.RequestIdFilter.REQUEST_ID_HEADER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
@@ -179,6 +182,36 @@ class ModulithEventOpsPersistenceTests {
                 SELECT detail_json->>'resubmittedCount' FROM admin_audit_log
                  WHERE action='MODULITH_EVENT_RESUBMITTED' AND target_id=?
                 """).param(id.toString()).query(String.class).single()).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("精准重投隔离不可认领和缺失的发布，只投递并审计所选的合格项")
+    void resubmitsSelectedPublications() throws Exception {
+        UUID busy = fixture("PROCESSING", NOW);
+        UUID claimed = fixture("RESUBMITTED", NOW);
+        UUID done = fixture("COMPLETED", NOW);
+        UUID corrupt = corruptPublication();
+        UUID valid = fixture("FAILED", NOW);
+        UUID untouched = fixture("FAILED", NOW);
+        String request = json.writeValueAsString(Map.of("reason", "勾选重投",
+                "publicationIds", List.of(busy, claimed, done, UUID.randomUUID(), corrupt, valid)));
+
+        String trace = mvc.perform(write("/batch-resubmit", request)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.succeededCount").value(1)).andExpect(jsonPath("$.failedCount").value(5))
+                .andExpect(jsonPath("$.items[0].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.items[2].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.items[3].errorCode").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.items[4].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.items[5].status").value("SUCCEEDED"))
+                .andExpect(content().string(not(containsString(PRIVATE))))
+                .andReturn().getResponse().getHeader(REQUEST_ID_HEADER);
+
+        awaitCompleted(valid);
+        assertThat(jdbc.sql("SELECT id FROM event_publication WHERE status='FAILED'").query(UUID.class).list())
+                .containsExactlyInAnyOrder(untouched, corrupt);
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action='MODULITH_EVENT_RESUBMITTED'")
+                .param(trace).query(String.class).list()).containsExactly(valid.toString());
     }
 
     @Test

@@ -32,6 +32,7 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 后台资金核查使用同一只读快照读取场次、明细、计数及公开身份资料。 */
 @Repository
@@ -129,6 +130,26 @@ public class AdminAuctionReader {
     /** 发放台账按时间倒序；先按会员名称或场次标题检索，再应用偏移和页长。 */
     public PageResult<AuctionQualificationEntry> qualifications(@Nullable UUID userId, @Nullable UUID auctionId,
             @Nullable String qualificationCode, @Nullable String q, PageQuery page) {
+        JdbcListQuery query = qualificationQuery(userId, auctionId, qualificationCode, q);
+        long total = query.count();
+        List<AuctionQualificationEntry> rows = query.page("""
+                aq.id AS qualification_id,aq.auction_id,aq.user_id,aq.qualification_code,aq.qualification_name,
+                aq.granted_at,s.title,m.username,m.display_name
+                """, page).query((rs, i) -> qualification(rs)).list();
+        return new PageResult<>(rows, page, total);
+    }
+
+    /** 发放凭据只含资格、场次、会员站内资料与授予时间。 */
+    public JdbcClient.StatementSpec exportQualifications(@Nullable UUID userId, @Nullable UUID auctionId,
+            @Nullable String qualificationCode, @Nullable String q, int limit) {
+        return qualificationQuery(userId, auctionId, qualificationCode, q).first("""
+                aq.id, aq.auction_id, s.title AS auction_title, aq.user_id, m.username, m.display_name,
+                aq.qualification_code, aq.qualification_name, aq.granted_at AS granted_at_utc
+                """, limit);
+    }
+
+    private JdbcListQuery qualificationQuery(@Nullable UUID userId, @Nullable UUID auctionId,
+            @Nullable String qualificationCode, @Nullable String q) {
         String where = """
                  FROM auction_qualification aq JOIN auction_session s ON s.id=aq.auction_id
                  JOIN %s m ON m.user_id=aq.user_id WHERE true
@@ -153,10 +174,7 @@ public class AdminAuctionReader {
                     """;
             args.put("q", q.strip());
         }
-        return page("""
-                aq.id AS qualification_id,aq.auction_id,aq.user_id,aq.qualification_code,aq.qualification_name,
-                aq.granted_at,s.title,m.username,m.display_name
-                """, where, "aq.granted_at DESC,aq.id DESC", args, page, (rs, i) -> qualification(rs));
+        return new JdbcListQuery(where, "aq.granted_at DESC,aq.id DESC", sql -> jdbc.sql(sql).params(args));
     }
 
     private void requireSession(UUID id) {

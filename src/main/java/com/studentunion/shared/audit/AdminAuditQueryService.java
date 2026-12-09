@@ -17,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 在同一数据库快照内检索审计记录与总数，同一时刻的操作按 UUID 稳定分页。 */
 @Service
@@ -32,6 +33,21 @@ public class AdminAuditQueryService {
 
     /** 返回各显式条件交集内的不可变记录，省略城市时可检索全站操作。 */
     public PageResult<AdminAuditRecord> search(AdminAuditFilter filter, PageQuery page) {
+        JdbcListQuery query = filtered(filter);
+        long total = query.count();
+        List<AdminAuditRecord> records = query.page("*", page).query(this::read).list();
+        return new PageResult<>(records, page, total);
+    }
+
+    /** 仅导出可追溯标识和操作元数据。自由文本原因与结构化详情留在审计详情中。 */
+    public JdbcClient.StatementSpec export(AdminAuditFilter filter, int limit) {
+        return filtered(filter).first("""
+                id, actor_user_id, array_to_string(actor_roles, ',') AS actor_roles, module, action,
+                target_type, target_id, city_code, trace_id, occurred_at AS occurred_at_utc
+                """, limit);
+    }
+
+    private JdbcListQuery filtered(AdminAuditFilter filter) {
         StringBuilder where = new StringBuilder(" FROM admin_audit_log WHERE true");
         Map<String, Object> bindings = new HashMap<>();
         condition(where, bindings, "actor_user_id", filter.actorUserId());
@@ -48,11 +64,7 @@ public class AdminAuditQueryService {
             where.append(" AND occurred_at < :endTime");
             bindings.put("endTime", Timestamp.from(filter.to()));
         }
-
-        long total = jdbc.sql("SELECT count(*)" + where).params(bindings).query(Long.class).single();
-        List<AdminAuditRecord> records = jdbc.sql("SELECT *" + where + " ORDER BY occurred_at DESC, id DESC LIMIT :size OFFSET :offset")
-                .params(bindings).param("size", page.size()).param("offset", page.offset()).query(this::read).list();
-        return new PageResult<>(records, page, total);
+        return new JdbcListQuery(where.toString(), "occurred_at DESC, id DESC", sql -> jdbc.sql(sql).params(bindings));
     }
 
     /** 在一次聚合查询中返回全站可选筛选值，空库返回三个空列表。 */

@@ -41,7 +41,7 @@ public class RankingAdminService {
     /** 榜单、人数与截止标记在同一数据库快照内读取。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AdminRankingDay day(LocalDate date, @Nullable String q, PageQuery page) {
-        return reader.day(date, store.settledAt(date).orElse(null), q, page);
+        return reader.day(date, q, page);
     }
 
     /**

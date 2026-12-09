@@ -30,6 +30,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 后台分页和计数共享可重复读快照；显式挑选可见字段，凭据和会话摘要从不进入投影。 */
 @Repository
@@ -51,7 +52,7 @@ public class AdminIdentityReader {
                     OR strpos(e.external_user_id,:q)>0)
             """;
     private static final String SUMMARY = """
-            SELECT a.id,a.username,a.display_name,a.invite_code,a.status,a.version,a.created_at,
+            a.id,a.username,a.display_name,a.invite_code,a.status,a.version,a.created_at,
                    e.id IS NOT NULL AS telegram_bound,
                    ARRAY(SELECT r.role FROM user_role r WHERE r.user_id=a.id ORDER BY r.role) AS roles
             """;
@@ -99,17 +100,24 @@ public class AdminIdentityReader {
     /** 在同一组筛选条件下返回总数与当前页，普通文本搜索按字面匹配而非 LIKE 通配模式。 */
     public PageResult<AdminUserSummary> users(@Nullable String q, @Nullable AccountStatus status,
             @Nullable ActorRole role, @Nullable Boolean telegramBound, @Nullable CityCode reviewCity, PageQuery page) {
-        String from = ACCOUNTS + USER_FILTER;
-        String sql = SUMMARY + from + " ORDER BY a.created_at DESC,a.id DESC LIMIT :limit OFFSET :offset";
-        List<AdminUserSummary> rows = userQuery(sql, q, status, role, telegramBound, reviewCity)
-                .param("limit", page.size()).param("offset", page.offset()).query((rs, row) -> summary(rs)).list();
-        long count = userQuery("SELECT count(*)" + from, q, status, role, telegramBound, reviewCity).query(Long.class).single();
-        return new PageResult<>(rows, page, count);
+        JdbcListQuery query = usersQuery(q, status, role, telegramBound, reviewCity);
+        List<AdminUserSummary> rows = query.page(SUMMARY, page).query((rs, row) -> summary(rs)).list();
+        return new PageResult<>(rows, page, query.count());
+    }
+
+    /** 治理摘要只暴露站内身份、权限及绑定状态；外部标识与邀请码仅可参与筛选。 */
+    public JdbcClient.StatementSpec exportUsers(@Nullable String q, @Nullable AccountStatus status,
+            @Nullable ActorRole role, @Nullable Boolean telegramBound, @Nullable CityCode reviewCity, int limit) {
+        return usersQuery(q, status, role, telegramBound, reviewCity).first("""
+                a.id AS user_id, a.username, a.display_name, a.status,
+                ARRAY_TO_STRING(ARRAY(SELECT r.role FROM user_role r WHERE r.user_id=a.id ORDER BY r.role), ',') AS roles,
+                e.id IS NOT NULL AS telegram_bound, a.version, a.created_at AS created_at_utc
+                """, limit);
     }
 
     /** 读取后台可见的绑定、授权及账号统计，找不到目标账号返回 404。 */
     public AdminUserDetail detail(UUID id) {
-        String sql = SUMMARY + """
+        String sql = "SELECT " + SUMMARY + """
                 ,a.avatar_url,a.modified_at,e.external_user_id,e.external_username,e.external_display_name,e.verified_at,
                 ARRAY(SELECT g.city_code::text FROM reviewer_city_grant g WHERE g.user_id=a.id ORDER BY g.city_code) AS cities,
                 (SELECT count(*) FROM user_session s WHERE s.user_id=a.id AND s.revoked_at IS NULL
@@ -125,29 +133,38 @@ public class AdminIdentityReader {
     /** 按双端账号名称或注册时使用的邀请码做字面子串检索，与明确的会员、状态条件取交集。 */
     public PageResult<AdminReferralEntry> referrals(@Nullable UUID inviter, @Nullable UUID invitee,
             @Nullable ReferralStatus status, @Nullable String q, PageQuery page) {
-        String columns = """
-                SELECT r.id,r.inviter_user_id,r.invitee_user_id,r.invite_code_used,r.status,r.created_at,r.qualified_at,
-                       inviter.username AS inviter_username, inviter.display_name AS inviter_display_name,
-                       invitee.username AS invitee_username, invitee.display_name AS invitee_display_name
-                """;
-        String sql = columns + REFERRALS + " ORDER BY r.created_at DESC,r.id DESC LIMIT :limit OFFSET :offset";
-        List<AdminReferralEntry> rows = referralQuery(sql, inviter, invitee, status, q)
-                .param("limit", page.size()).param("offset", page.offset()).query(AdminReferralEntry.class).list();
-        long count = referralQuery("SELECT count(*)" + REFERRALS, inviter, invitee, status, q).query(Long.class).single();
-        return new PageResult<>(rows, page, count);
+        JdbcListQuery query = referralsQuery(inviter, invitee, status, q);
+        List<AdminReferralEntry> rows = query.page("""
+                r.id,r.inviter_user_id,r.invitee_user_id,r.invite_code_used,r.status,r.created_at,r.qualified_at,
+                inviter.username AS inviter_username, inviter.display_name AS inviter_display_name,
+                invitee.username AS invitee_username, invitee.display_name AS invitee_display_name
+                """, page).query(AdminReferralEntry.class).list();
+        return new PageResult<>(rows, page, query.count());
     }
 
-    private JdbcClient.StatementSpec userQuery(String sql, @Nullable String q, @Nullable AccountStatus status,
+    /** 导出邀请双方的站内归属和资格变化时间。 */
+    public JdbcClient.StatementSpec exportReferrals(@Nullable UUID inviter, @Nullable UUID invitee,
+            @Nullable ReferralStatus status, @Nullable String q, int limit) {
+        return referralsQuery(inviter, invitee, status, q).first("""
+                r.id, r.inviter_user_id, inviter.username AS inviter_username, inviter.display_name AS inviter_display_name,
+                r.invitee_user_id, invitee.username AS invitee_username, invitee.display_name AS invitee_display_name,
+                r.status, r.created_at AS created_at_utc, r.qualified_at AS qualified_at_utc
+                """, limit);
+    }
+
+    private JdbcListQuery usersQuery(@Nullable String q, @Nullable AccountStatus status,
             @Nullable ActorRole role, @Nullable Boolean bound, @Nullable CityCode reviewCity) {
-        return jdbc.sql(sql).param("q", q == null ? null : q.strip()).param("bound", bound)
+        return new JdbcListQuery(ACCOUNTS + USER_FILTER, "a.created_at DESC,a.id DESC", sql -> jdbc.sql(sql)
+                .param("q", q == null ? null : q.strip()).param("bound", bound)
                 .param("city", reviewCity == null ? null : reviewCity.value())
-                .param("status", status == null ? null : status.name()).param("role", role == null ? null : role.name());
+                .param("status", status == null ? null : status.name()).param("role", role == null ? null : role.name()));
     }
 
-    private JdbcClient.StatementSpec referralQuery(String sql, @Nullable UUID inviter, @Nullable UUID invitee,
+    private JdbcListQuery referralsQuery(@Nullable UUID inviter, @Nullable UUID invitee,
             @Nullable ReferralStatus status, @Nullable String q) {
-        return jdbc.sql(sql).param("inviter", inviter).param("invitee", invitee).param("q", q == null ? null : q.strip())
-                .param("status", status == null ? null : status.name());
+        return new JdbcListQuery(REFERRALS, "r.created_at DESC,r.id DESC", sql -> jdbc.sql(sql)
+                .param("inviter", inviter).param("invitee", invitee).param("q", q == null ? null : q.strip())
+                .param("status", status == null ? null : status.name()));
     }
 
     private static AdminUserSummary summary(ResultSet rs) throws SQLException {

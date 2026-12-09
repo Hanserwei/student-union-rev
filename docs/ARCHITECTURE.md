@@ -447,7 +447,7 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 
 ## 后台运维与统计
 
-运维与统计接口位于 `/api/v1/admin` 下并要求 ADMIN 会话。管理端忽略 `X-City-Code`。支持分城的查询显式接收 `cityCode`，省略即查询全站。四个 POST 均校验 SPA CSRF，要求填写 1–500 字的非空白 `reason`，并以服务端请求标识关联 `admin_audit_log`。分页复用零基页号、默认 20 条、最多 100 条和最大偏移 10,000 的契约。
+运维与统计接口位于 `/api/v1/admin` 下并要求 ADMIN 会话。管理端忽略 `X-City-Code`。支持分城的查询显式接收 `cityCode`，省略即查询全站。运维 POST 均校验 SPA CSRF，要求填写 1–500 字的非空白 `reason`，并以服务端请求标识关联 `admin_audit_log`。分页复用零基页号、默认 20 条、最多 100 条和最大偏移 10,000 的契约。
 
 ### 私有凭证的访问与销毁
 
@@ -463,9 +463,35 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 
 `shared.system` 直接从发布表查询投递元数据。列表和重投回执均显式选择发布 ID、监听器、事件类型、状态、发布时间、最近重投时间和尝试次数。事件正文可能包含消费者专用的业务信息，仅框架投递路径需要反序列化。健康统计将超过五分钟仍无进展的 PUBLISHED、RESUBMITTED 记录标为积压，以最近重投时间或初次发布时间为起点。完成量按过去 24 小时的 UTC 完成时间计算。
 
-单条重投先检查记录存在且仍未完成，遇到 PROCESSING 返回 409，防止正在执行的监听器再收到同一请求。已处于 RESUBMITTED 的记录由框架继续处理，人工重复认领同样返回 409。批量重投按原始发布时间筛选 FAILED，使用发布时间及 UUID 升序选择最多 100 条。手工重投通过 Spring Modulith 2.2 的 `EventPublicationRegistry.processIncompletePublications` 筛选并认领选定的发布，允许恢复仍为 PUBLISHED 的单条记录。事务事件监听器按原标识接收发布，缺失的监听器由注册表按失败策略处理。业务消费者以原业务键去重。注册表在筛选前加载未完成发布集合，100 条上限约束每批认领量。
+单条重投先检查记录存在且仍未完成，遇到 PROCESSING 返回 409，防止正在执行的监听器再收到同一请求。已处于 RESUBMITTED 的记录由框架继续处理，人工重复认领同样返回 409。按时间重投通过 `/resubmit-failed` 依据原始发布时间筛选 FAILED，使用发布时间及 UUID 升序选择最多 100 条。手工重投通过 Spring Modulith 2.2 的 `EventPublicationRegistry.processIncompletePublications` 筛选并认领选定的发布，允许恢复仍为 PUBLISHED 的单条记录。事务事件监听器按原标识接收发布，缺失的监听器由注册表按失败策略处理。业务消费者以原业务键去重。注册表在筛选前加载未完成发布集合，100 条上限约束每批认领量。
 
-每次认领在短事务内持锁复核状态与尝试次数，行锁在调用监听器前释放。无法解码的载荷保持原状态，单条返回 409，批量跳过。批量响应中的 `matchedCount` 为本批选中的条数，`resubmittedCount` 为框架实际接受数，`hasMore` 表示选取时发现了第 101 条候选。消费者实际完成时间可晚于运维回执。单条与批量操作分别独立记录 `MODULITH_EVENT_RESUBMITTED` 和 `MODULITH_FAILED_EVENTS_RESUBMITTED`。
+每次认领在短事务内持锁复核状态与尝试次数，行锁在调用监听器前释放。无法解码的载荷保持原状态，单条返回 409，批量跳过。批量响应中的 `matchedCount` 为本批选中的条数，`resubmittedCount` 为框架实际接受数，`hasMore` 表示选取时发现了第 101 条候选。消费者实际完成时间可晚于运维回执。单条与按时间重投分别独立记录 `MODULITH_EVENT_RESUBMITTED` 和 `MODULITH_FAILED_EVENTS_RESUBMITTED`。
+
+### 勾选任务与发布记录
+
+管理员可向 `POST /api/v1/admin/media/jobs/batch-retry` 提交 `reason` 和 `jobIds`，或向 `POST /api/v1/admin/system/events/batch-resubmit` 提交 `reason` 和 `publicationIds`。原因须为 1–500 个字符且含非空白字符。每个列表接受 1–100 个互不重复的非空 UUID。请求级校验失败返回 400，整个批次均未执行。
+
+`shared.batch` 按提交顺序逐项调用已有的单条服务。任务状态、保留期和销毁标记在原有的资产锁与任务锁下复核。事件单项沿用框架短事务认领，在调用监听器前释放行锁。已完结、PROCESSING、RESUBMITTED 或载荷不可解码的发布得到单项 `CONFLICT`，缺失目标得到 `RESOURCE_NOT_FOUND`。其他勾选项继续执行。批次返回 HTTP 200 和 `BatchOperationResult`，各项的 `version` 为空。成功项分别沿用 `MEDIA_JOB_RETRIED` 或 `MODULITH_EVENT_RESUBMITTED` 审计，操作者、原因及请求号可用于核对本次操作。
+
+### 管理台账 CSV 下载
+
+下表路径均相对 `/api/v1/admin`，使用 GET 和 ADMIN 会话。筛选条件与对应 JSON 列表相同，CSV 按列表的稳定顺序导出全部匹配项。时间范围沿用左闭右开区间，日榜保留全榜名次。
+
+| 路径 | 筛选条件 | 导出内容 |
+| --- | --- | --- |
+| `/audit-logs/export` | actorUserId、module、action、targetType、targetId、cityCode、from、to | 操作者、角色、动作、目标、城市、traceId 与发生时刻 |
+| `/media/audit-logs/export` | assetId、reportId、actorUserId、cityCode、action、granted、from、to | 凭证与报告标识、操作者、授权决定、城市、traceId 与发生时刻 |
+| `/referrals/export` | inviterUserId、inviteeUserId、status、q | 邀请双方站内标识、用户名、昵称、资格状态、创建和生效时刻 |
+| `/auctions/qualifications/export` | userId、auctionId、qualificationCode、q | 中标会员、场次、资格及授予时刻 |
+| `/incentives/rankings/{statDate}/export` | UTC 路径日期 statDate、关键词 q | 实时榜或已结算成绩中的统计日、会员、全榜名次、发言数和奖励积分 |
+| `/users/export` | q、status、role、telegramBound、reviewCityCode | 站内账号标识、用户名、昵称、治理状态、角色、绑定标志、版本及注册时刻 |
+| `/listings/export` | cityCode、districtId、publishStatus、complianceStatus、availabilityStatus、q | 档案标识、城市、行政区、编号、花名、营业和核验发布状态、版本及修改时刻 |
+
+各模块用参数化 SQL 与列表共享筛选和排序，单独列出下载字段。审计自由文本和详情、会话与认领令牌、密码摘要、私有对象键和联系渠道均排除在导出投影外。查询条件可能包含外部账号标识等敏感值，导出审计仅记录服务端台账标识与非负整数 `exportedCount`。
+
+`shared.export` 在可重复读快照中通过 JDBC 游标逐行编码，SQL 最多取 10,001 条。遇到第 10,001 行时，在发送附件头之前返回 HTTP 400 `BUSINESS_ERROR` 并提示缩小筛选范围。文件使用 UTF-8 BOM、逗号、双引号转义和 CRLF 行尾。以公式符号或制表、回车、换行开头的文本加单引号，数值列保持可计算。时间戳列后缀为 `_utc`，使用 ISO-8601 的 UTC `Z` 格式，统计日使用 UTC 日期 `YYYY-MM-DD`。
+
+服务端将白名单数据流式写入随请求关闭并删除的临时文件。生成完成后，短事务写入一条 `ADMIN_CSV_EXPORTED` 审计，再将文件流式写入 HTTP 响应。审计含义为服务端已生成并放行该份附件。空结果包含表头并记零行。响应使用 `text/csv; charset=UTF-8`、带文件名的 `Content-Disposition: attachment`、`Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。下载传输期间数据库连接已释放。
 
 ### 工作台统计与索引
 
@@ -481,12 +507,14 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 | --- | --- | --- |
 | GET | `/media/jobs` | 按 status、cityCode、assetId 筛选，最近更新的任务在前 |
 | POST | `/media/jobs/{jobId}/retry` | 以 reason 重置失败任务，返回更新后的摘要 |
+| POST | `/media/jobs/batch-retry` | 重试 jobIds 勾选的失败任务，逐项返回回执 |
 | GET | `/media/audit-logs` | 按 assetId、reportId、actorUserId、cityCode、action、granted 和 [from, to) 筛选，最近访问在前 |
 | POST | `/media/maintenance/purge-expired` | limit 默认 50、范围 1–200，includeOrphans 默认 true，返回两类实际销毁数及剩余提示 |
 | GET | `/media/stats` | 按可选 cityCode 汇总等待、处理中和失败任务、两类待销毁资产、过去 24 小时的拒绝访问 |
 | GET | `/system/events/incomplete` | 按 status、eventType、listenerId 精确筛选，最早发布的事件在前 |
 | GET | `/system/events/stats` | 未完成、失败、处理中、停滞和过去 24 小时完成量 |
 | POST | `/system/events/{publicationId}/resubmit` | 以 reason 重投一条发布，返回最新元数据快照 |
+| POST | `/system/events/batch-resubmit` | 重投 publicationIds 勾选的发布记录，逐项返回回执 |
 | POST | `/system/events/resubmit-failed` | olderThanSeconds 默认 0、范围 0–86400，返回 matchedCount、resubmittedCount 和 hasMore |
 | GET | `/regions/stats` | 城市与行政区总数及启用数 |
 | GET | `/listings/stats` | 按可选 cityCode 汇总档案发布、合规、营业状态及已发布专区 |

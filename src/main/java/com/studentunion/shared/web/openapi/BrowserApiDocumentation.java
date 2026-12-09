@@ -21,6 +21,8 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import org.springframework.http.HttpStatus;
 
+import com.studentunion.shared.export.AdminExportResponses;
+
 /** 公开读、登录读、带 CSRF 的写操作各有独立的客户端认证要求。 */
 final class BrowserApiDocumentation {
     private static final String SESSION = "MemberSession";
@@ -60,6 +62,9 @@ final class BrowserApiDocumentation {
                 content.put("application/json", content.remove("*/*"));
             }
         });
+        if (method == HttpMethod.GET && path.startsWith("/api/v1/admin/") && path.endsWith("/export")) {
+            documentCsvDownload(operation);
+        }
         if (method == HttpMethod.GET && path.startsWith("/api/v1/review/")
                 && (path.endsWith("/real-shots/{mediaId}/{variant}") || path.endsWith("/evidences/{assetId}/content"))) {
             documentFileRead(operation, "no-store", "已授权的文件片段");
@@ -143,6 +148,17 @@ final class BrowserApiDocumentation {
         String order = "batchSettleAdminRankings".equals(operation.getOperationId()) ? "UTC 日期升序" : "请求顺序";
         ok.setDescription("按" + order + "返回每项目标的提交结果，含失败项时仍返回 200。");
         return true;
+    }
+
+    /** CSV 由 Servlet 流直接写出，显式描述附件媒体类型及成功响应头。 */
+    private static void documentCsvDownload(Operation operation) {
+        operation.getResponses().addApiResponse("200", new ApiResponse()
+                .description("带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。")
+                .content(new Content().addMediaType(AdminExportResponses.CSV,
+                        new MediaType().schema(new StringSchema().format("binary"))))
+                .addHeaderObject("Content-Disposition", new Header().description("附件及台账文件名").schema(new StringSchema()))
+                .addHeaderObject("Cache-Control", new Header().schema(new StringSchema().example("no-store")))
+                .addHeaderObject("X-Content-Type-Options", new Header().schema(new StringSchema().example("nosniff"))));
     }
 
     /** MVC 根据 Range 返回完整资源或字节区间，两种响应共用端点实际声明的媒体类型。 */

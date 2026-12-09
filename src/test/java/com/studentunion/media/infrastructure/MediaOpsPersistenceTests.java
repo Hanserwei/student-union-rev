@@ -14,6 +14,7 @@ import com.studentunion.media.application.ReviewEvidenceUpload;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.security.OpaqueTokens;
 
+import static com.studentunion.shared.web.trace.RequestIdFilter.REQUEST_ID_HEADER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -50,6 +51,38 @@ class MediaOpsPersistenceTests extends MediaOpsFixture {
         assertThat(jdbc.sql("SELECT status FROM media_processing_job WHERE id=?")
                 .param(jobId).query(String.class).single()).isEqualTo("SUCCEEDED");
         assertThat(preview(upload)).isRegularFile();
+    }
+
+    @Test
+    @DisplayName("勾选重试只恢复有效失败任务，冲突和缺失项保留原状且只为成功项记审计")
+    void retriesSelectedJobs() throws Exception {
+        UUID pending = job(upload(CD));
+        ReviewEvidenceUpload expired = upload(CD);
+        UUID expiredJob = job(expired);
+        failJob(expiredJob);
+        expire(expired);
+        UUID valid = job(upload(CD));
+        failJob(valid);
+        UUID untouched = job(upload(CD));
+        failJob(untouched);
+        String request = """
+                {"reason":"勾选重试","jobIds":["%s","%s","%s","%s"]}
+                """.formatted(pending, UUID.randomUUID(), valid, expiredJob);
+
+        String trace = write("/jobs/batch-retry", request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.succeededCount").value(1)).andExpect(jsonPath("$.failedCount").value(3))
+                .andExpect(jsonPath("$.items[0].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.items[1].errorCode").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.items[2].status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.items[3].errorCode").value("CONFLICT"))
+                .andReturn().getResponse().getHeader(REQUEST_ID_HEADER);
+
+        assertThat(jdbc.sql("SELECT id FROM media_processing_job WHERE status='FAILED'").query(UUID.class).list())
+                .containsExactlyInAnyOrder(expiredJob, untouched);
+        assertThat(jdbc.sql("SELECT status FROM media_processing_job WHERE id=? AND attempts=0").param(valid)
+                .query(String.class).single()).isEqualTo("PENDING");
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action='MEDIA_JOB_RETRIED'")
+                .param(trace).query(String.class).list()).containsExactly(valid.toString());
     }
 
     @ParameterizedTest
