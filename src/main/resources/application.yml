@@ -6,8 +6,8 @@ spring:
       enabled: true
   servlet:
     multipart:
-      max-file-size: ${APP_MULTIPART_MAX_FILE_SIZE:50MB}
-      max-request-size: ${APP_MEDIA_MAX_REQUEST_SIZE:61MB}
+      max-file-size: ${APP_MULTIPART_MAX_FILE_SIZE:${APP_TRANSFER_MAX_UPLOAD_SIZE:512MB}}
+      max-request-size: ${APP_MULTIPART_MAX_REQUEST_SIZE:${APP_MEDIA_MAX_REQUEST_SIZE:520MB}}
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -22,6 +22,8 @@ spring:
 app:
   default-city: ${APP_DEFAULT_CITY:cd}
   city-domains: {}
+  transfer:
+    max-upload-size: ${APP_TRANSFER_MAX_UPLOAD_SIZE:512MB}
   media:
     public-storage:
       provider: ${PUBLIC_STORAGE_PROVIDER:local}

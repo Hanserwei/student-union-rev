@@ -15,6 +15,6 @@ import com.studentunion.shared.export.writer.ExportWriter;
  */
 @Validated
 @ConfigurationProperties("app.export")
-record ExportProperties(
+public record ExportProperties(
         @DefaultValue("10000") @Min(1) @Max(Integer.MAX_VALUE - 1) int syncMaxRows,
         @DefaultValue("500000") @Min(2) @Max(ExportWriter.XLSX_MAX_ROWS) int maxRowsPerSheet) {}

@@ -2,6 +2,7 @@
 /var/private-review-evidence/
 /var/private/member-gallery/
 /var/public-media/
+/var/data-transfer/
 /.idea/
 /.vscode/
 *.iml

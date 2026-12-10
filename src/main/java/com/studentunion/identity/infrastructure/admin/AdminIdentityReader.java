@@ -36,9 +36,7 @@ import com.studentunion.shared.jdbc.JdbcListQuery;
 @Repository
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AdminIdentityReader {
-    private static final String ACCOUNTS = """
-             FROM user_account a LEFT JOIN external_identity e ON e.user_id = a.id AND e.provider = 'TELEGRAM'
-            """;
+    private static final String ACCOUNTS = UserExportProvider.ACCOUNTS;
     private static final String USER_FILTER = """
              WHERE (CAST(:status AS text) IS NULL OR a.status = :status)
                AND (CAST(:bound AS boolean) IS NULL OR (e.id IS NOT NULL) = :bound)
@@ -108,11 +106,7 @@ public class AdminIdentityReader {
     /** 治理摘要只暴露站内身份、权限及绑定状态；外部标识与邀请码仅可参与筛选。 */
     public JdbcClient.StatementSpec exportUsers(@Nullable String q, @Nullable AccountStatus status,
             @Nullable ActorRole role, @Nullable Boolean telegramBound, @Nullable CityCode reviewCity, int limit) {
-        return usersQuery(q, status, role, telegramBound, reviewCity).first("""
-                a.id AS user_id, a.username, a.display_name, a.status,
-                ARRAY_TO_STRING(ARRAY(SELECT r.role FROM user_role r WHERE r.user_id = a.id ORDER BY r.role), ',') AS roles,
-                e.id IS NOT NULL AS telegram_bound, a.version, a.created_at AS created_at_utc
-                """, limit);
+        return usersQuery(q, status, role, telegramBound, reviewCity).first(UserExportProvider.COLUMNS, limit);
     }
 
     /** 读取后台可见的绑定、授权及账号统计，找不到目标账号返回 404。 */

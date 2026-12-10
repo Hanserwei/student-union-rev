@@ -68,6 +68,17 @@ final class BrowserApiDocumentation {
         if (method == HttpMethod.GET && path.startsWith("/api/v1/admin/") && path.endsWith("/export")) {
             documentExportDownload(operation);
         }
+        if (path.startsWith("/api/v1/admin/data-transfer/jobs/")) {
+            if (method == HttpMethod.GET && (path.endsWith("/result") || path.endsWith("/errors"))) {
+                documentTransferDownload(operation, path.endsWith("/result"));
+            } else if (method == HttpMethod.POST && !path.endsWith("/cancel")) {
+                problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
+                if (path.contains("/imports/")) {
+                    operation.getRequestBody().setRequired(true);
+                    problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+                }
+            }
+        }
         if (method == HttpMethod.GET && path.startsWith("/api/v1/review/")
                 && (path.endsWith("/real-shots/{mediaId}/{variant}")
                         || path.endsWith("/evidences/{assetId}/content"))) {
@@ -172,6 +183,19 @@ final class BrowserApiDocumentation {
                 .content(new Content().addMediaType(AdminExportResponses.CSV, binary)
                         .addMediaType(AdminExportResponses.XLSX, binary))
                 .addHeaderObject("Content-Disposition", new Header().description("附件及台账文件名").schema(new StringSchema()))
+                .addHeaderObject("Cache-Control", new Header().schema(new StringSchema().example("no-store")))
+                .addHeaderObject("X-Content-Type-Options", new Header().schema(new StringSchema().example("nosniff"))));
+    }
+
+    /** 任务成品按提交格式返回，导入回执始终为可分表的工作簿。 */
+    private static void documentTransferDownload(Operation operation, boolean result) {
+        var binary = new MediaType().schema(new StringSchema().format("binary"));
+        var types = new Content().addMediaType(AdminExportResponses.XLSX, binary);
+        if (result)
+            types.addMediaType(AdminExportResponses.CSV, binary);
+        operation.getResponses().addApiResponse("200", new ApiResponse().description("已授权的任务附件")
+                .content(types)
+                .addHeaderObject("Content-Disposition", new Header().schema(new StringSchema()))
                 .addHeaderObject("Cache-Control", new Header().schema(new StringSchema().example("no-store")))
                 .addHeaderObject("X-Content-Type-Options", new Header().schema(new StringSchema().example("nosniff"))));
     }

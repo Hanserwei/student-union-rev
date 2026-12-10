@@ -41,10 +41,7 @@ public class AdminAuditQueryService {
 
     /** 仅导出可追溯标识和操作元数据。自由文本原因与结构化详情留在审计详情中。 */
     public JdbcClient.StatementSpec export(AdminAuditFilter filter, int limit) {
-        return filtered(filter).first("""
-                id, actor_user_id, array_to_string(actor_roles, ',') AS actor_roles, module, action,
-                target_type, target_id, city_code, trace_id, occurred_at AS occurred_at_utc
-                """, limit);
+        return filtered(filter).first(AuditLogExportProvider.COLUMNS, limit);
     }
 
     private JdbcListQuery filtered(AdminAuditFilter filter) {
@@ -75,9 +72,9 @@ public class AdminAuditQueryService {
                        coalesce(array_agg(DISTINCT target_type ORDER BY target_type), '{}') AS target_types
                 FROM admin_audit_log
                 """).query((row, index) -> new AdminAuditFacets(
-                        List.of((String[]) row.getArray("modules").getArray()),
-                        List.of((String[]) row.getArray("actions").getArray()),
-                        List.of((String[]) row.getArray("target_types").getArray()))).single();
+                List.of((String[]) row.getArray("modules").getArray()),
+                List.of((String[]) row.getArray("actions").getArray()),
+                List.of((String[]) row.getArray("target_types").getArray()))).single();
     }
 
     private static void condition(StringBuilder where, Map<String, Object> bindings, String column,
@@ -91,7 +88,8 @@ public class AdminAuditQueryService {
     private AdminAuditRecord read(ResultSet row, int index) throws SQLException {
         return new AdminAuditRecord(row.getObject("id", UUID.class), row.getObject("actor_user_id", UUID.class),
                 List.of((String[]) row.getArray("actor_roles").getArray()), row.getString("module"),
-                row.getString("action"), row.getString("target_type"), row.getString("target_id"), row.getString("city_code"),
+                row.getString("action"), row.getString("target_type"), row.getString("target_id"),
+                row.getString("city_code"),
                 row.getString("reason"), json.readTree(row.getString("detail_json")), row.getString("trace_id"),
                 row.getTimestamp("occurred_at").toInstant());
     }

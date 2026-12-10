@@ -495,6 +495,43 @@ CSV 响应使用 `text/csv; charset=UTF-8`，保留 UTF-8 BOM、逗号、双引�
 
 服务端将附件流式写入随请求关闭并删除的临时文件。文件生成后，短事务记录审计，再将文件发送至客户端。两种格式沿用审计动作 `ADMIN_CSV_EXPORTED` 和目标类型 `CSV_EXPORT`，以便按历史条件查询。目标标识为服务端台账名，详情只含小写 `format` 和实际数据行数 `exportedCount`，空结果记零行。响应均带 `Content-Disposition: attachment`、`Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。下载传输期间数据库连接已释放。
 
+### 异步导入导出任务中心
+
+管理端任务根路径为 `/api/v1/admin/data-transfer/jobs`。提交和取消均要求 ADMIN 会话、SPA CSRF，并在同一事务写入 `admin_audit_log`。创建请求返回 HTTP 202 和待执行任务，`id` 可用于轮询详情。
+
+| 方法与相对路径 | 用途 |
+| --- | --- |
+| `POST /exports` | JSON 示例 `{"dataset":"audit-logs","format":"XLSX","readStrategy":"KEYSET"}`。也支持 `users`，可用 `from`、`to` 筛选发生或创建时刻的 UTC 半开区间 |
+| `POST /imports/speech-samples` | multipart 文件字段 `file`，支持 UTF-8 CSV（可带 BOM）和 XLSX。查询参数 `writeStrategy` 可覆盖默认批写策略 |
+| `GET` 根路径 | 按 `status`、`createdBy` 和零基 `page`、`size` 分页 |
+| `GET /{id}` | 查看状态、行数、版本、耗时、附件可用性及提交请求的追踪标识 |
+| `POST /{id}/cancel` | 提交 `{"expectedVersion":1}`。版本过时或任务已结束返回 409。后台计数更新保留当前生命周期版本 |
+| `GET /{id}/result`、`GET /{id}/errors` | 流式下载已完成的成品或 XLSX 错误回执。附件过期或缺失返回 404 |
+
+发言导入的每张工作表均从同样的四列表头开始。Telegram 大整数标识在 Excel 中应使用文本格式，以保留完整精度。CSV 示例使用 ISO 日期与 UTC 时刻。
+
+```csv
+telegramUserId,statDate,messageCount,sampledAt
+123456789,2026-01-01,42,2026-01-01T12:00:00Z
+```
+
+采样按有效 Telegram 绑定解析会员，批量获取统计日共享锁并复核日结状态。相同会员和日期保留最新采样，同一数据库微秒内保留先到值。旧值重放计入已处理行。非法值、无有效绑定和已结算日期进入错误表，每行保留工作表序号、原行号、输入列和中文原因。错误行允许其他有效行继续提交，任务可处于 `SUCCEEDED` 且 `failedRows > 0`。取消或整体失败后，先前成功提交的批次及计数保留。每批业务数据和进度在同一个事务提交；取消先提交时，在途批次整体回滚。
+
+`shared.transfer` 仅发现注册为 Bean 的 `LargeExportProvider` 和 `LargeImportHandler`。审计与身份模块分别提供白名单投影，激励模块提供发言写入策略。导出和错误回执共用同步下载的单元格净化、UTC 表示和 XLSX 自动分表逻辑。
+
+| 配置项（前缀 `app.transfer.`） | 默认值 | 含义 |
+| --- | --- | --- |
+| `read-strategy`、`fetch-size` | `KEYSET`、2,000 | KEYSET 每页按时间和 UUID 倒序续读，释放连接后编码，各页反映各自的提交快照。CURSOR 使用独立只读连接、关闭自动提交，以服务端游标读取单一快照 |
+| `write-strategy`、`batch-size` | `JDBC_BATCH`、2,000 | JDBC 批写或 `PG_UNNEST` 类型数组单语句写入，共用主键排序及带采样时刻条件的 UPSERT |
+| `progress-interval` | 10,000 | 导出每达到指定行数持久化进度，导入每个已提交批次更新。完整读取结束后确定 `totalRows` |
+| `export-concurrency`、`import-concurrency` | 2、1 | 独立执行器的工作槽数，导入接收亦设独立限额。调整时给 HTTP、控制事务及日结保留连接 |
+| `queue-capacity`、`poll-interval` | 4、1s | 每个方向的额外等待名额及队列领取周期，配额满返回 503 |
+| `work-directory` | `var/data-transfer` | 使用服务账号独占的 `0700` 私有目录，路径须为真实目录。上传原件、共享字符串索引和 XLSX 临时文件均放入任务专属子目录 |
+| `retention`、`cleanup-interval` | 24h、15m | 完成后附件可下载的时长及文件清扫周期。到期立即停止下载，数据库保留任务历史 |
+| `max-upload-size` | 512MB | 单个导入文件上限。部署可通过 `APP_TRANSFER_MAX_UPLOAD_SIZE` 设置，并协调 `APP_MULTIPART_MAX_FILE_SIZE`、`APP_MULTIPART_MAX_REQUEST_SIZE` 及入口代理的请求体上限 |
+
+一个数据库的所有服务实例须访问同一持久工作目录，文件系统须支持进程间文件锁。取得工作卷锁的调度器恢复等待队列，将中断的运行任务标记为失败并保留已提交计数。下载只根据受控任务标识及格式打开固定文件，拒绝符号链接，返回 `Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。
+
 ### 工作台统计与索引
 
 六个业务工作台各自在本模块的只读事务中以单条 SQL 汇总，前端可独立刷新每个工作台。时间窗口使用注入的 UTC 时钟。地区分别统计城市与行政区的启用状态。档案按管理端可见的全部生命周期状态统计，合法但没有匹配数据的城市返回零。指定城市的 CMS 统计包括该城及全站通知与 FAQ，公告和娱乐按该城归属计算。通知与激励活动使用左闭右开的生效窗口。用户角色、绑定和邀请分别聚合，避免同一账号重复计数。未结算发言日按有采样、已结束且缺失结算记录的 UTC 自然日去重。竞拍在实际截止瞬间即计入待交割，冻结积分只累计 HELD 持仓。

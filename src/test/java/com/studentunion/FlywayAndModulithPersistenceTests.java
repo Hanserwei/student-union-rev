@@ -170,29 +170,37 @@ class FlywayAndModulithPersistenceTests {
     @DisplayName("空的最高出价与公开封面通过 OpenAPI 3.1 null 联合类型表示")
     void documentsNullableProperties() {
         client().get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
-                .jsonPath("$.components.schemas.AuctionCard.properties.highestBidAmount.anyOf[1].type").isEqualTo("null")
+                .jsonPath("$.components.schemas.AuctionCard.properties.highestBidAmount.anyOf[1].type")
+                .isEqualTo("null")
                 .jsonPath("$.components.schemas.AuctionCard.properties.coverUrl.anyOf[1].type").isEqualTo("null");
     }
 
     @Test
-    @DisplayName("V1 至 V19 顺序执行并建立发布、浏览、会话、凭证、资金与运维索引")
+    @DisplayName("V1 至 V20 顺序执行并建立业务、任务与运维索引")
     void migratesEventPublicationSchema() {
-        assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
+        assertThat(jdbc
+                .sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
                 .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-                        "11", "12", "13", "14", "15", "16", "17", "18", "19");
+                        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
-                .query(String.class).list()).contains("event_publication_serialized_event_hash_idx",
+                .query(String.class).list()).contains("transfer_job_creator_idx", "transfer_job_status_idx",
+                        "transfer_job_created_idx",
+                        "event_publication_serialized_event_hash_idx",
                         "event_publication_by_completion_date_idx", "district_city_enabled_order_idx",
                         "listing_city_district_time_idx", "listing_city_price_idx", "listing_tag_reverse_idx",
-                        "site_notice_active_idx", "announcement_feed_idx", "faq_public_idx", "entertainment_channel_idx",
+                        "site_notice_active_idx", "announcement_feed_idx", "faq_public_idx",
+                        "entertainment_channel_idx",
                         "user_account_username_lower_idx", "user_session_validity_idx", "user_favorite_recent_idx",
-                        "user_referral_status_idx", "reviewer_city_grant_city_user_idx", "media_asset_owner_idx", "media_asset_processing_idx",
+                        "user_referral_status_idx", "reviewer_city_grant_city_user_idx", "media_asset_owner_idx",
+                        "media_asset_processing_idx",
                         "media_asset_orphan_idx", "report_public_listing_idx", "report_author_idx",
                         "points_ledger_user_time_idx", "reputation_event_user_time_idx", "speech_daily_stat_order_idx",
                         "speech_daily_ranking_user_idx", "auction_session_due_idx", "auction_bid_board_idx",
-                        "auction_participant_state_idx", "admin_audit_time_idx", "admin_audit_target_idx", "admin_audit_actor_idx",
-                        "media_access_audit_time_idx", "media_access_audit_report_time_idx", "media_access_audit_actor_time_idx",
+                        "auction_participant_state_idx", "admin_audit_time_idx", "admin_audit_target_idx",
+                        "admin_audit_actor_idx",
+                        "media_access_audit_time_idx", "media_access_audit_report_time_idx",
+                        "media_access_audit_actor_time_idx",
                         "media_asset_orphan_purge_idx", "event_publication_incomplete_time_idx");
     }
 
@@ -203,7 +211,8 @@ class FlywayAndModulithPersistenceTests {
                 SELECT column_name FROM information_schema.columns
                 WHERE table_schema=current_schema() AND table_name='identity_admin_member_directory'
                 ORDER BY ordinal_position
-                """).query(String.class).list()).containsExactly("user_id", "username", "display_name", "active_telegram_member");
+                """).query(String.class).list()).containsExactly("user_id", "username", "display_name",
+                "active_telegram_member");
         assertThat(jdbc.sql("""
                 SELECT is_updatable FROM information_schema.views
                 WHERE table_schema=current_schema() AND table_name='identity_admin_member_directory'
@@ -233,7 +242,8 @@ class FlywayAndModulithPersistenceTests {
         TargetEventPublication publication = publications.create(TargetEventPublication.of(event, target, now));
         UUID id = publication.getIdentifier();
 
-        TargetEventPublication incomplete = publications.findIncompletePublicationsByEventAndTargetIdentifier(event, target)
+        TargetEventPublication incomplete = publications
+                .findIncompletePublicationsByEventAndTargetIdentifier(event, target)
                 .orElseThrow();
         assertThat(incomplete.getEvent()).isEqualTo(event);
         assertThat(incomplete.getStatus()).isEqualTo(Status.PUBLISHED);

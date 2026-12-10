@@ -3,6 +3,7 @@ package com.studentunion.incentive.infrastructure.ranking;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 /** 持久化发言榜的日快照；调用方须在同一事务中持有日期锁直至结算完成。 */
@@ -28,6 +30,16 @@ public class SpeechRankingStore {
     public void lockForSync(LocalDate date) {
         jdbc.sql("SELECT pg_advisory_xact_lock_shared(19544, CAST(:day AS integer))")
                 .param("day", Math.toIntExact(date.toEpochDay())).query((rs, row) -> true).single();
+    }
+
+    /** 批量同步按日期升序获取同一组共享锁，随后用新语句快照识别已经完成日结的日期。 */
+    public Set<LocalDate> lockAndFindClosed(Collection<LocalDate> dates) {
+        jdbc.sql("""
+                SELECT pg_advisory_xact_lock_shared(19544, day - DATE '1970-01-01')
+                FROM (SELECT unnest(CAST(? AS date[])) AS day ORDER BY day) ordered
+                """).param(new SqlArrayValue("date", dates.toArray())).query((rs, n) -> true).list();
+        return Set.copyOf(jdbc.sql("SELECT stat_date FROM speech_settlement_day WHERE stat_date IN (:dates)")
+                .param("dates", dates).query(LocalDate.class).list());
     }
 
     /** 结算获取同一日期的排他事务锁，空榜及尚无统计行的日期也受保护。 */
@@ -50,7 +62,8 @@ public class SpeechRankingStore {
 
     /** 未完成日结时仍可展示已采集发言数，不提前发放或估算奖励。 */
     public Map<LocalDate, Integer> sampledCounts(UUID owner, LocalDate start, LocalDate endExclusive) {
-        return jdbc.sql("SELECT stat_date,message_count FROM speech_daily_stat WHERE user_id=? AND stat_date>=? AND stat_date<?")
+        return jdbc.sql(
+                "SELECT stat_date,message_count FROM speech_daily_stat WHERE user_id=? AND stat_date>=? AND stat_date<?")
                 .params(owner, start, endExclusive).query(rs -> {
                     Map<LocalDate, Integer> counts = new HashMap<>();
                     while (rs.next()) {
@@ -62,12 +75,8 @@ public class SpeechRankingStore {
 
     /** 小时数据是来源系统的日累计快照，迟到或重复的旧快照不能覆盖新值。 */
     public void sync(LocalDate date, UUID user, int count, Instant sampledAt) {
-        jdbc.sql("""
-                INSERT INTO speech_daily_stat(stat_date, user_id, message_count, synced_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT (stat_date, user_id) DO UPDATE SET
-                  message_count=excluded.message_count, synced_at=excluded.synced_at
-                WHERE speech_daily_stat.synced_at < excluded.synced_at
-                """).param(date).param(user).param(count).param(Timestamp.from(sampledAt)).update();
+        jdbc.sql(SpeechBatchWriter.UPSERT).param(date).param(user).param(count).param(Timestamp.from(sampledAt))
+                .update();
     }
 
     /** 组合主键可直接判断本人是否有采样；缺席的会员无需扫描当日排名。 */

@@ -3,7 +3,6 @@ package com.studentunion.incentive.application.ranking;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.identity.PublicAuthorSummary;
 import com.studentunion.identity.UserProfileLookup;
 import com.studentunion.incentive.application.reward.IncentiveRewards;
+import com.studentunion.incentive.domain.SpeechObservation;
 import com.studentunion.incentive.infrastructure.ranking.SpeechRank;
 import com.studentunion.incentive.infrastructure.ranking.SpeechRankingStore;
 import com.studentunion.shared.error.BusinessException;
@@ -45,12 +45,10 @@ public class SpeechRankingService {
      */
     @Transactional
     public void syncHourly(LocalDate statDate, UUID userId, int messageCount, Instant sampledAt) {
-        if (messageCount < 0 || sampledAt.isBefore(statDate.atStartOfDay(ZoneOffset.UTC).toInstant())
-                || sampledAt.isAfter(clock.instant())) {
-            throw new BusinessException("发言统计须使用非负的累计数和已经到达的统计时间");
-        }
+        new SpeechObservation(statDate, messageCount, sampledAt).validate(clock.instant());
         store.lockForSync(statDate);
-        if (!store.isClosed(statDate) && profiles.findPublicAuthor(userId).filter(PublicAuthorSummary::telegramBound).isPresent()) {
+        if (!store.isClosed(statDate)
+                && profiles.findPublicAuthor(userId).filter(PublicAuthorSummary::telegramBound).isPresent()) {
             store.sync(statDate, userId, messageCount, sampledAt);
         }
     }

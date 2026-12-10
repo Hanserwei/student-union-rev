@@ -1,5 +1,9 @@
 package com.studentunion.identity.infrastructure;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,9 +23,21 @@ class JdbcTelegramMemberLookup implements TelegramMemberLookup {
 
     @Override
     public Optional<UUID> activeMemberId(long telegramUserId) {
+        return Optional.ofNullable(activeMemberIds(List.of(telegramUserId)).get(telegramUserId));
+    }
+
+    @Override
+    public Map<Long, UUID> activeMemberIds(Collection<Long> telegramUserIds) {
+        if (telegramUserIds.isEmpty())
+            return Map.of();
         return jdbc.sql("""
-                SELECT e.user_id FROM external_identity e JOIN user_account a ON a.id=e.user_id
-                WHERE e.provider='TELEGRAM' AND e.external_user_id=? AND a.status='ACTIVE'
-                """).param(Long.toString(telegramUserId)).query(UUID.class).optional();
+                SELECT e.external_user_id, e.user_id FROM external_identity e JOIN user_account a ON a.id = e.user_id
+                WHERE e.provider = 'TELEGRAM' AND e.external_user_id IN (:ids) AND a.status = 'ACTIVE'
+                """).param("ids", telegramUserIds.stream().map(String::valueOf).toList()).query(rs -> {
+            Map<Long, UUID> members = new HashMap<>();
+            while (rs.next())
+                members.put(Long.valueOf(rs.getString(1)), rs.getObject(2, UUID.class));
+            return members;
+        });
     }
 }
