@@ -17,6 +17,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.IpAddressAuthorizationManager;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -62,9 +63,6 @@ public class SecurityConfig {
             throws Exception {
         ProblemAuthenticationEntryPoint entryPoint = new ProblemAuthenticationEntryPoint(problems);
         ProblemAccessDeniedHandler deniedHandler = new ProblemAccessDeniedHandler(problems, trustResolver);
-        // 生产 Profile 与开发 Profile 同时启用时仍须屏蔽 API 文档。
-        boolean dev = environment.matchesProfiles("dev & !prod");
-
         // SecurityContext 按请求验证并释放。浏览器会自动携带认证 Cookie，写请求必须校验 CSRF Token。
         // spa() 使用 CookieCsrfTokenRepository.withHttpOnlyFalse() 并支持 X-XSRF-TOKEN，
         // 使浏览器可回传 XSRF-TOKEN，同时避免 CSRF Token 依赖 HttpSession。
@@ -81,20 +79,27 @@ public class SecurityConfig {
                         .accessDeniedHandler(deniedHandler));
         // 预检先校验 Origin；授权前端仅在探针的 CSRF 处理完成后取得跨子域握手值。
         http.cors(Customizer.withDefaults()).addFilterAfter(new CrossOriginCsrfFilter(), CsrfFilter.class);
-        configureAuthorization(http, dev);
+        configureAuthorization(http, environment);
 
         // 在 CSRF 校验前恢复真实会话，会员写接口才能区分游客（401）与已认证主体缺少 Token（403）。
-        http.addFilterBefore(new RequestAuthenticationFilter(authenticator, entryPoint, trustResolver), CsrfFilter.class);
+        http.addFilterBefore(new RequestAuthenticationFilter(authenticator, entryPoint, trustResolver),
+                CsrfFilter.class);
         return http.build();
     }
 
-    private static void configureAuthorization(HttpSecurity http, boolean dev) {
+    private static void configureAuthorization(HttpSecurity http, Environment environment) {
         http.authorizeHttpRequests(requests -> {
             // ERROR 分派负责渲染原始请求的失败结果，应保留原有错误语义，避免再次触发鉴权。
             requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers("/api/v1/public/**", "/actuator/health", "/actuator/health/**",
-                            "/actuator/info").permitAll();
-            if (dev) {
+                            "/actuator/info")
+                    .permitAll();
+            // 性能探针只接受本机直连读取；混合生产 Profile 时仍走默认拒绝规则。
+            if (environment.matchesProfiles("perf & !prod")) {
+                requests.requestMatchers(HttpMethod.GET, "/actuator/metrics", "/actuator/metrics/**")
+                        .access(IpAddressAuthorizationManager.hasIpAddress("127.0.0.1"));
+            }
+            if (environment.matchesProfiles("dev & !prod")) {
                 requests.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs",
                         "/v3/api-docs/**").permitAll();
             }

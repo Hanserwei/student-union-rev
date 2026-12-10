@@ -74,7 +74,7 @@ class DeploymentProfileTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev,prod", "prod,dev"})
+    @ValueSource(strings = {"prod", "dev,prod", "prod,dev", "perf,prod", "prod,perf"})
     @DisplayName("生产配置在任一 Profile 顺序下均要求部署方显式提供数据库连接")
     void requiresProductionDatabase(String profiles) {
         settings.withPropertyValues("spring.profiles.active=" + profiles).run(context -> {
@@ -86,6 +86,17 @@ class DeploymentProfileTests {
         });
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"perf | health,info,metrics", "default | health,info",
+            "prod | health,info", "prod,perf | health,info", "perf,prod | health,info"})
+    @DisplayName("指标仅在独立压测部署中暴露")
+    void metricsExposure(String profiles, String endpoints) {
+        settings.withPropertyValues("spring.profiles.active=" + profiles)
+                .run(context -> assertThat(
+                        context.getEnvironment().getRequiredProperty("management.endpoints.web.exposure.include"))
+                        .isEqualTo(endpoints));
+    }
+
     private static void assertMissingSetting(Environment environment, String property, String expectedVariable) {
         assertThatThrownBy(() -> environment.getRequiredProperty(property))
                 .isInstanceOf(PlaceholderResolutionException.class).hasMessageContaining(expectedVariable);
@@ -95,8 +106,10 @@ class DeploymentProfileTests {
     @DisplayName("默认忽略客户端转发头")
     void ignoreForwardedHeaders() {
         settings.run(context -> {
-            ServerProperties server = Binder.get(context.getEnvironment()).bindOrCreate("server", ServerProperties.class);
-            assertThat(server.getRequest().getHeader().getForwarded().getStrategy()).isEqualTo(ForwardedHeaderStrategy.NONE);
+            ServerProperties server = Binder.get(context.getEnvironment()).bindOrCreate("server",
+                    ServerProperties.class);
+            assertThat(server.getRequest().getHeader().getForwarded().getStrategy())
+                    .isEqualTo(ForwardedHeaderStrategy.NONE);
         });
     }
 
@@ -104,8 +117,10 @@ class DeploymentProfileTests {
     @DisplayName("可信反代的部署示例可绑定为 Web 服务器原生转发头策略")
     void nativeForwardedHeaders() {
         settings.withPropertyValues("server.request.header.forwarded.strategy=web-server").run(context -> {
-            ServerProperties server = Binder.get(context.getEnvironment()).bindOrCreate("server", ServerProperties.class);
-            assertThat(server.getRequest().getHeader().getForwarded().getStrategy()).isEqualTo(ForwardedHeaderStrategy.WEB_SERVER);
+            ServerProperties server = Binder.get(context.getEnvironment()).bindOrCreate("server",
+                    ServerProperties.class);
+            assertThat(server.getRequest().getHeader().getForwarded().getStrategy())
+                    .isEqualTo(ForwardedHeaderStrategy.WEB_SERVER);
         });
     }
 }

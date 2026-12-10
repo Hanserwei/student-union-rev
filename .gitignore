@@ -3,6 +3,7 @@
 /var/private/member-gallery/
 /var/public-media/
 /var/data-transfer/
+/var/benchmark/
 /.idea/
 /.vscode/
 *.iml

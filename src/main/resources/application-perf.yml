@@ -1,0 +1,46 @@
+spring:
+  config:
+    activate:
+      # prod 与 perf 混用时退出全部压测配置，包括数据源和探针。
+      on-profile: "perf & !prod"
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${PERF_DB_PORT:55432}/student_union_perf
+    username: student_union_perf
+    password: ${PERF_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+  servlet:
+    multipart:
+      max-file-size: ${PERF_UPLOAD_SIZE:500MB}
+      max-request-size: ${PERF_REQUEST_SIZE:510MB}
+
+server:
+  address: 127.0.0.1
+  port: ${PERF_HTTP_PORT:18080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+app:
+  transfer:
+    work-directory: ${PERF_RUN_DIR:var/benchmark}/work
+    read-strategy: ${PERF_READ_STRATEGY:KEYSET}
+    fetch-size: ${PERF_FETCH_SIZE:2000}
+    write-strategy: ${PERF_WRITE_STRATEGY:JDBC_BATCH}
+    batch-size: ${PERF_BATCH_SIZE:2000}
+    export-concurrency: ${PERF_EXPORT_CONCURRENCY:2}
+    import-concurrency: ${PERF_IMPORT_CONCURRENCY:1}
+    queue-capacity: ${PERF_QUEUE_CAPACITY:4}
+    max-upload-size: ${PERF_UPLOAD_SIZE:500MB}
+  export:
+    max-rows-per-sheet: ${PERF_SHEET_ROWS:500000}
+  media:
+    private-evidence-root: ${PERF_RUN_DIR:var/benchmark}/private-evidence
+    public-storage:
+      provider: local
+      local-root: ${PERF_RUN_DIR:var/benchmark}/public-media
+  catalog:
+    member-media-root: ${PERF_RUN_DIR:var/benchmark}/member-gallery

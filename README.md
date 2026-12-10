@@ -184,6 +184,10 @@ curl -fsS http://localhost:8080/v3/api-docs | python -m json.tool --sort-keys --
 
 管理端异步任务支持审计、会员导出和发言采样导入。接口示例、批写幂等规则、文件保留期及压测策略配置见[异步导入导出任务中心](docs/ARCHITECTURE.md#异步导入导出任务中心)。
 
+## 导入导出压测
+
+`scripts/benchmark/smoke.sh var/benchmark/smoke-100k` 在独立的 PostgreSQL 19 实例上验收十万行导入、审计导出、错误回执和每秒采样。百万行造数、策略切换、重置步骤和指标口径见[压测手册](scripts/benchmark/README.md)。
+
 ## 验证
 
 ```sh
