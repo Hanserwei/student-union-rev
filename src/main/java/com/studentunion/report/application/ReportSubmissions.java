@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +43,7 @@ public class ReportSubmissions {
     public SubmissionReceipt submit(CityCode city, String displayCode, CurrentUser actor, boolean anonymous,
             ReportContent content, List<ReviewEvidenceClaim> claims) {
         PublishedListingRef listing = listings.requirePublished(city, displayCode);
-        @Nullable UUID author = actor.principalId() == null ? null : UUID.fromString(actor.principalId());
+        UUID author = actor.principalId() == null ? null : UUID.fromString(actor.principalId());
         Report report = Report.submit(city, listing.listingId(), author, anonymous, content, claims.size());
         Instant now = clock.instant();
 

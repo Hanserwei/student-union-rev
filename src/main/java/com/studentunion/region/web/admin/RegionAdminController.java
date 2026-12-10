@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.studentunion.region.application.admin.CityProfile;
 import com.studentunion.region.application.admin.RegionAdminService;
 import com.studentunion.region.application.admin.view.AdminCity;
 import com.studentunion.region.application.admin.view.AdminDistrict;
@@ -62,14 +63,16 @@ class RegionAdminController {
     @PostMapping("/cities")
     @ResponseStatus(HttpStatus.CREATED)
     AdminCity create(@Valid @RequestBody CityCreation request) {
-        return writes.createCity(new CityCode(request.code()), request.name(), request.siteDomain(),
-                request.supportContactUrl(), request.enabled(), request.sortOrder(), request.expectedVersion());
+        return writes.createCity(new CityCode(request.code()),
+                new CityProfile(request.name(), request.siteDomain(), request.supportContactUrl(), request.sortOrder()),
+                request.enabled(), request.expectedVersion());
     }
 
     @PutMapping("/cities/{cityCode}")
     AdminCity edit(@PathVariable String cityCode, @Valid @RequestBody CityRevision request) {
-        return writes.editCity(new CityCode(cityCode), request.name(), request.siteDomain(),
-                request.supportContactUrl(), request.sortOrder(), request.expectedVersion());
+        return writes.editCity(new CityCode(cityCode),
+                new CityProfile(request.name(), request.siteDomain(), request.supportContactUrl(), request.sortOrder()),
+                request.expectedVersion());
     }
 
     @PatchMapping("/cities/{cityCode}/status")

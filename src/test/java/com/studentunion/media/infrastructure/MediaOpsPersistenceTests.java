@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.studentunion.media.application.MediaAudit;
 import com.studentunion.media.application.ReviewEvidenceUpload;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.security.OpaqueTokens;
@@ -42,10 +43,13 @@ class MediaOpsPersistenceTests extends MediaOpsFixture {
                 .andExpect(jsonPath("$.claimTokenHash").doesNotExist());
         assertThat(version(upload)).isEqualTo(priorVersion + 1);
         assertThat(jdbc.sql("""
-                SELECT count(*) FROM admin_audit_log WHERE actor_user_id=? AND module='media'
-                  AND target_id=? AND city_code='cd' AND action='MEDIA_JOB_RETRIED' AND reason='人工维护'
+                SELECT count(*) FROM admin_audit_log WHERE actor_user_id=? AND module=?
+                  AND target_id=? AND city_code='cd' AND action=? AND reason='人工维护'
                   AND detail_json=jsonb_build_object('jobId',CAST(? AS text),'jobStatus','PENDING')
-                """).params(ADMIN, jobId.toString(), jobId.toString()).query(Integer.class).single()).isOne();
+                """)
+                .params(ADMIN, MediaAudit.MODULE, jobId.toString(), MediaAudit.MEDIA_JOB_RETRIED.code(),
+                        jobId.toString())
+                .query(Integer.class).single()).isOne();
 
         assertThat(lifecycle.processNext()).isTrue();
         assertThat(jdbc.sql("SELECT status FROM media_processing_job WHERE id=?")
@@ -81,8 +85,9 @@ class MediaOpsPersistenceTests extends MediaOpsFixture {
                 .containsExactlyInAnyOrder(expiredJob, untouched);
         assertThat(jdbc.sql("SELECT status FROM media_processing_job WHERE id=? AND attempts=0").param(valid)
                 .query(String.class).single()).isEqualTo("PENDING");
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action='MEDIA_JOB_RETRIED'")
-                .param(trace).query(String.class).list()).containsExactly(valid.toString());
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action=?")
+                .params(trace, MediaAudit.MEDIA_JOB_RETRIED.code()).query(String.class).list())
+                .containsExactly(valid.toString());
     }
 
     @ParameterizedTest
@@ -130,8 +135,10 @@ class MediaOpsPersistenceTests extends MediaOpsFixture {
 
         write("/maintenance/purge-expired", "{\"limit\":1,\"reason\":\"" + reason + "\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.purgedExpiredCount").value(1)).andExpect(jsonPath("$.purgedOrphanCount").value(1))
-                .andExpect(jsonPath("$.hasMoreExpired").value(false)).andExpect(jsonPath("$.hasMoreOrphans").value(false));
+                .andExpect(jsonPath("$.purgedExpiredCount").value(1))
+                .andExpect(jsonPath("$.purgedOrphanCount").value(1))
+                .andExpect(jsonPath("$.hasMoreExpired").value(false))
+                .andExpect(jsonPath("$.hasMoreOrphans").value(false));
 
         for (ReviewEvidenceUpload item : List.of(expired, orphan)) {
             assertThat(original(item)).doesNotExist();
@@ -141,12 +148,15 @@ class MediaOpsPersistenceTests extends MediaOpsFixture {
                 .param(Timestamp.from(NOW)).query(Long.class).single()).isEqualTo(2);
         assertThat(jdbc.sql("SELECT count(*) FROM media_processing_job").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT claim_token_hash FROM media_asset WHERE id=?")
-                .param(orphan.assetId()).query(String.class).single()).isEqualTo(OpaqueTokens.hash(orphan.claimToken()));
+                .param(orphan.assetId()).query(String.class).single())
+                .isEqualTo(OpaqueTokens.hash(orphan.claimToken()));
         assertThatThrownBy(() -> bind(orphan)).isInstanceOf(ForbiddenException.class);
         assertThat(jdbc.sql("""
-                SELECT count(*) FROM admin_audit_log WHERE module='media' AND action='MEDIA_MAINTENANCE_PURGE'
+                SELECT count(*) FROM admin_audit_log WHERE module=? AND action=?
                   AND actor_user_id=? AND reason=? AND detail_json='{"purgedExpiredCount":1,"purgedOrphanCount":1}'::jsonb
-                """).params(ADMIN, reason).query(Integer.class).single()).isOne();
+                """)
+                .params(MediaAudit.MODULE, MediaAudit.MEDIA_MAINTENANCE_PURGE.code(), ADMIN, reason)
+                .query(Integer.class).single()).isOne();
     }
 
     @Test
@@ -158,8 +168,10 @@ class MediaOpsPersistenceTests extends MediaOpsFixture {
 
         write("/maintenance/purge-expired", "{\"limit\":1,\"includeOrphans\":false,\"reason\":\"分批清理\"}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.purgedExpiredCount").value(1)).andExpect(jsonPath("$.purgedOrphanCount").value(0))
-                .andExpect(jsonPath("$.hasMoreExpired").value(true)).andExpect(jsonPath("$.hasMoreOrphans").value(true));
+                .andExpect(jsonPath("$.purgedExpiredCount").value(1))
+                .andExpect(jsonPath("$.purgedOrphanCount").value(0))
+                .andExpect(jsonPath("$.hasMoreExpired").value(true))
+                .andExpect(jsonPath("$.hasMoreOrphans").value(true));
     }
 
     @Test

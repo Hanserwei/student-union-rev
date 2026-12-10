@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.context.jdbc.Sql;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.shared.order.testsupport.OrderEndpoint;
 import com.studentunion.shared.order.testsupport.OrderEndpointContract;
 
@@ -20,12 +21,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("活动与任务展示顺序")
 class IncentiveOrderPersistenceTests extends OrderEndpointContract {
     private static final OrderEndpoint ACTIVITIES = new OrderEndpoint("incentive_activity", "incentives/activities",
-            "incentives/activities/order", "ACTIVITIES_REORDERED", """
+            "incentives/activities/order", IncentiveAudit.ACTIVITIES_REORDERED.code(), """
                 {"title":"{name}","summary":"摘要","body":"活动说明","startsAt":"2026-01-01T00:00:00Z",
                 "endsAt":"2027-01-01T00:00:00Z"}
                 """, "{}");
     private static final OrderEndpoint TASKS = new OrderEndpoint("incentive_task", "incentives/tasks",
-            "incentives/tasks/order", "TASKS_REORDERED", """
+            "incentives/tasks/order", IncentiveAudit.TASKS_REORDERED.code(), """
                 {"code":"{name}","title":"任务","description":"任务说明","targetValue":2}
                 """, "{}");
 

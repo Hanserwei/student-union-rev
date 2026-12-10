@@ -30,6 +30,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.identity.application.IdentityAudit;
 import com.studentunion.identity.application.admin.IdentityGovernanceService;
 import com.studentunion.identity.application.admin.view.AdminUserDetail;
 import com.studentunion.identity.application.admin.view.AdminUserSummary;
@@ -65,20 +66,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @DisplayName("会员治理与即时审核授权")
 class IdentityGovernancePersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final CurrentUser ADMIN = actor(UUID.randomUUID(), ActorRole.ADMIN);
     private static final CityCode CQ = new CityCode("cq");
     private static final ClientContext CLIENT = new ClientContext("127.0.0.1", null);
-    @Autowired JdbcClient jdbc;
-    @Autowired MockMvc mvc;
-    @Autowired IdentitySessionProperties cookies;
-    @Autowired UserAccountRepository accounts;
-    @Autowired IdentityGovernanceService governance;
-    @Autowired AdminIdentityReader reads;
-    @Autowired SessionService sessions;
-    @Autowired ReviewCityAuthorizer authorizer;
-    @Autowired ReviewerCityGrantLookup lookup;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    IdentitySessionProperties cookies;
+    @Autowired
+    UserAccountRepository accounts;
+    @Autowired
+    IdentityGovernanceService governance;
+    @Autowired
+    AdminIdentityReader reads;
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    ReviewCityAuthorizer authorizer;
+    @Autowired
+    ReviewerCityGrantLookup lookup;
 
     @Test
     @DisplayName("停用吊销有效会话并记录数量，启用后原 Cookie 仍然无效")
@@ -93,8 +104,10 @@ class IdentityGovernancePersistenceTests {
         mvc.perform(get("/api/v1/me").cookie(cookie)).andExpect(status().isUnauthorized());
         assertThat(jdbc.sql("""
                 SELECT CAST(detail_json->>'revokedSessionCount' AS integer) FROM admin_audit_log
-                WHERE target_id=? AND action='USER_SUSPENDED'
-                """).param(user.id().toString()).query(Integer.class).single()).isEqualTo(2);
+                WHERE target_id=? AND action=?
+                """)
+                .params(user.id().toString(), IdentityAudit.USER_SUSPENDED.code()).query(Integer.class).single())
+                .isEqualTo(2);
         AdminUserDetail suspended = reads.detail(user.id());
         assertThat(suspended.status()).isEqualTo(AccountStatus.SUSPENDED);
         assertThat(suspended.activeSessionCount()).isZero();
@@ -136,7 +149,8 @@ class IdentityGovernancePersistenceTests {
         assertThatThrownBy(() -> {
             switch (action) {
                 case "suspend" -> governance.suspend(self.id(), version(self), "复核", actor);
-                case "roles" -> governance.replaceRoles(self.id(), Set.of(ActorRole.MEMBER), version(self), "复核", actor);
+                case "roles" ->
+                    governance.replaceRoles(self.id(), Set.of(ActorRole.MEMBER), version(self), "复核", actor);
                 case "revoke-all" -> governance.revokeSessions(self.id(), "复核", actor);
                 default -> throw new AssertionError(action);
             }

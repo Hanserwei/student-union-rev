@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.studentunion.media.application.MediaAudit;
 import com.studentunion.media.application.admin.view.EvidenceAccessAction;
 import com.studentunion.media.application.admin.view.EvidenceAccessFilter;
 import com.studentunion.media.infrastructure.admin.MediaOpsReader;
@@ -36,6 +37,6 @@ class EvidenceAccessExportController {
             throws IOException {
         CityCode city = cityCode == null ? null : new CityCode(cityCode);
         var filter = new EvidenceAccessFilter(assetId, reportId, actorUserId, city, action, granted, from, to);
-        exports.send(response, "media", "media-audit-logs", limit -> reads.exportAccess(filter, limit));
+        exports.send(response, MediaAudit.MODULE, "media-audit-logs", limit -> reads.exportAccess(filter, limit));
     }
 }

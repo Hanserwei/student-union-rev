@@ -16,16 +16,20 @@ import com.studentunion.shared.error.ConflictException;
 /** 徽章编码与级别固定；变更门槛时须在持有全部四级规则锁的事务中检查相邻级别。 */
 @Table("badge_definition")
 public final class BadgePolicy {
-    @Id private final String code;
+    @Id
+    private final String code;
     private final int tierLevel;
     private String name;
     private String description;
     private long requiredReputation;
     private String iconKey;
     private boolean enabled;
-    @Version private @Nullable Long version;
-    @LastModifiedDate private @Nullable Instant modifiedAt;
-    @LastModifiedBy private @Nullable String modifiedBy;
+    @Version
+    private @Nullable Long version;
+    @LastModifiedDate
+    private @Nullable Instant modifiedAt;
+    @LastModifiedBy
+    private @Nullable String modifiedBy;
 
     BadgePolicy(String code, int tierLevel, String name, String description, long requiredReputation,
             String iconKey, boolean enabled) {
@@ -43,25 +47,25 @@ public final class BadgePolicy {
      * @throws ConflictException 页面版本落后于持久化版本
      * @throws BusinessException 基础门槛非零或会与其他级别交叉
      */
-    public void revise(String name, String description, long threshold, String iconKey, boolean enabled,
-            long expectedVersion, Iterable<BadgePolicy> ladder) {
+    public void revise(BadgeRevision revision, long expectedVersion, Iterable<BadgePolicy> ladder) {
         if (!Objects.equals(version, expectedVersion)) {
             throw new ConflictException("徽章版本已变更");
         }
-        if (threshold < 0 || tierLevel == 1 && threshold != 0 || name.isBlank() || description.isBlank() || iconKey.isBlank()) {
+        if (revision.threshold() < 0 || tierLevel == 1 && revision.threshold() != 0 || revision.name().isBlank()
+                || revision.description().isBlank() || revision.iconKey().isBlank()) {
             throw new BusinessException("徽章资料不完整或基础门槛无效");
         }
         for (BadgePolicy other : ladder) {
-            if (other.tierLevel < tierLevel && other.requiredReputation >= threshold
-                    || other.tierLevel > tierLevel && other.requiredReputation <= threshold) {
+            if (other.tierLevel < tierLevel && other.requiredReputation >= revision.threshold()
+                    || other.tierLevel > tierLevel && other.requiredReputation <= revision.threshold()) {
                 throw new BusinessException("四级徽章信誉门槛须严格递增");
             }
         }
-        this.name = name;
-        this.description = description;
-        this.requiredReputation = threshold;
-        this.iconKey = iconKey;
-        this.enabled = enabled;
+        this.name = revision.name();
+        this.description = revision.description();
+        this.requiredReputation = revision.threshold();
+        this.iconKey = revision.iconKey();
+        this.enabled = revision.enabled();
     }
 
     /** 固定徽章编码。 */

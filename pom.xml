@@ -181,6 +181,35 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>3.10.2</version>
+                <configuration>
+                    <!-- 固定迁移基线，使后续提交持续受检，同时避免一次格式化所有存量文件。 -->
+                    <ratchetFrom>813dcf10f43e0cfd3b0d05cb5998f17c713dd4d3</ratchetFrom>
+                    <java>
+                        <eclipse>
+                            <version>4.40</version>
+                            <file>${project.basedir}/.mvn/java-formatter.xml</file>
+                        </eclipse>
+                        <importOrder>
+                            <order>java,javax,,com.studentunion,\#</order>
+                        </importOrder>
+                        <trimTrailingWhitespace/>
+                        <endWithNewline/>
+                    </java>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>check-java-format</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>

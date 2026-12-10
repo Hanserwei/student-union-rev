@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.studentunion.identity.application.IdentityAudit;
 import com.studentunion.identity.domain.account.AccountStatus;
 import com.studentunion.identity.domain.referral.ReferralStatus;
 import com.studentunion.identity.infrastructure.admin.AdminIdentityReader;
@@ -33,7 +34,8 @@ class IdentityExportController {
             @RequestParam @Nullable ActorRole role, @RequestParam @Nullable Boolean telegramBound,
             @RequestParam @Nullable String reviewCityCode, HttpServletResponse response) throws IOException {
         CityCode city = reviewCityCode == null ? null : new CityCode(reviewCityCode);
-        exports.send(response, "identity", "users", limit -> reads.exportUsers(q, status, role, telegramBound, city, limit));
+        exports.send(response, IdentityAudit.MODULE, "users",
+                limit -> reads.exportUsers(q, status, role, telegramBound, city, limit));
     }
 
     @GetMapping(value = "/api/v1/admin/referrals/export", produces = AdminExportResponses.CSV)
@@ -41,7 +43,7 @@ class IdentityExportController {
     void exportAdminReferrals(@RequestParam @Nullable UUID inviterUserId, @RequestParam @Nullable UUID inviteeUserId,
             @RequestParam @Nullable ReferralStatus status, @RequestParam @Nullable String q,
             HttpServletResponse response) throws IOException {
-        exports.send(response, "identity", "referrals",
+        exports.send(response, IdentityAudit.MODULE, "referrals",
                 limit -> reads.exportReferrals(inviterUserId, inviteeUserId, status, q, limit));
     }
 }

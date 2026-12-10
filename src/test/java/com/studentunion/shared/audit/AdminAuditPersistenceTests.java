@@ -36,13 +36,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DirtiesContext
 @DisplayName("后台审计与业务事务共同提交且历史不可覆盖")
 class AdminAuditPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final CurrentUser ACTOR = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
-    @Autowired AdminAuditRecorder recorder;
-    @Autowired AdminAuditQueryService reads;
-    @Autowired JdbcClient jdbc;
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    AdminAuditRecorder recorder;
+    @Autowired
+    AdminAuditQueryService reads;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    TransactionTemplate transactions;
 
     @ParameterizedTest
     @ValueSource(strings = {"UPDATE admin_audit_log SET reason='changed' WHERE target_id=?",
@@ -53,7 +58,8 @@ class AdminAuditPersistenceTests {
         transactions.executeWithoutResult(tx -> append(target));
         assertThatThrownBy(() -> jdbc.sql(mutation).param(target).update())
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .rootCause().isInstanceOfSatisfying(SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
+                .rootCause()
+                .isInstanceOfSatisfying(SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
         assertThat(count(target)).isOne();
     }
 
@@ -88,8 +94,8 @@ class AdminAuditPersistenceTests {
     @Test
     @DisplayName("可持久化详情只接纳已知字段与对应的类型")
     void rejectsFreeFormDetail() {
-        assertThatThrownBy(() -> transactions.executeWithoutResult(tx -> recorder.record(ACTOR, "catalog", "UPDATE",
-                "LISTING", "test", null, null, Map.of("mediaId", "/private/example"))))
+        assertThatThrownBy(() -> transactions.executeWithoutResult(tx -> recorder.record(ACTOR,
+                AuditSamples.ENTRY_UPDATED, "test", null, null, Map.of("mediaId", "/private/example"))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -99,25 +105,29 @@ class AdminAuditPersistenceTests {
         transactions.executeWithoutResult(tx -> {
             append("city-1");
             append("city-2");
-            recorder.record(ACTOR, "auction", "AUCTION_DELETED", "AUCTION", "auction-1", null, "撤场", Map.of());
+            recorder.record(ACTOR, AuditSamples.ITEM_DELETED, "item-1", null, "撤场", Map.of());
 
-            assertThat(reads.facets()).isEqualTo(new AdminAuditFacets(List.of("auction", "region"),
-                    List.of("AUCTION_DELETED", "CITY_STATUS_CHANGED"), List.of("AUCTION", "CITY")));
+            assertThat(reads.facets()).isEqualTo(new AdminAuditFacets(
+                    List.of(AuditSamples.ENTRY_UPDATED.target().module(), AuditSamples.ITEM_DELETED.target().module()),
+                    List.of(AuditSamples.ENTRY_UPDATED.code(), AuditSamples.ITEM_DELETED.code()),
+                    List.of(AuditSamples.ENTRY_UPDATED.target().type(), AuditSamples.ITEM_DELETED.target().type())));
             tx.setRollbackOnly();
         });
     }
 
     private static AdminAuditFilter filter(String target, Instant from, Instant to) {
-        return new AdminAuditFilter(UUID.fromString(ACTOR.principalId()), "region", "CITY_STATUS_CHANGED", "CITY",
+        return new AdminAuditFilter(UUID.fromString(ACTOR.principalId()), AuditSamples.ENTRY_UPDATED.target().module(),
+                AuditSamples.ENTRY_UPDATED.code(), AuditSamples.ENTRY_UPDATED.target().type(),
                 target, "cd", from, to);
     }
 
     private void append(String target) {
-        recorder.record(ACTOR, "region", "CITY_STATUS_CHANGED", "CITY", target, new CityCode("cd"),
+        recorder.record(ACTOR, AuditSamples.ENTRY_UPDATED, target, new CityCode("cd"),
                 "恢复", Map.of("enabled", true));
     }
 
     private long count(String target) {
-        return jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=?").param(target).query(Long.class).single();
+        return jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=?").param(target).query(Long.class)
+                .single();
     }
 }

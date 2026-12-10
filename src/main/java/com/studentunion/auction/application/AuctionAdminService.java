@@ -14,8 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
 import com.studentunion.auction.application.admin.AuctionChangeReceipt;
-import com.studentunion.auction.application.admin.AuctionConfiguration;
-import com.studentunion.auction.domain.AuctionRules;
+import com.studentunion.auction.domain.AuctionConfiguration;
 import com.studentunion.auction.domain.AuctionSession;
 import com.studentunion.auction.domain.AuctionSessions;
 import com.studentunion.auction.domain.AuctionStatus;
@@ -23,6 +22,7 @@ import com.studentunion.auction.domain.ParticipantHold;
 import com.studentunion.auction.infrastructure.AuctionParticipation;
 import com.studentunion.incentive.PointsAccountPort;
 import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
@@ -57,15 +57,14 @@ public class AuctionAdminService {
     public AuctionChangeReceipt create(AuctionConfiguration config, AuctionStatus initialStatus,
             @Nullable Long expectedVersion, CurrentUser actor) {
         AggregateVersions.requireNew(expectedVersion);
-        AuctionSession session = AuctionSession.schedule(config.title(), config.itemDescription(), config.rulesText(),
-                config.noticeText(), config.coverUrl(), Objects.requireNonNullElse(config.rules(), AuctionRules.DEFAULTS),
-                config.startsAt(), config.scheduledEndsAt());
+        AuctionSession session = AuctionSession.schedule(config);
         switch (initialStatus) {
             case ACTIVE -> session.activate(clock.instant());
-            case SCHEDULED -> { }
+            case SCHEDULED -> {
+            }
             default -> throw new BusinessException("新建场次只能选择待上架或已上架");
         }
-        return save(session, "AUCTION_CREATED", actor);
+        return save(session, AuctionAudit.AUCTION_CREATED, actor);
     }
 
     /**
@@ -74,10 +73,8 @@ public class AuctionAdminService {
      */
     public AuctionChangeReceipt revise(UUID id, AuctionConfiguration config, long expectedVersion, CurrentUser actor) {
         AuctionSession session = locked(id, expectedVersion);
-        session.reviseBeforeBids(config.title(), config.itemDescription(), config.rulesText(), config.noticeText(),
-                config.coverUrl(), Objects.requireNonNullElse(config.rules(), session.rules()), config.startsAt(),
-                config.scheduledEndsAt(), clock.instant());
-        return save(session, "AUCTION_UPDATED", actor);
+        session.reviseBeforeBids(config, clock.instant());
+        return save(session, AuctionAudit.AUCTION_UPDATED, actor);
     }
 
     /**
@@ -87,7 +84,7 @@ public class AuctionAdminService {
     public AuctionChangeReceipt activate(UUID id, long expectedVersion, CurrentUser actor) {
         AuctionSession session = locked(id, expectedVersion);
         session.activate(clock.instant());
-        return save(session, "AUCTION_ACTIVATED", actor);
+        return save(session, AuctionAudit.AUCTION_ACTIVATED, actor);
     }
 
     /**
@@ -109,7 +106,7 @@ public class AuctionAdminService {
         }
         AuctionSession saved = sessions.save(session);
         long version = Objects.requireNonNull(saved.version());
-        audit.record(actor, "auction", "AUCTION_CANCELLED", "AUCTION", auctionId.toString(), null, reason,
+        audit.record(actor, AuctionAudit.AUCTION_CANCELLED, auctionId.toString(), null, reason,
                 Map.of("auctionStatus", saved.status().name(), "version", version,
                         "refundedCount", held.size(), "refundedPointsTotal", total));
         return new AuctionCancellationReceipt(auctionId, saved.status(), version, held.size(), total);
@@ -127,7 +124,7 @@ public class AuctionAdminService {
             throw new ConflictException("场次存在出价、持仓或中标资格记录，无法删除");
         }
         sessions.delete(session);
-        audit.record(actor, "auction", "AUCTION_DELETED", "AUCTION", id.toString(), null, reason,
+        audit.record(actor, AuctionAudit.AUCTION_DELETED, id.toString(), null, reason,
                 Map.of("title", session.title(), "auctionStatus", session.status().name(), "version", expectedVersion));
     }
 
@@ -149,7 +146,7 @@ public class AuctionAdminService {
         if (winner != null) {
             detail.put("winnerUserId", winner);
         }
-        audit.record(actor, "auction", "AUCTION_SETTLED", "AUCTION", auctionId.toString(), null, null, detail);
+        audit.record(actor, AuctionAudit.AUCTION_SETTLED, auctionId.toString(), null, null, detail);
         return receipt;
     }
 
@@ -171,9 +168,9 @@ public class AuctionAdminService {
         return session;
     }
 
-    private AuctionChangeReceipt save(AuctionSession session, String action, CurrentUser actor) {
+    private AuctionChangeReceipt save(AuctionSession session, AuditAction action, CurrentUser actor) {
         AuctionChangeReceipt receipt = receipt(sessions.save(session));
-        audit.record(actor, "auction", action, "AUCTION", receipt.auctionId().toString(), null, null,
+        audit.record(actor, action, receipt.auctionId().toString(), null, null,
                 Map.of("version", receipt.version(), "auctionStatus", receipt.status().name()));
         return receipt;
     }

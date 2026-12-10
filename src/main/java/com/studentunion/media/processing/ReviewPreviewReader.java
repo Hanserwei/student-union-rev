@@ -46,15 +46,17 @@ public class ReviewPreviewReader {
         }
         // 与到期销毁互斥，防止已选中对象的审核请求拿到半份文件。
         Optional<String> key = jdbc.sql("""
-                SELECT object_key FROM media_asset WHERE id=? AND bound_owner_type='REPORT' AND bound_owner_id=?
-                  AND city_code=? AND access_level='PRIVATE_REVIEW_EVIDENCE' AND processing_status='READY'
-                  AND purged_at IS NULL AND retention_expires_at>? FOR SHARE
-                """).params(assetId, reportId, city.value(), Timestamp.from(clock.instant())).query(String.class).optional();
+                SELECT object_key FROM media_asset WHERE id = ? AND bound_owner_type = 'REPORT' AND bound_owner_id = ?
+                  AND city_code = ? AND access_level = 'PRIVATE_REVIEW_EVIDENCE' AND processing_status = 'READY'
+                  AND purged_at IS NULL AND retention_expires_at > ? FOR SHARE
+                """).params(assetId, reportId, city.value(), Timestamp.from(clock.instant())).query(String.class)
+                .optional();
         if (key.isEmpty()) {
             audit.denied("READ_CONTENT", assetId, reportId, actor, city, "材料不可读取");
             throw new ResourceNotFoundException("审核材料不可读取");
         }
-        byte[] result = objects.read(BinaryObjectStorage.previewKey(key.get()), PrivatePreviewEncoder.MAX_PREVIEW_BYTES);
+        byte[] result = objects.read(BinaryObjectStorage.previewKey(key.get()),
+                PrivatePreviewEncoder.MAX_PREVIEW_BYTES);
         audit.granted("READ_CONTENT", assetId, reportId, actor, city);
         return result;
     }

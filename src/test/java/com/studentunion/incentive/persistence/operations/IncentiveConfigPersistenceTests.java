@@ -10,7 +10,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.Cookie;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,6 +35,7 @@ import com.studentunion.incentive.application.operations.view.AdminTask;
 import com.studentunion.incentive.application.operations.view.IncentiveConfigRevision;
 import com.studentunion.incentive.domain.activity.ActivityContent;
 import com.studentunion.incentive.domain.activity.ActivityPublication;
+import com.studentunion.incentive.domain.badge.BadgeRevision;
 import com.studentunion.incentive.domain.task.TaskRule;
 import com.studentunion.incentive.infrastructure.operations.IncentiveConfigReader;
 import com.studentunion.shared.domain.PageQuery;
@@ -59,15 +59,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser(username = "00000000-0000-0000-0000-000000000124", roles = "ADMIN")
 @DisplayName("激励运营配置与版本")
 class IncentiveConfigPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
-    @Autowired ActivityAdminService activities;
-    @Autowired TaskAdminService tasks;
-    @Autowired BadgeAdminService badges;
-    @Autowired IncentiveConfigReader reader;
-    @Autowired JdbcClient jdbc;
-    @Autowired MockMvc mvc;
+    @Autowired
+    ActivityAdminService activities;
+    @Autowired
+    TaskAdminService tasks;
+    @Autowired
+    BadgeAdminService badges;
+    @Autowired
+    IncentiveConfigReader reader;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    MockMvc mvc;
 
     @Test
     @DisplayName("活动按草稿、发布、归档推进，旧页面无法覆盖归档状态")
@@ -76,7 +83,8 @@ class IncentiveConfigPersistenceTests {
                 START.plusSeconds(3600));
         IncentiveConfigRevision drafted = activities.create(content, 0);
         UUID id = UUID.fromString(drafted.id());
-        assertThat(reader.activities(ActivityPublication.DRAFT, PageQuery.of(0)).items()).filteredOn(row -> row.id().equals(id)).singleElement()
+        assertThat(reader.activities(ActivityPublication.DRAFT, PageQuery.of(0)).items())
+                .filteredOn(row -> row.id().equals(id)).singleElement()
                 .satisfies(row -> assertThat(row.startsAt()).isEqualTo(START));
 
         IncentiveConfigRevision edited = activities.revise(id, drafted.version(), new ActivityContent("新标题",
@@ -151,7 +159,7 @@ class IncentiveConfigPersistenceTests {
                 """.formatted(draft.version());
 
         mvc.perform(put("/api/v1/admin/incentives/activities/{id}", draft.id()).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json").content(request))
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json").content(request))
                 .andExpect(status().isBadRequest());
 
         assertThat(reader.activity(UUID.fromString(draft.id())).version()).isEqualTo(draft.version());
@@ -181,15 +189,17 @@ class IncentiveConfigPersistenceTests {
     @Test
     @DisplayName("徽章按旧版本或跨级门槛提交均被拒绝，基础门槛固定为零")
     void preservesBadgeLadder() {
-        assertThatThrownBy(() -> badges.revise("MEMBER", "初识", "基础", 1, "member", true, 0))
+        assertThatThrownBy(() -> badges.revise("MEMBER", new BadgeRevision("初识", "基础", 1, "member", true), 0))
                 .isInstanceOf(BusinessException.class);
         long nextTier = reader.badges().get(2).requiredReputation();
-        assertThatThrownBy(() -> badges.revise("CONTRIBUTOR", "贡献者", "参与", nextTier, "star", true, 0))
+        assertThatThrownBy(
+                () -> badges.revise("CONTRIBUTOR", new BadgeRevision("贡献者", "参与", nextTier, "star", true), 0))
                 .isInstanceOf(BusinessException.class);
 
-        IncentiveConfigRevision saved = badges.revise("CONTRIBUTOR", "贡献者", "参与", 8, "star", false, 0);
+        IncentiveConfigRevision saved = badges.revise("CONTRIBUTOR", new BadgeRevision("贡献者", "参与", 8, "star", false),
+                0);
 
-        assertThatThrownBy(() -> badges.revise("CONTRIBUTOR", "贡献者", "参与", 9, "star", false, 0))
+        assertThatThrownBy(() -> badges.revise("CONTRIBUTOR", new BadgeRevision("贡献者", "参与", 9, "star", false), 0))
                 .isInstanceOf(ConflictException.class);
         assertThat(reader.badges().get(1)).satisfies(row -> {
             assertThat(row.requiredReputation()).isEqualTo(8);
@@ -206,8 +216,8 @@ class IncentiveConfigPersistenceTests {
         Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
         mvc.perform(post("/api/v1/admin/incentives/tasks").cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
-                        .content("""
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
+                .content("""
                                 {"code":"DAILY","title":"重复任务","description":"测试","targetValue":1}
                                 """))
                 .andExpect(status().isConflict())
@@ -220,7 +230,8 @@ class IncentiveConfigPersistenceTests {
     void concurrentTierEdits() throws Exception {
         CountDownLatch start = new CountDownLatch(1);
         // 两条线程分别提交独立事务，沿用测试管理员身份以验证实际审计写入。
-        try (ExecutorService pool = new DelegatingSecurityContextExecutorService(Executors.newVirtualThreadPerTaskExecutor())) {
+        try (ExecutorService pool = new DelegatingSecurityContextExecutorService(
+                Executors.newVirtualThreadPerTaskExecutor())) {
             Future<Boolean> third = pool.submit(editAfter(start, "TRUSTED", 90));
             Future<Boolean> fourth = pool.submit(editAfter(start, "VETERAN", 80));
             start.countDown();
@@ -234,7 +245,7 @@ class IncentiveConfigPersistenceTests {
         return () -> {
             start.await(5, TimeUnit.SECONDS);
             try {
-                badges.revise(code, "徽章", "门槛测试", threshold, "icon", true, 0);
+                badges.revise(code, new BadgeRevision("徽章", "门槛测试", threshold, "icon", true), 0);
                 return true;
             } catch (BusinessException crossesAdjacentTier) {
                 return false;

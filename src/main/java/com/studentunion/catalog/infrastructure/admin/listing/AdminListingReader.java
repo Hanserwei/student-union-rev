@@ -52,13 +52,17 @@ public class AdminListingReader {
     public PageResult<AdminListingRow> search(AdminListingFilter filter, PageQuery page) {
         JdbcListQuery query = filtered(filter);
         long total = query.count();
-        String columns = "id,city_code,district_id,display_code,stage_name,landmark,availability_status,"
-                + "publish_status,compliance_status,modified_at,version";
+        String columns = """
+                id, city_code, district_id, display_code, stage_name, landmark, availability_status,
+                publish_status, compliance_status, modified_at, version
+                """;
         List<AdminListingRow> rows = query.page(columns, page)
                 .query((rs, i) -> new AdminListingRow(rs.getObject("id", UUID.class), rs.getString("city_code"),
-                        rs.getObject("district_id", UUID.class), rs.getString("display_code"), rs.getString("stage_name"),
+                        rs.getObject("district_id", UUID.class), rs.getString("display_code"),
+                        rs.getString("stage_name"),
                         rs.getString("landmark"), rs.getString("availability_status"), rs.getString("publish_status"),
-                        rs.getString("compliance_status"), rs.getTimestamp("modified_at").toInstant(), rs.getLong("version")))
+                        rs.getString("compliance_status"), rs.getTimestamp("modified_at").toInstant(),
+                        rs.getLong("version")))
                 .list();
         return new PageResult<>(rows, page, total);
     }
@@ -81,12 +85,13 @@ public class AdminListingReader {
         add(where, parameters, "availability_status", filter.availabilityStatus());
         if (filter.q() != null) {
             where.append("""
-                     AND (strpos(lower(display_code),lower(:q)) > 0 OR strpos(lower(stage_name),lower(:q)) > 0
-                     OR strpos(lower(landmark),lower(:q)) > 0)
+                     AND (strpos(lower(display_code), lower(:q)) > 0 OR strpos(lower(stage_name), lower(:q)) > 0
+                     OR strpos(lower(landmark), lower(:q)) > 0)
                     """);
             parameters.put("q", new ListingKeyword(filter.q()).value());
         }
-        return new JdbcListQuery(where.toString(), "modified_at DESC,id DESC", sql -> jdbc.sql(sql).params(parameters));
+        return new JdbcListQuery(where.toString(), "modified_at DESC, id DESC",
+                sql -> jdbc.sql(sql).params(parameters));
     }
 
     private static void add(StringBuilder where, Map<String, Object> params, String column, @Nullable Object value) {
@@ -105,10 +110,10 @@ public class AdminListingReader {
     /** 统计当前城市的待审、已核验未公开及已撤销档案。 */
     public ListingReviewStats stats(CityCode city) {
         return jdbc.sql("""
-                SELECT count(*) FILTER (WHERE compliance_status='PENDING'),
-                       count(*) FILTER (WHERE compliance_status='VERIFIED' AND publish_status<>'PUBLISHED'),
-                       count(*) FILTER (WHERE compliance_status='REVOKED')
-                FROM listing WHERE city_code=:city
+                SELECT count(*) FILTER (WHERE compliance_status = 'PENDING'),
+                       count(*) FILTER (WHERE compliance_status = 'VERIFIED' AND publish_status <> 'PUBLISHED'),
+                       count(*) FILTER (WHERE compliance_status = 'REVOKED')
+                FROM listing WHERE city_code = :city
                 """).param("city", city.value())
                 .query((rs, i) -> new ListingReviewStats(rs.getLong(1), rs.getLong(2), rs.getLong(3))).single();
     }

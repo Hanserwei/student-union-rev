@@ -5,9 +5,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import jakarta.servlet.http.Cookie;
-
-import org.springframework.http.MediaType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,21 +25,24 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.report.application.ReportAudit;
 import com.studentunion.report.application.ReportReviews;
-import com.studentunion.report.application.review.ReviewEventView;
-import com.studentunion.report.application.ReviewReadService;
 import com.studentunion.report.application.ReportSubmissions;
+import com.studentunion.report.application.ReviewReadService;
+import com.studentunion.report.application.review.ReviewEventView;
 import com.studentunion.report.application.view.SubmissionReceipt;
 import com.studentunion.report.domain.form.ReportContent;
+import com.studentunion.report.domain.review.ApprovalFinding;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
-import com.studentunion.shared.security.ReviewerCityFixture;
-import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.security.ReviewerCityFixture;
 
+import static com.studentunion.report.domain.ApprovalSamples.confirmed;
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
+import static com.studentunion.shared.web.testsupport.CsrfTestTokens.writeJson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -74,11 +74,16 @@ class ReportPersistenceTests {
     private static final String DETAIL = "/api/v1/public/reports/{id}";
     private static final String LIST = "/api/v1/public/listings/A1/reports";
 
-    @Autowired ReportSubmissions submissions;
-    @Autowired ReportReviews reviews;
-    @Autowired ReviewReadService reviewReads;
-    @Autowired JdbcClient jdbc;
-    @Autowired MockMvc mvc;
+    @Autowired
+    ReportSubmissions submissions;
+    @Autowired
+    ReportReviews reviews;
+    @Autowired
+    ReviewReadService reviewReads;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    MockMvc mvc;
 
     @BeforeEach
     void prepareAuthorsAndReviewer() {
@@ -109,12 +114,10 @@ class ReportPersistenceTests {
         UUID named = submit(AUTHOR, false);
         approve(named);
         long version = reviewReads.detail(pinned, CITY, REVIEWER).version();
-        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
-        mvc.perform(patch("/api/v1/admin/reports/{id}/pin", pinned)
-                        .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())).cookie(token)
-                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pinned\":true,\"expectedVersion\":%d}".formatted(version)))
+        writeJson(mvc, patch("/api/v1/admin/reports/{id}/pin", pinned)
+                .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())),
+                "{\"pinned\":true,\"expectedVersion\":%d}".formatted(version))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(version + 1));
 
@@ -131,7 +134,8 @@ class ReportPersistenceTests {
                 .andExpect(jsonPath("$.author").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.rejectionReason").doesNotHaveJsonPath())
                 .andExpect(result -> assertThat(result.getResponse().getContentAsString())
-                        .doesNotContain(AUTHOR.toString(), "private-author", "author.jpg", "reviewerUserId", "mediaAssetId"));
+                        .doesNotContain(AUTHOR.toString(), "private-author", "author.jpg", "reviewerUserId",
+                                "mediaAssetId"));
     }
 
     @Test
@@ -143,7 +147,7 @@ class ReportPersistenceTests {
         assertThat(jdbc.sql("SELECT decision FROM report_review_event WHERE report_id=?")
                 .param(id).query(String.class).single()).isEqualTo("APPROVE");
         assertThat(publicationCount(id)).isOne();
-        assertThat(auditActions(id)).containsExactly("REPORT_APPROVED");
+        assertThat(auditActions(id)).containsExactly(ReportAudit.REPORT_APPROVED.code());
 
         TestTransaction.flagForRollback();
         TestTransaction.end();
@@ -191,7 +195,8 @@ class ReportPersistenceTests {
                 .andExpect(jsonPath("$.items[0].reviewStatus").value("REJECTED"))
                 .andExpect(jsonPath("$.items[0].rejectionReason").value("请补充授权材料"))
                 .andExpect(jsonPath("$.items[0].listing.displayCode").value("A1"))
-                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContain(unrelated.toString()));
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .doesNotContain(unrelated.toString()));
     }
 
     @Test
@@ -201,7 +206,7 @@ class ReportPersistenceTests {
         CurrentUser unassigned = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
 
         long version = reviewReads.detail(id, CITY, REVIEWER).version();
-        assertThatThrownBy(() -> reviews.approve(id, CITY, unassigned, true, false, false, null, null, version))
+        assertThatThrownBy(() -> reviews.approve(id, CITY, unassigned, confirmed(null, null), version))
                 .isInstanceOf(ForbiddenException.class);
         assertThat(publicationCount(id)).isZero();
     }
@@ -213,7 +218,7 @@ class ReportPersistenceTests {
         long version = jdbc.sql("SELECT version FROM report WHERE id=?")
                 .param(otherCityReport).query(Long.class).single();
 
-        assertThatThrownBy(() -> reviews.approve(otherCityReport, CITY, REVIEWER, true, false, false, null, null, version))
+        assertThatThrownBy(() -> reviews.approve(otherCityReport, CITY, REVIEWER, confirmed(null, null), version))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -226,7 +231,8 @@ class ReportPersistenceTests {
         Instant checked = Instant.parse("2025-01-02T03:04:05Z");
 
         assertThat(reviewReads.detail(receipt.reportId(), CITY, REVIEWER).content()).isEqualTo(content);
-        reviews.approve(receipt.reportId(), CITY, REVIEWER, true, false, true, checked, "核验小组",
+        reviews.approve(receipt.reportId(), CITY, REVIEWER,
+                confirmed(checked, "核验小组", ApprovalFinding.MEDIA_BONUS_AUTHORIZED),
                 reviewReads.detail(receipt.reportId(), CITY, REVIEWER).version());
 
         mvc.perform(get(DETAIL, receipt.reportId())).andExpect(status().isOk())
@@ -245,28 +251,28 @@ class ReportPersistenceTests {
         approve(id);
         long version = reviewReads.detail(id, CITY, REVIEWER).version();
         UUID listingId = reviewReads.detail(id, CITY, REVIEWER).listingId();
-        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
-        mvc.perform(get("/api/v1/review/reports").with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName()))
-                        .param("reviewStatus", "APPROVED").param("complianceStatus", "VERIFIED")
-                        .param("listingId", listingId.toString()).param("hasEvidence", "false").param("pinned", "false"))
+        mvc.perform(get("/api/v1/review/reports")
+                .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName()))
+                .param("reviewStatus", "APPROVED").param("complianceStatus", "VERIFIED")
+                .param("listingId", listingId.toString()).param("hasEvidence", "false").param("pinned", "false"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].reportId").value(id.toString()))
                 .andExpect(jsonPath("$.items[0].version").value(version));
 
-        mvc.perform(post("/api/v1/review/reports/{id}/revoke", id)
-                        .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())).cookie(token)
-                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"授权撤回\",\"expectedVersion\":%d}".formatted(version)))
+        writeJson(mvc, post("/api/v1/review/reports/{id}/revoke", id)
+                .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())),
+                "{\"reason\":\"授权撤回\",\"expectedVersion\":%d}".formatted(version))
                 .andExpect(status().isNoContent());
 
         mvc.perform(get("/api/v1/review/reports/{id}/events", id)
-                        .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())))
+                .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].decision").value("APPROVE"))
                 .andExpect(jsonPath("$[1].decision").value("REVOKE_COMPLIANCE"))
                 .andExpect(jsonPath("$[1].reason").value("授权撤回"));
-        assertThat(auditActions(id)).containsExactlyInAnyOrder("REPORT_APPROVED", "REPORT_COMPLIANCE_REVOKED");
+        assertThat(auditActions(id)).containsExactlyInAnyOrder(ReportAudit.REPORT_APPROVED.code(),
+                ReportAudit.REPORT_COMPLIANCE_REVOKED.code());
         assertThat(reviewReads.stats(CITY, REVIEWER).approvedTodayCount()).isOne();
         assertThat(reviewReads.stats(CITY, REVIEWER).revokedCount()).isOne();
     }
@@ -277,16 +283,14 @@ class ReportPersistenceTests {
         UUID id = submit(AUTHOR, false);
         long stale = reviewReads.detail(id, CITY, REVIEWER).version();
         approve(id);
-        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
-        mvc.perform(patch("/api/v1/admin/reports/{id}/pin", id)
-                        .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())).cookie(token)
-                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pinned\":true,\"expectedVersion\":%d}".formatted(stale)))
+        writeJson(mvc, patch("/api/v1/admin/reports/{id}/pin", id)
+                .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())),
+                "{\"pinned\":true,\"expectedVersion\":%d}".formatted(stale))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
 
-        assertThat(auditActions(id)).containsExactly("REPORT_APPROVED");
+        assertThat(auditActions(id)).containsExactly(ReportAudit.REPORT_APPROVED.code());
     }
 
     @Test
@@ -295,15 +299,13 @@ class ReportPersistenceTests {
         UUID id = submit(AUTHOR, false);
         approve(id);
         long version = reviewReads.detail(id, CITY, REVIEWER).version();
-        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
-        mvc.perform(patch("/api/v1/admin/reports/{id}/pin", id)
-                        .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())).cookie(token)
-                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pinned\":true,\"cityCode\":\"cq\",\"expectedVersion\":%d}".formatted(version)))
+        writeJson(mvc, patch("/api/v1/admin/reports/{id}/pin", id)
+                .with(user(OTHER.toString()).roles(ActorRole.ADMIN.roleName())),
+                "{\"pinned\":true,\"cityCode\":\"cq\",\"expectedVersion\":%d}".formatted(version))
                 .andExpect(status().isNotFound());
 
-        assertThat(auditActions(id)).containsExactly("REPORT_APPROVED");
+        assertThat(auditActions(id)).containsExactly(ReportAudit.REPORT_APPROVED.code());
     }
 
     @ParameterizedTest
@@ -319,7 +321,6 @@ class ReportPersistenceTests {
         long previousPublications = publicationCount(id);
         List<ReviewEventView> previousEvents = reviewReads.events(id, CITY, REVIEWER);
         jdbc.sql("UPDATE report SET version=version+1 WHERE id=?").param(id).update();
-        Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
         String payload = action.equals("approve") ? """
                 {"adultVerified":true,"contentLawful":true,"publicationAuthorized":true,"evidenceVerified":false,
                  "authorizedMediaBonus":false,"publicSignatureAuthorized":false,"expectedVersion":%d}
@@ -327,10 +328,9 @@ class ReportPersistenceTests {
                 {"reason":"审核依据已变化","expectedVersion":%d}
                 """;
 
-        mvc.perform(post("/api/v1/review/reports/{id}/{action}", id, action)
-                        .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())).cookie(token)
-                        .header(CsrfTestTokens.HEADER_NAME, token.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content(payload.formatted(version)))
+        writeJson(mvc, post("/api/v1/review/reports/{id}/{action}", id, action)
+                .with(user(REVIEWER.principalId()).roles(ActorRole.REVIEWER.roleName())),
+                payload.formatted(version))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
 
@@ -342,12 +342,12 @@ class ReportPersistenceTests {
 
     private void approve(UUID id) {
         long version = reviewReads.detail(id, CITY, REVIEWER).version();
-        reviews.approve(id, CITY, REVIEWER, true, false, false, null, null, version);
+        reviews.approve(id, CITY, REVIEWER, confirmed(null, null), version);
     }
 
     private List<String> auditActions(UUID id) {
-        return jdbc.sql("SELECT action FROM admin_audit_log WHERE target_type='REPORT' AND target_id=?")
-                .param(id.toString()).query(String.class).list();
+        return jdbc.sql("SELECT action FROM admin_audit_log WHERE target_type=? AND target_id=?")
+                .params(ReportAudit.REPORT.type(), id.toString()).query(String.class).list();
     }
 
     private long publicationCount(UUID id) {

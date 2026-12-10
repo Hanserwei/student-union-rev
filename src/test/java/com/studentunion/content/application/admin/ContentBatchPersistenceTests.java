@@ -2,11 +2,13 @@ package com.studentunion.content.application.admin;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.jdbc.Sql;
@@ -15,8 +17,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.content.application.ContentAudit;
 import com.studentunion.content.application.admin.draft.FaqDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.batch.BatchExecutionSupport;
 import com.studentunion.shared.batch.BatchOperationResult;
 import com.studentunion.shared.batch.VersionedTarget;
@@ -39,23 +43,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("内容批量写的提交边界与逐条审计")
 class ContentBatchPersistenceTests extends AdminWriteHttp {
     private static final String CONTENT = ADMIN + "content/";
-    @Autowired BatchExecutionSupport batches;
-    @Autowired FaqEditor faqs;
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    BatchExecutionSupport batches;
+    @Autowired
+    FaqEditor faqs;
+    @Autowired
+    TransactionTemplate transactions;
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "notices | status | {\"enabled\":true,\"cityCode\":\"cd\"} | NOTICE_STATUS_CHANGED",
-            "announcements | unpublish | {\"cityCode\":\"cd\"} | ANNOUNCEMENT_UNPUBLISHED",
-            "entertainments | unpublish | {} | ENTERTAINMENT_UNPUBLISHED",
-            "entertainments | featured | {\"featured\":true} | ENTERTAINMENT_FEATURED",
-            "faqs | publish | {} | FAQ_PUBLISHED",
-            "faqs | unpublish | {\"cityCode\":\"cd\"} | FAQ_UNPUBLISHED"
-    })
+    @MethodSource("statusOperations")
     @DisplayName("批量状态操作更新版本并沿用单条业务的审计动作与所属城市")
-    void updatesVersions(String resource, String action, String fields, String auditAction) throws Exception {
+    void updatesVersions(String resource, String action, String fields, AuditAction auditAction) throws Exception {
         VersionedTarget<UUID> item = draft(resource, "cd");
-        if (action.equals("unpublish")) item = publish(resource, item);
+        if (action.equals("unpublish"))
+            item = publish(resource, item);
 
         String trace = batch(resource + "/batch-" + action, object(fields), List.of(item))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].status").value("SUCCEEDED"))
@@ -63,7 +64,19 @@ class ContentBatchPersistenceTests extends AdminWriteHttp {
                 .andReturn().getResponse().getHeader(RequestIdFilter.REQUEST_ID_HEADER);
 
         assertThat(jdbc.sql("SELECT action FROM admin_audit_log WHERE trace_id=? AND target_id=? AND city_code='cd'")
-                .params(trace, item.id().toString()).query(String.class).list()).containsExactly(auditAction);
+                .params(trace, item.id().toString()).query(String.class).list()).containsExactly(auditAction.code());
+    }
+
+    private static Stream<Arguments> statusOperations() {
+        return Stream.of(
+                Arguments.of("notices", "status", "{\"enabled\":true,\"cityCode\":\"cd\"}",
+                        ContentAudit.NOTICE_STATUS_CHANGED),
+                Arguments.of("announcements", "unpublish", "{\"cityCode\":\"cd\"}",
+                        ContentAudit.ANNOUNCEMENT_UNPUBLISHED),
+                Arguments.of("entertainments", "unpublish", "{}", ContentAudit.ENTERTAINMENT_UNPUBLISHED),
+                Arguments.of("entertainments", "featured", "{\"featured\":true}", ContentAudit.ENTERTAINMENT_FEATURED),
+                Arguments.of("faqs", "publish", "{}", ContentAudit.FAQ_PUBLISHED),
+                Arguments.of("faqs", "unpublish", "{\"cityCode\":\"cd\"}", ContentAudit.FAQ_UNPUBLISHED));
     }
 
     @ParameterizedTest
@@ -83,8 +96,10 @@ class ContentBatchPersistenceTests extends AdminWriteHttp {
                 .andExpect(jsonPath("$.items[2].version").value(valid.expectedVersion() + 1));
 
         mvc.perform(get(CONTENT + resource + "/{id}", valid.id())).andExpect(jsonPath("$.publishedAt").value(future));
-        mvc.perform(get(CONTENT + resource + "/{id}", other.id())).andExpect(jsonPath("$.publishStatus").value("DRAFT"));
-        mvc.perform(get(CONTENT + resource + "/{id}", stale.id())).andExpect(jsonPath("$.publishStatus").value("DRAFT"));
+        mvc.perform(get(CONTENT + resource + "/{id}", other.id()))
+                .andExpect(jsonPath("$.publishStatus").value("DRAFT"));
+        mvc.perform(get(CONTENT + resource + "/{id}", stale.id()))
+                .andExpect(jsonPath("$.publishStatus").value("DRAFT"));
     }
 
     @Test
@@ -129,13 +144,15 @@ class ContentBatchPersistenceTests extends AdminWriteHttp {
 
         String trace = batch("faqs/batch-delete", object("{\"reason\":\"过期草稿\"}"), List.of(first, published, last))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.succeededCount").value(2))
-                .andExpect(jsonPath("$.failedCount").value(1)).andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.failedCount").value(1))
+                .andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"))
                 .andReturn().getResponse().getHeader(RequestIdFilter.REQUEST_ID_HEADER);
 
         assertThat(jdbc.sql("SELECT id FROM faq_item WHERE id IN (?,?,?)").params(first.id(), published.id(), last.id())
                 .query(UUID.class).list()).containsExactly(published.id());
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action='FAQ_DELETED'")
-                .param(trace).query(String.class).list()).containsExactlyInAnyOrder(first.id().toString(), last.id().toString());
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action=?")
+                .params(trace, ContentAudit.FAQ_DELETED.code()).query(String.class).list())
+                .containsExactlyInAnyOrder(first.id().toString(), last.id().toString());
     }
 
     @Test
@@ -150,7 +167,8 @@ class ContentBatchPersistenceTests extends AdminWriteHttp {
         transactions.executeWithoutResult(outer -> {
             BatchOperationResult result = batches.execute(List.of(blocked, valid), (id, version) -> {
                 long saved = faqs.publish(id, "cd", version).version();
-                if (id.equals(blocked.id())) throw new ConflictException("该项后续操作发生冲突");
+                if (id.equals(blocked.id()))
+                    throw new ConflictException("该项后续操作发生冲突");
                 return saved;
             });
             assertThat(result.succeededCount()).isOne();
@@ -159,8 +177,9 @@ class ContentBatchPersistenceTests extends AdminWriteHttp {
 
         assertThat(jdbc.sql("SELECT id FROM faq_item WHERE id IN (?,?) AND publish_status='PUBLISHED'")
                 .params(blocked.id(), valid.id()).query(UUID.class).list()).containsExactly(valid.id());
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE target_id IN (?,?) AND action='FAQ_PUBLISHED'")
-                .params(blocked.id().toString(), valid.id().toString()).query(String.class).list()).containsExactly(valid.id().toString());
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE target_id IN (?,?) AND action=?")
+                .params(blocked.id().toString(), valid.id().toString(), ContentAudit.FAQ_PUBLISHED.code())
+                .query(String.class).list()).containsExactly(valid.id().toString());
     }
 
     private VersionedTarget<UUID> draft(String resource, String city) throws Exception {
@@ -179,8 +198,10 @@ class ContentBatchPersistenceTests extends AdminWriteHttp {
                     """);
             default -> throw new IllegalArgumentException(resource);
         };
-        JsonNode created = body(write(post(CONTENT + resource), fields.put("cityCode", city)).andExpect(status().isCreated()));
-        return new VersionedTarget<>(UUID.fromString(created.required("id").asString()), created.required("version").asLong());
+        JsonNode created = body(
+                write(post(CONTENT + resource), fields.put("cityCode", city)).andExpect(status().isCreated()));
+        return new VersionedTarget<>(UUID.fromString(created.required("id").asString()),
+                created.required("version").asLong());
     }
 
     private VersionedTarget<UUID> publish(String resource, VersionedTarget<UUID> item) throws Exception {

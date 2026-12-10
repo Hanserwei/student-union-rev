@@ -1,10 +1,13 @@
 package com.studentunion.shared.jdbc;
 
+import java.util.List;
 import java.util.function.Function;
 
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.domain.PageResult;
 
 /** 让同一列表的计数、分页与有界读取共用筛选绑定和稳定排序。SQL 片段均由读模型定义。 */
 public final class JdbcListQuery {
@@ -28,6 +31,19 @@ public final class JdbcListQuery {
     public JdbcClient.StatementSpec page(String columns, PageQuery page) {
         return bind.apply(select(columns) + " OFFSET :listOffset")
                 .param("listLimit", page.size()).param("listOffset", page.offset());
+    }
+
+    /**
+     * 用同一组筛选参数先计数再读取当前页，调用方事务决定两次读取的快照边界。
+     * @param columns 读模型声明的固定投影列
+     * @param page 零基页号与受限页长
+     * @param mapper 按投影列装配一行结果
+     * @return 保留原始页参数和完整命中数的分页
+     */
+    public <T> PageResult<T> readPage(String columns, PageQuery page, RowMapper<T> mapper) {
+        long total = count();
+        List<T> items = page(columns, page).query(mapper).list();
+        return new PageResult<>(items, page, total);
     }
 
     /** 从首行起读取指定上限，以 SQL LIMIT 约束数据库返回的记录数。 */

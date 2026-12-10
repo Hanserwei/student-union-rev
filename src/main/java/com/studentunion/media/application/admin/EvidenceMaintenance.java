@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.studentunion.media.application.MediaAudit;
 import com.studentunion.media.application.admin.view.EvidencePurgeResult;
 import com.studentunion.media.infrastructure.admin.MediaOpsStatsReader;
 import com.studentunion.media.processing.EvidenceLifecycle;
@@ -43,9 +44,9 @@ public class EvidenceMaintenance {
         int expired = drain(limit, lifecycle::purgeNext);
         int orphans = includeOrphans ? drain(limit, lifecycle::purgeNextOrphan) : 0;
         // 所有逐条事务已结束。操作审计只记录本次真正提交的数量，独立于每一份文件的事务。
-        transactions.executeWithoutResult(tx -> audit.record(actor, "media", "MEDIA_MAINTENANCE_PURGE",
-                "PRIVATE_REVIEW_EVIDENCE", "global", null, reason,
-                Map.of("purgedExpiredCount", expired, "purgedOrphanCount", orphans)));
+        transactions.executeWithoutResult(
+                tx -> audit.record(actor, MediaAudit.MEDIA_MAINTENANCE_PURGE, "global", null, reason,
+                        Map.of("purgedExpiredCount", expired, "purgedOrphanCount", orphans)));
         return stats.remainder(expired, orphans);
     }
 

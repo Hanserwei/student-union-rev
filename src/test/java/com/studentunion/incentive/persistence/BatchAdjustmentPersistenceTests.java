@@ -19,6 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import com.studentunion.incentive.PointsAccountPort;
 import com.studentunion.incentive.PointsStanding;
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.domain.adjustment.AdjustmentKind;
 import com.studentunion.shared.domain.ActorRole;
 
@@ -31,7 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("逐会员人工调账的账本幂等与回滚")
 class BatchAdjustmentPersistenceTests extends IncentiveBatchHttp {
     private static final String PATH = "incentives/accounts/batch-adjustments";
-    @Autowired PointsAccountPort accounts;
+    @Autowired
+    PointsAccountPort accounts;
 
     @ParameterizedTest
     @EnumSource(AdjustmentKind.class)
@@ -54,8 +56,9 @@ class BatchAdjustmentPersistenceTests extends IncentiveBatchHttp {
                     UNION ALL SELECT idempotency_key FROM reputation_event WHERE user_id=:id
                     """).param("id", id).query(String.class).list()).containsExactly("manual-adj:batch:"
                     + request.required("batchIdempotencyKey").asString() + ":" + id.toString().replace("-", ""));
-            assertThat(jdbc.sql("SELECT reason FROM admin_audit_log WHERE action='ADJUST' AND target_id=?")
-                    .param(id.toString()).query(String.class).list()).containsExactly("运营核账（详情已隐去）");
+            assertThat(jdbc.sql("SELECT reason FROM admin_audit_log WHERE action=? AND target_id=?")
+                    .params(IncentiveAudit.ADJUST.code(), id.toString()).query(String.class).list())
+                    .containsExactly("运营核账（详情已隐去）");
         }
     }
 
@@ -67,14 +70,18 @@ class BatchAdjustmentPersistenceTests extends IncentiveBatchHttp {
         jdbc.sql("INSERT INTO incentive_account(user_id,available_points) VALUES (?,15)").param(funded).update();
         ObjectNode debit = command(List.of(empty, funded)).put("direction", "DEBIT");
 
-        batch(PATH, debit).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].errorCode").value("BUSINESS_ERROR"))
+        batch(PATH, debit).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].errorCode").value("BUSINESS_ERROR"))
                 .andExpect(jsonPath("$.items[1].status").value("SUCCEEDED"));
 
-        assertThat(jdbc.sql("SELECT count(*) FROM incentive_account WHERE user_id=?").param(empty).query(Integer.class).single()).isZero();
-        assertThat(jdbc.sql("SELECT available_delta FROM points_ledger WHERE user_id=?").param(funded).query(Long.class).list())
+        assertThat(jdbc.sql("SELECT count(*) FROM incentive_account WHERE user_id=?").param(empty).query(Integer.class)
+                .single()).isZero();
+        assertThat(jdbc.sql("SELECT available_delta FROM points_ledger WHERE user_id=?").param(funded).query(Long.class)
+                .list())
                 .containsExactly(-9L);
         assertThat(accounts.getStanding(funded).availablePoints()).isEqualTo(6);
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=?").param(empty.toString()).query(Integer.class).single())
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=?").param(empty.toString())
+                .query(Integer.class).single())
                 .isZero();
     }
 
@@ -114,8 +121,11 @@ class BatchAdjustmentPersistenceTests extends IncentiveBatchHttp {
         }
 
         assertThat(accounts.getStanding(id).availablePoints()).isEqualTo(9);
-        assertThat(jdbc.sql("SELECT count(*) FROM points_ledger WHERE user_id=?").param(id).query(Integer.class).single()).isOne();
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=?").param(id.toString()).query(Integer.class).single()).isOne();
+        assertThat(
+                jdbc.sql("SELECT count(*) FROM points_ledger WHERE user_id=?").param(id).query(Integer.class).single())
+                .isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=?").param(id.toString())
+                .query(Integer.class).single()).isOne();
     }
 
     private ObjectNode command(List<UUID> users) {

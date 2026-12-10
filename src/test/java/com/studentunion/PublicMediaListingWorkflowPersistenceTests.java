@@ -14,8 +14,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -28,6 +28,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.studentunion.media.application.MediaAudit;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 import com.studentunion.shared.web.trace.RequestIdFilter;
@@ -49,18 +50,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PublicMediaListingWorkflowPersistenceTests {
     private static final String ADMIN = "00000000-0000-0000-0000-000000000091";
 
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
-    @TempDir static Path publicRoot;
+    @TempDir
+    static Path publicRoot;
 
     @DynamicPropertySource
     static void isolatePublicRoot(DynamicPropertyRegistry properties) {
         properties.add("app.media.public-storage.local-root", () -> publicRoot.toString());
     }
 
-    @Autowired MockMvc mvc;
-    @Autowired JdbcClient jdbc;
-    @Autowired JsonMapper json;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    JsonMapper json;
 
     @Test
     @DisplayName("档案表单可直接持久化预上传原件及缩略图，审计以请求标识关联上传")
@@ -78,10 +84,12 @@ class PublicMediaListingWorkflowPersistenceTests {
                 WHERE listing_id = ? AND access_level = 'PUBLIC' AND url = ? AND thumbnail_url = ?
                 """).params(draftId, url, thumbnail).query(Long.class).single()).isOne();
         assertThat(jdbc.sql("""
-                SELECT count(*) FROM admin_audit_log WHERE module = 'media' AND action = 'PUBLIC_MEDIA_UPLOADED'
+                SELECT count(*) FROM admin_audit_log WHERE module = ? AND action = ?
                   AND actor_user_id = ? AND trace_id = ? AND detail_json->>'objectKey' = ?
-                """).params(UUID.fromString(ADMIN), upload.getHeader(RequestIdFilter.REQUEST_ID_HEADER),
-                        media.required("objectKey").asString()).query(Long.class).single()).isOne();
+                """)
+                .params(MediaAudit.MODULE, MediaAudit.PUBLIC_MEDIA_UPLOADED.code(), UUID.fromString(ADMIN),
+                        upload.getHeader(RequestIdFilter.REQUEST_ID_HEADER), media.required("objectKey").asString())
+                .query(Long.class).single()).isOne();
     }
 
     private MockHttpServletResponse upload(Cookie csrf) throws Exception {
@@ -90,9 +98,9 @@ class PublicMediaListingWorkflowPersistenceTests {
             image = input.readAllBytes();
         }
         return mvc.perform(multipart("/api/v1/admin/media/public")
-                        .file(new MockMultipartFile("file", image)).file(new MockMultipartFile("thumbnail", image))
-                        .param("mediaType", "IMAGE").with(user(ADMIN).roles(ActorRole.ADMIN.roleName()))
-                        .cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue()))
+                .file(new MockMultipartFile("file", image)).file(new MockMultipartFile("thumbnail", image))
+                .param("mediaType", "IMAGE").with(user(ADMIN).roles(ActorRole.ADMIN.roleName()))
+                .cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue()))
                 .andExpect(status().isCreated()).andReturn().getResponse();
     }
 
@@ -104,8 +112,8 @@ class PublicMediaListingWorkflowPersistenceTests {
                  "publicMedia":[{"mediaType":"IMAGE","url":"%s","thumbnailUrl":"%s","sortOrder":0}]}
                 """.formatted(url, thumbnail);
         MockHttpServletResponse draft = mvc.perform(post("/api/v1/admin/listings").contentType("application/json")
-                        .content(body).cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
-                        .with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
+                .content(body).cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
+                .with(user(ADMIN).roles(ActorRole.ADMIN.roleName())))
                 .andExpect(status().isCreated()).andReturn().getResponse();
         return UUID.fromString(json.readTree(draft.getContentAsByteArray()).required("id").asString());
     }

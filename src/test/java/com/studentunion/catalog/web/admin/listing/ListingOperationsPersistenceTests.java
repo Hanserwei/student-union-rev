@@ -37,10 +37,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.ListingRealShots;
+import com.studentunion.catalog.application.admin.listing.RealShotUpload;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.application.admin.listing.view.RealShotCreated;
 import com.studentunion.catalog.domain.profile.MediaType;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
@@ -76,9 +79,11 @@ class ListingOperationsPersistenceTests {
     private static final String PUBLIC = "/api/v1/public/listings/{code}";
     private static final CurrentUser OPERATOR = new CurrentUser(ADMIN, Set.of(ActorRole.ADMIN));
 
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
-    @TempDir static Path root;
+    @TempDir
+    static Path root;
 
     @DynamicPropertySource
     static void privateRoot(DynamicPropertyRegistry properties) {
@@ -86,11 +91,16 @@ class ListingOperationsPersistenceTests {
         properties.add("app.catalog.member-video-limit", () -> "100B");
     }
 
-    @Autowired MockMvc mvc;
-    @Autowired JsonMapper json;
-    @Autowired JdbcClient jdbc;
-    @Autowired TransactionTemplate transactions;
-    @Autowired ListingRealShots shots;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JsonMapper json;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    TransactionTemplate transactions;
+    @Autowired
+    ListingRealShots shots;
 
     @BeforeEach
     void twoEnabledCities() {
@@ -116,10 +126,10 @@ class ListingOperationsPersistenceTests {
         mvc.perform(get(PUBLIC, code).header(CITY_HEADER, "cd")).andExpect(status().isNotFound());
 
         mvc.perform(get(review + "/real-shots/{id}/original", shot.mediaId()).header(CITY_HEADER, "cq")
-                        .with(user(REVIEWER).roles(ActorRole.REVIEWER.roleName())))
+                .with(user(REVIEWER).roles(ActorRole.REVIEWER.roleName())))
                 .andExpect(status().isForbidden());
         mvc.perform(get(review + "/real-shots/{id}/original", shot.mediaId()).header(CITY_HEADER, "cd")
-                        .with(user(REVIEWER).roles(ActorRole.REVIEWER.roleName())))
+                .with(user(REVIEWER).roles(ActorRole.REVIEWER.roleName())))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().contentType("image/png")).andExpect(content().bytes(image));
         ListingChangeResult verified = change(post(review + "/verify"), ActorRole.REVIEWER, """
@@ -146,11 +156,11 @@ class ListingOperationsPersistenceTests {
     void explicitCityScopesVersionedOperation() throws Exception {
         ListingChangeResult draft = draft("B1-CITY-GUARD");
         mvc.perform(authorize(post(LISTINGS + "/{id}/publish", draft.id()), ActorRole.ADMIN)
-                        .contentType("application/json").content("""
+                .contentType("application/json").content("""
                                 {"cityCode":"cq","expectedVersion":%d}
                                 """.formatted(draft.version())))
                 .andExpect(status().isNotFound());
-        assertThat(actions(draft.id())).containsExactly("LISTING_CREATED");
+        assertThat(actions(draft.id())).containsExactly(CatalogAudit.LISTING_CREATED.code());
     }
 
     @Test
@@ -160,8 +170,8 @@ class ListingOperationsPersistenceTests {
         byte[] image = sampleImage();
 
         RealShotCreated rolledBack = Objects.requireNonNull(transactions.execute(transaction -> {
-            RealShotCreated pending = shots.attach(draft.id(), draft.version(), MediaType.IMAGE, 0,
-                    new ByteArrayInputStream(image), null, null, OPERATOR);
+            RealShotCreated pending = shots.attach(draft.id(), draft.version(),
+                    new RealShotUpload(MediaType.IMAGE, 0, new ByteArrayInputStream(image), null), null, OPERATOR);
             assertThat(root.resolve(pending.mediaId().toString()).resolve("original.png")).exists();
             transaction.setRollbackOnly();
             return pending;
@@ -169,7 +179,7 @@ class ListingOperationsPersistenceTests {
 
         assertThat(root.resolve(rolledBack.mediaId().toString())).doesNotExist();
         assertThat(mediaCount(draft.id())).isZero();
-        assertThat(actions(draft.id())).containsExactly("LISTING_CREATED");
+        assertThat(actions(draft.id())).containsExactly(CatalogAudit.LISTING_CREATED.code());
     }
 
     @Test
@@ -193,23 +203,28 @@ class ListingOperationsPersistenceTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"REVIEWER,cd,200,LISTING_REAL_SHOT_PREVIEWED", "REVIEWER,cq,403,LISTING_REAL_SHOT_PREVIEW_DENIED",
-            "ADMIN,cq,404,LISTING_REAL_SHOT_PREVIEW_DENIED"})
+    @CsvSource({"REVIEWER,cd,200", "REVIEWER,cq,403", "ADMIN,cq,404"})
     @DisplayName("显式城市实拍访问按授权及对象归属决定，并持久化每个请求的审计")
-    void explicitPreviewAuditsAccess(ActorRole role, String city, int statusCode, String action) throws Exception {
+    void explicitPreviewAuditsAccess(ActorRole role, String city, int statusCode) throws Exception {
+        AuditAction action = statusCode == 200
+                ? CatalogAudit.LISTING_REAL_SHOT_PREVIEWED
+                : CatalogAudit.LISTING_REAL_SHOT_PREVIEW_DENIED;
         ListingChangeResult draft = draft("B35-PREVIEW-" + statusCode);
         RealShotCreated shot = upload(draft, sampleImage());
         String actor = role == ActorRole.ADMIN ? ADMIN : REVIEWER;
         String route = "/api/v1/review/cities/{city}/listings/{listing}/real-shots/{media}/original";
 
-        ResultActions result = mvc.perform(get(route, city, draft.id(), shot.mediaId()).with(user(actor).roles(role.roleName())))
+        ResultActions result = mvc
+                .perform(get(route, city, draft.id(), shot.mediaId()).with(user(actor).roles(role.roleName())))
                 .andExpect(status().is(statusCode));
 
         String trace = result.andReturn().getResponse().getHeader(RequestIdFilter.REQUEST_ID_HEADER);
         assertThat(jdbc.sql("""
                 SELECT detail_json->>'mediaId' FROM admin_audit_log WHERE trace_id = ? AND action = ?
-                  AND actor_user_id = ? AND city_code = ? AND target_type = 'LISTING' AND target_id = ?
-                """).params(trace, action, UUID.fromString(actor), city, draft.id().toString())
+                  AND actor_user_id = ? AND city_code = ? AND target_type = ? AND target_id = ?
+                """)
+                .params(trace, action.code(), UUID.fromString(actor), city, CatalogAudit.LISTING.type(),
+                        draft.id().toString())
                 .query(String.class).single()).isEqualTo(shot.mediaId().toString());
     }
 
@@ -221,32 +236,37 @@ class ListingOperationsPersistenceTests {
         var file = new MockMultipartFile("file", "clip.mp4", "video/mp4", mp4);
 
         mvc.perform(authorize(multipart(LISTINGS + "/{id}/real-shots", draft.id()).file(file)
-                        .param("mediaType", "VIDEO").param("sortOrder", "0")
-                        .param("expectedVersion", Long.toString(draft.version())), ActorRole.ADMIN))
+                .param("mediaType", "VIDEO").param("sortOrder", "0")
+                .param("expectedVersion", Long.toString(draft.version())), ActorRole.ADMIN))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.code").value("CONTENT_TOO_LARGE"));
 
         assertThat(mediaCount(draft.id())).isZero();
-        assertThat(actions(draft.id())).containsExactly("LISTING_CREATED");
+        assertThat(actions(draft.id())).containsExactly(CatalogAudit.LISTING_CREATED.code());
     }
 
     private void assertAudit(UUID listingId) {
-        assertThat(actions(listingId)).containsExactly("LISTING_CREATED", "LISTING_REAL_SHOT_ADDED",
-                "LISTING_COMPLIANCE_VERIFIED", "LISTING_PUBLISHED", "LISTING_AVAILABILITY_CHANGED", "LISTING_COMPLIANCE_REVOKED");
+        assertThat(actions(listingId)).containsExactly(CatalogAudit.LISTING_CREATED.code(),
+                CatalogAudit.LISTING_REAL_SHOT_ADDED.code(),
+                CatalogAudit.LISTING_COMPLIANCE_VERIFIED.code(), CatalogAudit.LISTING_PUBLISHED.code(),
+                CatalogAudit.LISTING_AVAILABILITY_CHANGED.code(), CatalogAudit.LISTING_COMPLIANCE_REVOKED.code());
         assertThat(jdbc.sql("""
-                SELECT reason FROM admin_audit_log WHERE target_id = :id AND city_code = 'cd' AND module = 'catalog'
-                  AND actor_user_id = :actor AND action = 'LISTING_COMPLIANCE_REVOKED'
-                """).param("id", listingId.toString()).param("actor", UUID.fromString(REVIEWER)).query(String.class).single())
+                SELECT reason FROM admin_audit_log WHERE target_id = :id AND city_code = 'cd' AND module = :module
+                  AND actor_user_id = :actor AND action = :action
+                """).param("id", listingId.toString()).param("actor", UUID.fromString(REVIEWER))
+                .param("module", CatalogAudit.MODULE)
+                .param("action", CatalogAudit.LISTING_COMPLIANCE_REVOKED.code()).query(String.class).single())
                 .isEqualTo("授权已撤回");
     }
 
     private List<String> actions(UUID id) {
         // 以聚合版本排序，在数据库时钟精度不足以区分两个请求时也保持业务顺序。
         return jdbc.sql("""
-                SELECT action FROM admin_audit_log WHERE target_type = 'LISTING' AND target_id = :id
+                SELECT action FROM admin_audit_log WHERE target_type = :targetType AND target_id = :id
                   AND detail_json->>'version' IS NOT NULL
                 ORDER BY (detail_json->>'version')::bigint
-                """).param("id", id.toString()).query(String.class).list();
+                """).param("id", id.toString())
+                .param("targetType", CatalogAudit.LISTING.type()).query(String.class).list();
     }
 
     private long mediaCount(UUID id) {
@@ -265,27 +285,30 @@ class ListingOperationsPersistenceTests {
                 .andExpect(jsonPath("$.complianceStatus").value("PENDING"));
         ListingChangeResult saved = read(response, ListingChangeResult.class);
         String requestId = response.andReturn().getResponse().getHeader(RequestIdFilter.REQUEST_ID_HEADER);
-        assertThat(jdbc.sql("SELECT trace_id FROM admin_audit_log WHERE target_id=? AND action='LISTING_CREATED'")
-                .param(saved.id().toString()).query(String.class).single()).isEqualTo(requestId);
+        assertThat(jdbc.sql("SELECT trace_id FROM admin_audit_log WHERE target_id=? AND action=?")
+                .params(saved.id().toString(), CatalogAudit.LISTING_CREATED.code()).query(String.class).single())
+                .isEqualTo(requestId);
         return saved;
     }
 
     private RealShotCreated upload(ListingChangeResult listing, byte[] image) throws Exception {
         var file = new MockMultipartFile("file", "原件", "application/octet-stream", image);
         ResultActions response = mvc.perform(authorize(multipart(LISTINGS + "/{id}/real-shots", listing.id())
-                        .file(file).param("mediaType", "IMAGE").param("sortOrder", "0")
-                        .param("expectedVersion", Long.toString(listing.version())), ActorRole.ADMIN))
+                .file(file).param("mediaType", "IMAGE").param("sortOrder", "0")
+                .param("expectedVersion", Long.toString(listing.version())), ActorRole.ADMIN))
                 .andExpect(status().isCreated());
         return read(response, RealShotCreated.class);
     }
 
-    private ListingChangeResult change(MockHttpServletRequestBuilder request, ActorRole role, String body) throws Exception {
+    private ListingChangeResult change(MockHttpServletRequestBuilder request, ActorRole role, String body)
+            throws Exception {
         ResultActions result = mvc.perform(authorize(request, role).header(CITY_HEADER, "cd")
                 .contentType("application/json").content(body)).andExpect(status().isOk());
         return read(result, ListingChangeResult.class);
     }
 
-    private <B extends AbstractMockHttpServletRequestBuilder<B>> B authorize(B request, ActorRole role) throws Exception {
+    private <B extends AbstractMockHttpServletRequestBuilder<B>> B authorize(B request, ActorRole role)
+            throws Exception {
         Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
         return request.cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
                 .with(user(role == ActorRole.ADMIN ? ADMIN : REVIEWER).roles(role.roleName()));

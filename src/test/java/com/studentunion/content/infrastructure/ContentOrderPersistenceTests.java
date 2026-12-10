@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.context.jdbc.Sql;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.content.application.ContentAudit;
 import com.studentunion.shared.order.testsupport.OrderEndpoint;
 import com.studentunion.shared.order.testsupport.OrderEndpointContract;
 
@@ -28,16 +29,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("CMS 展示与置顶顺序")
 class ContentOrderPersistenceTests extends OrderEndpointContract {
     private static final OrderEndpoint NOTICES = new OrderEndpoint("site_notice", "content/notices",
-            "content/notices/order", "NOTICES_REORDERED", """
+            "content/notices/order", ContentAudit.NOTICES_REORDERED.code(), """
                 {"title":"{name}","summary":"摘要","content":"通知正文","startsAt":"2026-01-01T00:00:00Z",
                 "endsAt":"2027-01-01T00:00:00Z","enabled":true}
                 """, "{\"cityCode\":null}");
     private static final OrderEndpoint FAQS = new OrderEndpoint("faq_item", "content/faqs",
-            "content/faqs/order", "FAQS_REORDERED", """
+            "content/faqs/order", ContentAudit.FAQS_REORDERED.code(), """
                 {"question":"{name}","answer":"正文","category":"","keywords":[]}
                 """, "{\"cityCode\":null}");
     private static final OrderEndpoint ANNOUNCEMENTS = new OrderEndpoint("announcement", "content/announcements",
-            "content/announcements/pin-order", "ANNOUNCEMENTS_PIN_ORDER_UPDATED", """
+            "content/announcements/pin-order", ContentAudit.ANNOUNCEMENTS_PIN_ORDER_UPDATED.code(), """
                 {"category":"OFFICIAL","title":"{name}","summary":"摘要","body":"正文","sourceName":"编辑部"}
                 """, "{\"cityCode\":null}");
 
@@ -45,7 +46,8 @@ class ContentOrderPersistenceTests extends OrderEndpointContract {
         return List.of(NOTICES, FAQS, ANNOUNCEMENTS);
     }
 
-    @ParameterizedTest @MethodSource("endpoints")
+    @ParameterizedTest
+    @MethodSource("endpoints")
     @DisplayName("显式 null 可重排全站稿件，遗漏 cityCode 时返回 400")
     void requiresExplicitScope(OrderEndpoint endpoint) throws Exception {
         ObjectNode item = createItem(endpoint, "aa", 5);
@@ -55,7 +57,8 @@ class ContentOrderPersistenceTests extends OrderEndpointContract {
         write(patch(ADMIN + endpoint.order()), request).andExpect(status().isBadRequest());
     }
 
-    @ParameterizedTest @MethodSource("endpoints")
+    @ParameterizedTest
+    @MethodSource("endpoints")
     @DisplayName("全站和分城稿件混排时，两种作用域均拒绝整批")
     void rejectsMixedScope(OrderEndpoint endpoint) throws Exception {
         ObjectNode global = createItem(endpoint, "aa", 5);
@@ -71,19 +74,22 @@ class ContentOrderPersistenceTests extends OrderEndpointContract {
         assertThat(stored(endpoint, local, "version")).isZero();
     }
 
-    @ParameterizedTest @MethodSource("endpoints")
+    @ParameterizedTest
+    @MethodSource("endpoints")
     @DisplayName("后台列表将序号较小的稿件排在后创建的其他稿件之前")
     void sortsAdminList(OrderEndpoint endpoint) throws Exception {
         ObjectNode first = createItem(endpoint, "aa", 1);
         createItem(endpoint, "bb", 5);
-        if (endpoint == ANNOUNCEMENTS) createItem(endpoint, "ordinary", null);
+        if (endpoint == ANNOUNCEMENTS)
+            createItem(endpoint, "ordinary", null);
 
         mvc.perform(get(ADMIN + endpoint.resource()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value(first.required("id").asString()));
     }
 
-    @ParameterizedTest @MethodSource("endpoints")
+    @ParameterizedTest
+    @MethodSource("endpoints")
     @DisplayName("重排已生效或已发布的稿件时，发布决定、生效窗口和正文时间保留原值")
     void preservesPublication(OrderEndpoint endpoint) throws Exception {
         ObjectNode item = createItem(endpoint, "aa", 9);
@@ -129,7 +135,8 @@ class ContentOrderPersistenceTests extends OrderEndpointContract {
         jdbc.sql("UPDATE announcement SET pin_order=80 WHERE NOT pinned").update();
 
         write(patch(ADMIN + ANNOUNCEMENTS.resource() + "/{id}/pin", ordinary.required("id").asString()),
-                json.createObjectNode().put("pinned", true).put("expectedVersion", ordinary.required("expectedVersion").asLong()))
+                json.createObjectNode().put("pinned", true).put("expectedVersion",
+                        ordinary.required("expectedVersion").asLong()))
                 .andExpect(status().isOk());
 
         assertThat(stored(ANNOUNCEMENTS, ordinary, "pin_order")).isEqualTo(10);
@@ -139,7 +146,8 @@ class ContentOrderPersistenceTests extends OrderEndpointContract {
         return List.of(NOTICES, FAQS);
     }
 
-    @ParameterizedTest @MethodSource("bulletins")
+    @ParameterizedTest
+    @MethodSource("bulletins")
     @DisplayName("分城已有较大序号时，全站第一项仍从零追加")
     void appendsGlobalBulletin(OrderEndpoint endpoint) throws Exception {
         ObjectNode local = object(endpoint.fields().replace("{name}", "aa")).put("cityCode", "cd").put("sortOrder", 80);

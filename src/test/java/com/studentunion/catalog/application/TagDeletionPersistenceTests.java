@@ -22,7 +22,7 @@ import com.studentunion.catalog.application.admin.tag.TagAdministration;
 import com.studentunion.catalog.application.admin.tag.TagFields;
 import com.studentunion.catalog.application.admin.tag.TagGroupFields;
 import com.studentunion.catalog.application.admin.tag.TagWriteResult;
-import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
+import com.studentunion.catalog.infrastructure.admin.AdminTagReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ConflictException;
@@ -39,13 +39,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Transactional
 @DisplayName("标签与分组的引用计数及删除约束")
 class TagDeletionPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
-    @Autowired TagAdministration commands;
-    @Autowired AdminTagReader reader;
-    @Autowired JdbcClient jdbc;
+    @Autowired
+    TagAdministration commands;
+    @Autowired
+    AdminTagReader reader;
+    @Autowired
+    JdbcClient jdbc;
 
     @Test
     @DisplayName("同一标签在多个档案与专区中使用，两类引用分别计数")
@@ -57,7 +61,8 @@ class TagDeletionPersistenceTests {
                 """).query(UUID.class).single();
         jdbc.sql("INSERT INTO collection_tag(collection_id,tag_id) VALUES (?,?)").params(collection, tag).update();
 
-        assertThat(reader.groups().stream().flatMap(group -> group.tags().stream()).filter(item -> item.id().equals(tag)))
+        assertThat(
+                reader.groups().stream().flatMap(group -> group.tags().stream()).filter(item -> item.id().equals(tag)))
                 .singleElement().satisfies(item -> {
                     assertThat(item.listingCount()).isEqualTo(7);
                     assertThat(item.collectionCount()).isEqualTo(2);
@@ -78,12 +83,14 @@ class TagDeletionPersistenceTests {
     @DisplayName("未引用的标签可删除，审计保留字典编码与删除版本")
     void removesTag() {
         TagWriteResult group = emptyGroup();
-        TagWriteResult tag = commands.createTag(new TagFields(group.id(), "tour", "游览", "", null, false, 0, true, null), ADMIN);
+        TagWriteResult tag = commands.createTag(new TagFields(group.id(), "tour", "游览", "", null, false, 0, true, null),
+                ADMIN);
 
         commands.deleteTag(tag.id(), tag.version(), "重复标签", ADMIN);
 
-        assertThat(reader.groups().stream().flatMap(g -> g.tags().stream()).map(TagAdminView::id)).doesNotContain(tag.id());
-        assertThat(deletionCode(tag.id(), "TAG_DELETED", tag.version())).isEqualTo("tour");
+        assertThat(reader.groups().stream().flatMap(g -> g.tags().stream()).map(TagAdminView::id))
+                .doesNotContain(tag.id());
+        assertThat(deletionCode(tag.id(), CatalogAudit.TAG_DELETED.code(), tag.version())).isEqualTo("tour");
     }
 
     @Test
@@ -103,8 +110,9 @@ class TagDeletionPersistenceTests {
 
         commands.deleteGroup(group.id(), group.version(), "重复分组", ADMIN);
 
-        assertThat(jdbc.sql("SELECT count(*) FROM tag_group WHERE id=?").param(group.id()).query(Long.class).single()).isZero();
-        assertThat(deletionCode(group.id(), "TAG_GROUP_DELETED", group.version())).isEqualTo("spare");
+        assertThat(jdbc.sql("SELECT count(*) FROM tag_group WHERE id=?").param(group.id()).query(Long.class).single())
+                .isZero();
+        assertThat(deletionCode(group.id(), CatalogAudit.TAG_GROUP_DELETED.code(), group.version())).isEqualTo("spare");
     }
 
     private UUID tagId(String code) {

@@ -3,8 +3,10 @@ package com.studentunion.shared.web.testsupport;
 import java.util.Objects;
 
 import jakarta.servlet.http.Cookie;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static com.studentunion.shared.web.testsupport.TestEndpointsController.CITY;
@@ -37,9 +39,25 @@ public final class CsrfTestTokens {
     }
 
     /** 将切片探针签发的 Cookie 和对应请求头一起加入写请求，走生产 SPA 校验流程。 */
-    public static MockHttpServletRequestBuilder withToken(MockMvc mvc, MockHttpServletRequestBuilder request) throws Exception {
+    public static MockHttpServletRequestBuilder withToken(MockMvc mvc, MockHttpServletRequestBuilder request)
+            throws Exception {
         Cookie token = issue(mvc);
         return request.cookie(token).header(HEADER_NAME, token.getValue());
+    }
+
+    /**
+     * 在完整应用的公开探针上取得 SPA 凭据，按调用方指定的身份、路径和正文执行 JSON 写请求。
+     * @param mvc 经过应用安全过滤链的测试客户端
+     * @param request 已具备场景所需身份及城市的写请求
+     * @param json 按 HTTP 契约准备的 JSON 正文
+     * @return 供调用方断言状态与响应的请求结果
+     * @throws Exception 握手或写请求执行失败
+     */
+    public static ResultActions writeJson(MockMvc mvc, MockHttpServletRequestBuilder request, String json)
+            throws Exception {
+        Cookie token = issue(mvc, "/api/v1/public/ping");
+        return mvc.perform(request.cookie(token).header(HEADER_NAME, token.getValue())
+                .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     /** 允许完整上下文通过生产探针获取 Cookie，切片仍使用测试控制器。 */

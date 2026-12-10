@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.studentunion.auction.application.AuctionAudit;
 import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
 import com.studentunion.auction.application.admin.AuctionChangeReceipt;
 import com.studentunion.auction.application.admin.view.AdminAuctionBid;
@@ -40,7 +41,8 @@ class AuctionAdminLifecyclePersistenceTests extends AuctionAdminFixture {
         assertThat(detail.rules()).isEqualTo(revised);
         assertThat(detail.heldCount()).isOne();
         assertThat(detail.heldPointsTotal()).isEqualTo(BigInteger.valueOf(350));
-        assertThatThrownBy(() -> service.revise(auctionId, configuration(AuctionRules.DEFAULTS), detail.version(), admin))
+        assertThatThrownBy(
+                () -> service.revise(auctionId, configuration(AuctionRules.DEFAULTS), detail.version(), admin))
                 .isInstanceOf(ConflictException.class);
         assertThat(reads.bids(auctionId, PAGE).items()).extracting(AdminAuctionBid::incrementalFreezeAmount)
                 .containsExactly(50L, 300L);
@@ -81,10 +83,13 @@ class AuctionAdminLifecyclePersistenceTests extends AuctionAdminFixture {
                 ORDER BY available_delta
                 """).param(auctionId).query(Long.class).list()).containsExactly(300L, 400L);
         assertThat(jdbc.sql("""
-                SELECT count(*) FROM admin_audit_log WHERE target_id=? AND reason='场次撤回' AND action='AUCTION_CANCELLED'
+                SELECT count(*) FROM admin_audit_log WHERE target_id=? AND reason='场次撤回' AND action=?
                   AND detail_json @> '{"auctionStatus":"CANCELLED","refundedCount":2,"refundedPointsTotal":700}'::jsonb
-                """).param(auctionId.toString()).query(Integer.class).single()).isOne();
-        assertThatThrownBy(() -> service.cancel(auctionId, cancelled.version(), "重复", admin)).isInstanceOf(ConflictException.class);
+                """)
+                .params(auctionId.toString(), AuctionAudit.AUCTION_CANCELLED.code()).query(Integer.class).single())
+                .isOne();
+        assertThatThrownBy(() -> service.cancel(auctionId, cancelled.version(), "重复", admin))
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test
@@ -108,8 +113,9 @@ class AuctionAdminLifecyclePersistenceTests extends AuctionAdminFixture {
                 .containsExactly("HELD", "HELD");
         assertThat(points.getStanding(first).frozenPoints()).isEqualTo(200);
         assertThat(points.getStanding(second).frozenPoints()).isEqualTo(300);
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action='AUCTION_CANCELLED'")
-                .param(auctionId.toString()).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action=?")
+                .params(auctionId.toString(), AuctionAudit.AUCTION_CANCELLED.code()).query(Integer.class).single())
+                .isZero();
     }
 
     @Test
@@ -128,11 +134,13 @@ class AuctionAdminLifecyclePersistenceTests extends AuctionAdminFixture {
         assertThatThrownBy(() -> service.cancel(auctionId, version, "对账", admin)).isInstanceOf(BusinessException.class);
 
         assertThat(reads.detail(auctionId).version()).isEqualTo(version);
-        assertThat(reads.holds(auctionId, PAGE).items()).extracting(AdminAuctionHold::settlementState).containsOnly("HELD");
+        assertThat(reads.holds(auctionId, PAGE).items()).extracting(AdminAuctionHold::settlementState)
+                .containsOnly("HELD");
         assertThat(jdbc.sql("SELECT count(*) FROM points_ledger WHERE reference_id=? AND entry_type='AUCTION_REFUND'")
                 .param(auctionId).query(Integer.class).single()).isZero();
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action='AUCTION_CANCELLED'")
-                .param(auctionId.toString()).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action=?")
+                .params(auctionId.toString(), AuctionAudit.AUCTION_CANCELLED.code()).query(Integer.class).single())
+                .isZero();
     }
 
     @Test
@@ -153,16 +161,19 @@ class AuctionAdminLifecyclePersistenceTests extends AuctionAdminFixture {
         assertThat(reads.qualifications(winner, auctionId, "SAPPER", null, PAGE).items())
                 .extracting(AuctionQualificationEntry::id).containsExactly(detail.qualification().id());
         assertThat(points.getStanding(winner)).isEqualTo(new PointsStanding(winner, 800, 0, 1));
-        assertThat(jdbc.sql("SELECT detail_json->>'winnerUserId' FROM admin_audit_log WHERE action='AUCTION_SETTLED' AND target_id=?")
-                .param(auctionId.toString()).query(String.class).single()).isEqualTo(winner.toString());
-        assertThatThrownBy(() -> service.settleNow(auctionId, detail.version(), admin)).isInstanceOf(ConflictException.class);
+        assertThat(jdbc.sql("SELECT detail_json->>'winnerUserId' FROM admin_audit_log WHERE action=? AND target_id=?")
+                .params(AuctionAudit.AUCTION_SETTLED.code(), auctionId.toString()).query(String.class).single())
+                .isEqualTo(winner.toString());
+        assertThatThrownBy(() -> service.settleNow(auctionId, detail.version(), admin))
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test
     @DisplayName("过期版本不能取消且实际截止点前不能手动结算")
     void actionGuards() {
         open();
-        assertThatThrownBy(() -> service.cancel(auctionId, initialVersion, "旧页面", admin)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.cancel(auctionId, initialVersion, "旧页面", admin))
+                .isInstanceOf(ConflictException.class);
 
         long version = reads.detail(auctionId).version();
         assertThatThrownBy(() -> service.settleNow(auctionId, version, admin)).isInstanceOf(ConflictException.class);

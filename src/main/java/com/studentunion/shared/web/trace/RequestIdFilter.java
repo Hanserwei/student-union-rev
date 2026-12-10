@@ -7,7 +7,6 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -47,7 +46,7 @@ public final class RequestIdFilter extends OncePerRequestFilter {
 
     /** 业务审计沿用当前分派的追踪标识，非 HTTP 的用例调用独立分配服务端标识。 */
     public static String currentOrNew() {
-        @Nullable String traceId = MDC.get(MDC_KEY);
+        String traceId = MDC.get(MDC_KEY);
         return traceId != null ? traceId : UUID.randomUUID().toString();
     }
 
@@ -62,7 +61,7 @@ public final class RequestIdFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String id = getOrCreate(request);
         response.setHeader(REQUEST_ID_HEADER, id);
-        @Nullable String previousId = MDC.get(MDC_KEY);
+        String previousId = MDC.get(MDC_KEY);
         MDC.put(MDC_KEY, id);
         try {
             chain.doFilter(request, response);

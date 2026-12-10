@@ -20,10 +20,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.studentunion.auction.application.AuctionAdminService;
 import com.studentunion.auction.application.AuctionBiddingService;
 import com.studentunion.auction.application.admin.AuctionChangeReceipt;
-import com.studentunion.auction.application.admin.AuctionConfiguration;
+import com.studentunion.auction.domain.AuctionConfiguration;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.AuctionStatus;
-import com.studentunion.auction.infrastructure.admin.AdminAuctionReader;
+import com.studentunion.auction.infrastructure.AdminAuctionReader;
 import com.studentunion.incentive.PointsAccountPort;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
@@ -38,7 +38,8 @@ import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRE
 @Import(AuctionClockConfig.class)
 @ActiveProfiles({"dev", "test"})
 abstract class AuctionAdminFixture {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     static final Instant START = Instant.parse("2026-06-01T10:00:00Z");
@@ -46,19 +47,26 @@ abstract class AuctionAdminFixture {
     static final PageQuery PAGE = PageQuery.of(0);
     final CurrentUser admin = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
 
-    @Autowired AuctionAdminService service;
-    @Autowired AuctionBiddingService bidding;
-    @Autowired AdminAuctionReader reads;
-    @Autowired PointsAccountPort points;
-    @Autowired AuctionTestClock clock;
-    @Autowired JdbcClient jdbc;
+    @Autowired
+    AuctionAdminService service;
+    @Autowired
+    AuctionBiddingService bidding;
+    @Autowired
+    AdminAuctionReader reads;
+    @Autowired
+    PointsAccountPort points;
+    @Autowired
+    AuctionTestClock clock;
+    @Autowired
+    JdbcClient jdbc;
     UUID auctionId;
     long initialVersion;
 
     @BeforeEach
     void schedule() {
         clock.set(START.minusSeconds(60));
-        AuctionChangeReceipt created = service.create(configuration(AuctionRules.DEFAULTS), AuctionStatus.SCHEDULED, null, admin);
+        AuctionChangeReceipt created = service.create(configuration(AuctionRules.DEFAULTS), AuctionStatus.SCHEDULED,
+                null, admin);
         auctionId = created.auctionId();
         initialVersion = created.version();
     }
@@ -82,8 +90,10 @@ abstract class AuctionAdminFixture {
         jdbc.sql("""
                 INSERT INTO external_identity(id,user_id,provider,external_user_id,external_display_name,verified_at)
                 VALUES (?,?,'TELEGRAM',?,'会员',now())
-                """).params(UUID.randomUUID(), id, Long.toString(id.getLeastSignificantBits() & Long.MAX_VALUE)).update();
-        jdbc.sql("INSERT INTO incentive_account(user_id,available_points,reputation_score) VALUES (?,?,1)").params(id, available).update();
+                """).params(UUID.randomUUID(), id, Long.toString(id.getLeastSignificantBits() & Long.MAX_VALUE))
+                .update();
+        jdbc.sql("INSERT INTO incentive_account(user_id,available_points,reputation_score) VALUES (?,?,1)")
+                .params(id, available).update();
         return id;
     }
 }

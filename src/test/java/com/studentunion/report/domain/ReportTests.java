@@ -2,6 +2,7 @@ package com.studentunion.report.domain;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -15,6 +16,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import com.studentunion.report.ReportApprovedEvent;
 import com.studentunion.report.domain.form.ReportContent;
+import com.studentunion.report.domain.review.ApprovalFinding;
+import com.studentunion.report.domain.review.ReportApprovalDecision;
 import com.studentunion.report.domain.review.ReportReviewEvent;
 import com.studentunion.report.domain.review.ReviewDecision;
 import com.studentunion.report.domain.review.ReviewStatus;
@@ -23,6 +26,7 @@ import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ErrorCode;
 
+import static com.studentunion.report.domain.ApprovalSamples.confirmed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -124,7 +128,9 @@ class ReportTests {
             Report report = submitted(AUTHOR, 1);
 
             assertThatExceptionOfType(ConflictException.class)
-                    .isThrownBy(() -> report.approve(REVIEWER, false, true, false, DECISION_TIME, null, DECISION_TIME));
+                    .isThrownBy(() -> report.approve(REVIEWER,
+                            new ReportApprovalDecision(Set.of(ApprovalFinding.EVIDENCE_VERIFIED), DECISION_TIME, null),
+                            DECISION_TIME));
             assertThat(report.reviewStatus()).isEqualTo(ReviewStatus.PENDING_REVIEW);
             assertThat(report.isPublic()).isFalse();
             assertThat(report.domainEvents()).isEmpty();
@@ -136,7 +142,8 @@ class ReportTests {
             Report report = submitted(AUTHOR, 0);
 
             assertThatExceptionOfType(ConflictException.class)
-                    .isThrownBy(() -> report.approve(REVIEWER, true, true, false, DECISION_TIME, null, DECISION_TIME));
+                    .isThrownBy(() -> report.approve(REVIEWER,
+                            confirmed(DECISION_TIME, null, ApprovalFinding.EVIDENCE_VERIFIED), DECISION_TIME));
             assertThat(report.domainEvents()).isEmpty();
         }
 
@@ -144,10 +151,13 @@ class ReportTests {
         @ValueSource(booleans = {false, true})
         @DisplayName("通过审核生成私有决策和一次包含完整公开事实的事件，游客作者为空")
         void approvalEvents(boolean guest) {
-            @Nullable UUID author = guest ? null : AUTHOR;
+            UUID author = guest ? null : AUTHOR;
             Report report = submitted(author, guest ? 0 : 1);
 
-            ReportReviewEvent decision = report.approve(REVIEWER, true, !guest, false, DECISION_TIME, null, DECISION_TIME);
+            ReportApprovalDecision approval = guest
+                    ? confirmed(DECISION_TIME, null)
+                    : confirmed(DECISION_TIME, null, ApprovalFinding.EVIDENCE_VERIFIED);
+            ReportReviewEvent decision = report.approve(REVIEWER, approval, DECISION_TIME);
 
             assertThat(report.isPublic()).isTrue();
             assertThat(report.reviewStatus()).isEqualTo(ReviewStatus.APPROVED);
@@ -171,11 +181,12 @@ class ReportTests {
         @DisplayName("重复审批不能为同一报告再次产生奖励事件")
         void refusesRepeatedApproval() {
             Report report = submitted(AUTHOR, 0);
-            report.approve(REVIEWER, true, false, false, DECISION_TIME, null, DECISION_TIME);
+            report.approve(REVIEWER, confirmed(DECISION_TIME, null), DECISION_TIME);
             report.clearEvents();
 
             assertThatExceptionOfType(ConflictException.class)
-                    .isThrownBy(() -> report.approve(REVIEWER, true, false, false, DECISION_TIME, null, DECISION_TIME.plusSeconds(60)));
+                    .isThrownBy(() -> report.approve(REVIEWER, confirmed(DECISION_TIME, null),
+                            DECISION_TIME.plusSeconds(60)));
             assertThat(report.domainEvents()).isEmpty();
         }
 
@@ -197,7 +208,7 @@ class ReportTests {
         @DisplayName("授权撤回后立即退出公开范围并保留撤销决策")
         void revocation() {
             Report report = submitted(AUTHOR, 1);
-            report.approve(REVIEWER, true, true, false, DECISION_TIME, null, DECISION_TIME);
+            report.approve(REVIEWER, confirmed(DECISION_TIME, null, ApprovalFinding.EVIDENCE_VERIFIED), DECISION_TIME);
             report.clearEvents();
             Instant revokedAt = DECISION_TIME.plusSeconds(100);
 

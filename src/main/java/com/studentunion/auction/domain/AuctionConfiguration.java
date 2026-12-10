@@ -1,8 +1,9 @@
-package com.studentunion.auction.application.admin;
+package com.studentunion.auction.domain;
 
 import java.time.Instant;
+
 import org.jspecify.annotations.Nullable;
-import com.studentunion.auction.domain.AuctionRules;
+
 import com.studentunion.shared.domain.PublicMediaUrl;
 
 /**

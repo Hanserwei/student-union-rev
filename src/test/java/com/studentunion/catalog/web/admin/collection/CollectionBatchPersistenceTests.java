@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.context.jdbc.Sql;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.shared.batch.testsupport.AdminBatchHttp;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,12 +50,14 @@ class CollectionBatchPersistenceTests extends AdminBatchHttp {
                 .andExpect(jsonPath("$.items[1].status").value("SUCCEEDED"));
 
         assertThat(jdbc.sql("SELECT id FROM collection").query(UUID.class).list()).containsExactly(live);
-        assertThat(jdbc.sql("SELECT reason FROM admin_audit_log WHERE action='COLLECTION_DELETED' AND target_id=?")
-                .param(draft.toString()).query(String.class).single()).isEqualTo("清理专区");
+        assertThat(jdbc.sql("SELECT reason FROM admin_audit_log WHERE action=? AND target_id=?")
+                .params(CatalogAudit.COLLECTION_DELETED.code(), draft.toString()).query(String.class).single())
+                .isEqualTo("清理专区");
     }
 
     private UUID collection(String city, String status) {
-        return jdbc.sql("INSERT INTO collection(city_code,slug,title,rule_mode,publish_status) VALUES (?,'guide','导览','MANUAL',?) RETURNING id")
+        return jdbc.sql(
+                "INSERT INTO collection(city_code,slug,title,rule_mode,publish_status) VALUES (?,'guide','导览','MANUAL',?) RETURNING id")
                 .params(city, status).query(UUID.class).single();
     }
 }

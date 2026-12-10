@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.studentunion.catalog.AvailabilityStatus;
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
@@ -31,11 +32,12 @@ class ListingExportController {
     @GetMapping(value = "/api/v1/admin/listings/export", produces = AdminExportResponses.CSV)
     @Operation(summary = "导出车库档案治理摘要")
     void exportAdminListings(@RequestParam @Nullable String cityCode, @RequestParam @Nullable UUID districtId,
-            @RequestParam @Nullable PublishStatus publishStatus, @RequestParam @Nullable ComplianceStatus complianceStatus,
+            @RequestParam @Nullable PublishStatus publishStatus,
+            @RequestParam @Nullable ComplianceStatus complianceStatus,
             @RequestParam @Nullable AvailabilityStatus availabilityStatus, @RequestParam @Nullable String q,
             HttpServletResponse response) throws IOException {
         CityCode city = cityCode == null ? null : new CityCode(cityCode);
         var filter = new AdminListingFilter(city, districtId, publishStatus, complianceStatus, availabilityStatus, q);
-        exports.send(response, "catalog", "listings", limit -> reads.export(filter, limit));
+        exports.send(response, CatalogAudit.MODULE, "listings", limit -> reads.export(filter, limit));
     }
 }

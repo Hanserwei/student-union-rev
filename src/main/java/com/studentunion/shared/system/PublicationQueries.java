@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -17,15 +16,16 @@ import org.springframework.stereotype.Repository;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 @Repository
 class PublicationQueries {
     // serialized_event 属于消费者的私有载荷，显式列投影保证它不会进入运维查询、序列化或日志。
     private static final String METADATA = """
-            SELECT id, listener_id, event_type, status, publication_date, last_resubmission_date, completion_attempts
+            id, listener_id, event_type, status, publication_date, last_resubmission_date, completion_attempts
             """;
     private static final String UNFINISHED = " FROM event_publication WHERE completion_date IS NULL";
-    private static final String OLDEST_FIRST = " ORDER BY publication_date, id";
+    private static final String OLDEST_FIRST = "publication_date, id";
     private final JdbcClient jdbc;
 
     PublicationQueries(JdbcClient jdbc) {
@@ -48,27 +48,25 @@ class PublicationQueries {
             where.append(" AND listener_id = :listener");
             bindings.put("listener", listenerId);
         }
-        long total = jdbc.sql("SELECT count(*)" + where).params(bindings).query(Long.class).single();
-        List<PublicationMetadata> rows = jdbc.sql(METADATA + where + OLDEST_FIRST + " LIMIT :size OFFSET :offset")
-                .params(bindings).param("size", page.size()).param("offset", page.offset()).query(this::read).list();
-        return new PageResult<>(rows, page, total);
+        JdbcListQuery query = new JdbcListQuery(where.toString(), OLDEST_FIRST, sql -> jdbc.sql(sql).params(bindings));
+        return query.readPage(METADATA, page, this::read);
     }
 
     PublicationMetadata metadata(UUID id) {
-        return jdbc.sql(METADATA + " FROM event_publication WHERE id=?")
+        return jdbc.sql("SELECT " + METADATA + " FROM event_publication WHERE id = ?")
                 .param(id).query(this::read).optional().orElseThrow(() -> new ResourceNotFoundException("事件发布记录不存在"));
     }
 
     PublicationStats stats(Instant now) {
         return jdbc.sql("""
                 SELECT count(*) FILTER (WHERE completion_date IS NULL) AS incomplete_count,
-                       count(*) FILTER (WHERE completion_date IS NULL AND status='FAILED') AS failed_count,
-                       count(*) FILTER (WHERE completion_date IS NULL AND status='PROCESSING')
+                       count(*) FILTER (WHERE completion_date IS NULL AND status = 'FAILED') AS failed_count,
+                       count(*) FILTER (WHERE completion_date IS NULL AND status = 'PROCESSING')
                            AS processing_count,
-                       count(*) FILTER (WHERE completion_date IS NULL AND status IN ('PUBLISHED','RESUBMITTED')
+                       count(*) FILTER (WHERE completion_date IS NULL AND status IN ('PUBLISHED', 'RESUBMITTED')
                            AND coalesce(last_resubmission_date, publication_date) < :stale) AS stale_published_count,
                        count(*) FILTER (WHERE completion_date BETWEEN :yesterday AND :now
-                           AND status='COMPLETED') AS completed_last24h_count
+                           AND status = 'COMPLETED') AS completed_last24h_count
                 FROM event_publication
                 """).param("stale", Timestamp.from(now.minusSeconds(300))).param("now", Timestamp.from(now))
                 .param("yesterday", Timestamp.from(now.minusSeconds(86_400))).query(PublicationStats.class).single();

@@ -10,11 +10,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.identity.application.IdentityAudit;
 import com.studentunion.identity.domain.account.AccountStatus;
 import com.studentunion.identity.domain.account.UserAccount;
 import com.studentunion.identity.domain.account.UserAccountRepository;
 import com.studentunion.identity.infrastructure.admin.AccountGovernanceStore;
 import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
@@ -59,7 +61,7 @@ public class IdentityGovernanceService {
         account.suspend();
         UserAccount saved = accounts.save(account);
         int revoked = store.revokeSessions(id, clock.instant());
-        record(actor, "USER_SUSPENDED", id, reason,
+        record(actor, IdentityAudit.USER_SUSPENDED, id, reason,
                 Map.of("accountStatus", account.status().name(), "revokedSessionCount", revoked));
         return Objects.requireNonNull(saved.version());
     }
@@ -73,7 +75,7 @@ public class IdentityGovernanceService {
         UserAccount account = locked(id, expectedVersion);
         account.activate();
         UserAccount saved = accounts.save(account);
-        record(actor, "USER_ACTIVATED", id, reason, Map.of("accountStatus", account.status().name()));
+        record(actor, IdentityAudit.USER_ACTIVATED, id, reason, Map.of("accountStatus", account.status().name()));
         return Objects.requireNonNull(saved.version());
     }
 
@@ -85,7 +87,7 @@ public class IdentityGovernanceService {
         rejectSelf(id, actor);
         store.lockAccount(id);
         int count = store.revokeSessions(id, clock.instant());
-        record(actor, "USER_SESSIONS_REVOKED", id, reason, Map.of("revokedSessionCount", count));
+        record(actor, IdentityAudit.USER_SESSIONS_REVOKED, id, reason, Map.of("revokedSessionCount", count));
         return count;
     }
 
@@ -111,7 +113,7 @@ public class IdentityGovernanceService {
             // 降权时一并删除分城，防止后续恢复 REVIEWER 时旧授权静默复活。
             store.replaceCities(id, Set.of(), actorId(actor), clock.instant());
         }
-        record(actor, "USER_ROLES_REPLACED", id, reason, Map.of("roles", account.roles()));
+        record(actor, IdentityAudit.USER_ROLES_REPLACED, id, reason, Map.of("roles", account.roles()));
     }
 
     /**
@@ -126,7 +128,7 @@ public class IdentityGovernanceService {
         }
         requireEnabledCities(cities);
         store.replaceCities(id, cities, actorId(actor), clock.instant());
-        record(actor, "REVIEW_CITIES_REPLACED", id, reason,
+        record(actor, IdentityAudit.REVIEW_CITIES_REPLACED, id, reason,
                 Map.of("grantedCities", cities.stream().map(CityCode::value).sorted().toList()));
     }
 
@@ -150,7 +152,7 @@ public class IdentityGovernanceService {
         UserAccount account = locked(id, expectedVersion);
         store.unbindTelegram(id);
         accounts.save(account);
-        record(actor, "TELEGRAM_UNBOUND", id, reason, Map.of("provider", "TELEGRAM"));
+        record(actor, IdentityAudit.TELEGRAM_UNBOUND, id, reason, Map.of("provider", "TELEGRAM"));
     }
 
     private UserAccount locked(UUID id, long version) {
@@ -174,7 +176,7 @@ public class IdentityGovernanceService {
         }
     }
 
-    private void record(CurrentUser actor, String action, UUID id, String reason, Map<String, ?> detail) {
-        audit.record(actor, "identity", action, "USER_ACCOUNT", id.toString(), null, reason, detail);
+    private void record(CurrentUser actor, AuditAction action, UUID id, String reason, Map<String, ?> detail) {
+        audit.record(actor, action, id.toString(), null, reason, detail);
     }
 }

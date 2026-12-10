@@ -50,7 +50,8 @@ class AdminCollectionsController {
     PageResult<AdminCollectionRow> list(@RequestParam @Nullable String cityCode,
             @RequestParam @Nullable PublishStatus publishStatus, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return collections.list(cityCode == null ? null : new CityCode(cityCode), publishStatus, PageParameters.of(page, size));
+        return collections.list(cityCode == null ? null : new CityCode(cityCode), publishStatus,
+                PageParameters.of(page, size));
     }
 
     @GetMapping("/{collectionId}")
@@ -72,20 +73,24 @@ class AdminCollectionsController {
 
     @Operation(operationId = "publishAdminCollection")
     @PostMapping("/{collectionId}/publish")
-    AdminCollectionDetail publish(@PathVariable UUID collectionId, @Valid @RequestBody CollectionVersionRequest request) {
-        return collections.setPublished(collectionId, request.expectedVersion(), true, request.cityCode(), actors.resolve());
+    AdminCollectionDetail publish(@PathVariable UUID collectionId,
+            @Valid @RequestBody CollectionVersionRequest request) {
+        return collections.setPublished(collectionId, request.expectedVersion(), true, request.cityCode(),
+                actors.resolve());
     }
 
     @Operation(operationId = "unpublishAdminCollection")
     @PostMapping("/{collectionId}/unpublish")
-    AdminCollectionDetail unpublish(@PathVariable UUID collectionId, @Valid @RequestBody CollectionVersionRequest request) {
-        return collections.setPublished(collectionId, request.expectedVersion(), false, request.cityCode(), actors.resolve());
+    AdminCollectionDetail unpublish(@PathVariable UUID collectionId,
+            @Valid @RequestBody CollectionVersionRequest request) {
+        return collections.setPublished(collectionId, request.expectedVersion(), false, request.cityCode(),
+                actors.resolve());
     }
 
     @DeleteMapping("/{collectionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteAdminCollection(@PathVariable UUID collectionId, @Valid @RequestBody CatalogDeletionRequest request) {
-        @Nullable CityCode city = request.cityCode() == null ? null : new CityCode(request.cityCode());
+        CityCode city = request.cityCode() == null ? null : new CityCode(request.cityCode());
         collections.delete(collectionId, request.expectedVersion(), city, request.reason(), actors.resolve());
     }
 }

@@ -31,8 +31,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("不可变后台审计的访问边界")
 class AdminAuditWebTests {
     private static final String URL = "/api/v1/admin/audit-logs";
-    @Autowired MockMvc mvc;
-    @MockitoBean AdminAuditQueryService audit;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    AdminAuditQueryService audit;
 
     @Test
     @DisplayName("游客读取全站流水要求认证")
@@ -61,21 +63,22 @@ class AdminAuditWebTests {
     @Test
     @DisplayName("管理员使用会话即可读取三类筛选值")
     void listsFacets() throws Exception {
-        given(audit.facets()).willReturn(new AdminAuditFacets(List.of("catalog"), List.of("TAG_DELETED"), List.of("TAG")));
+        given(audit.facets()).willReturn(new AdminAuditFacets(List.of(AuditSamples.ITEM_DELETED.target().module()),
+                List.of(AuditSamples.ITEM_DELETED.code()), List.of(AuditSamples.ITEM_DELETED.target().type())));
 
         mvc.perform(get(URL + "/facets").with(user("admin").roles(ActorRole.ADMIN.roleName()))
-                        .header(CityContextResolver.CITY_HEADER, "../"))
+                .header(CityContextResolver.CITY_HEADER, "../"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.modules[0]").value("catalog"))
-                .andExpect(jsonPath("$.actions[0]").value("TAG_DELETED"))
-                .andExpect(jsonPath("$.targetTypes[0]").value("TAG"));
+                .andExpect(jsonPath("$.modules[0]").value(AuditSamples.ITEM_DELETED.target().module()))
+                .andExpect(jsonPath("$.actions[0]").value(AuditSamples.ITEM_DELETED.code()))
+                .andExpect(jsonPath("$.targetTypes[0]").value(AuditSamples.ITEM_DELETED.target().type()));
     }
 
     @Test
     @DisplayName("审计时间上下界颠倒时返回 400")
     void rejectsReversedInterval() throws Exception {
         mvc.perform(get(URL).with(user("admin").roles(ActorRole.ADMIN.roleName()))
-                        .param("from", "2026-12-02T00:00:00Z").param("to", "2026-12-01T00:00:00Z"))
+                .param("from", "2026-12-02T00:00:00Z").param("to", "2026-12-01T00:00:00Z"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         verifyNoInteractions(audit);
     }
@@ -97,8 +100,8 @@ class AdminAuditWebTests {
         given(audit.search(filter, page)).willReturn(new PageResult<>(List.of(), page, 0));
 
         mvc.perform(get(URL).with(user("admin").roles(ActorRole.ADMIN.roleName()))
-                        .header(CityContextResolver.CITY_HEADER, "../cd").param("cityCode", "cq")
-                        .param("actorUserId", actor.toString()).param("page", "1").param("size", "5"))
+                .header(CityContextResolver.CITY_HEADER, "../cd").param("cityCode", "cq")
+                .param("actorUserId", actor.toString()).param("page", "1").param("size", "5"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.query.page").value(1));
     }
 }

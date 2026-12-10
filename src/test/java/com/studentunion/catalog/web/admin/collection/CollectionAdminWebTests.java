@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.studentunion.catalog.application.admin.collection.CollectionAdministration;
+import com.studentunion.catalog.application.admin.collection.CollectionPresentation;
 import com.studentunion.catalog.application.admin.collection.CollectionRevision;
 import com.studentunion.catalog.domain.collection.RuleMode;
 import com.studentunion.shared.domain.ActorRole;
@@ -51,8 +52,10 @@ class CollectionAdminWebTests {
             {"cityCode":"cq","slug":"guide","title":"场地指引","ruleMode":"MANUAL"}
             """;
 
-    @Autowired MockMvc mvc;
-    @MockitoBean CollectionAdministration collections;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    CollectionAdministration collections;
 
     @Test
     @DisplayName("省略城市查询参数时返回全站分页，即使浏览器选中了某个站点")
@@ -61,7 +64,7 @@ class CollectionAdminWebTests {
         given(collections.list(null, null, page)).willReturn(new PageResult<>(List.of(), page, 0));
 
         mvc.perform(get(API).with(user(ADMIN.toString()).roles(ActorRole.ADMIN.roleName()))
-                        .header(CityContextResolver.CITY_HEADER, "cq"))
+                .header(CityContextResolver.CITY_HEADER, "cq"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));
     }
@@ -71,7 +74,8 @@ class CollectionAdminWebTests {
     @DisplayName("携带 CSRF 的创建请求仅允许管理员，写入城市来自请求体")
     void create(ActorRole role, int code) throws Exception {
         Cookie token = CsrfTestTokens.issue(mvc);
-        MockHttpServletRequestBuilder request = post(API).cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
+        MockHttpServletRequestBuilder request = post(API).cookie(token)
+                .header(CsrfTestTokens.HEADER_NAME, token.getValue())
                 .header(CityContextResolver.CITY_HEADER, "cd").contentType(MediaType.APPLICATION_JSON).content(EDIT);
         if (role != ActorRole.GUEST) {
             request.with(user(ADMIN.toString()).roles(role.roleName()));
@@ -79,9 +83,10 @@ class CollectionAdminWebTests {
 
         mvc.perform(request).andExpect(status().is(code));
         if (role == ActorRole.ADMIN) {
-            CollectionRevision revision = CollectionRevision.from("cq", "guide", "场地指引", null, null, RuleMode.MANUAL,
-                    null, null, null);
-            then(collections).should().create(revision, null, new CurrentUser(ADMIN.toString(), Set.of(ActorRole.ADMIN)));
+            CollectionRevision revision = CollectionRevision.from("cq",
+                    new CollectionPresentation("guide", "场地指引", null, null, null), RuleMode.MANUAL, null, null);
+            then(collections).should().create(revision, null,
+                    new CurrentUser(ADMIN.toString(), Set.of(ActorRole.ADMIN)));
         }
     }
 
@@ -90,16 +95,17 @@ class CollectionAdminWebTests {
     void missingVersion() throws Exception {
         Cookie token = CsrfTestTokens.issue(mvc);
         mvc.perform(put(API + "/{id}", UUID.randomUUID()).with(user(ADMIN.toString()).roles(ActorRole.ADMIN.roleName()))
-                        .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
-                        .contentType(MediaType.APPLICATION_JSON).content(EDIT))
+                .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
+                .contentType(MediaType.APPLICATION_JSON).content(EDIT))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     @DisplayName("缺少 CSRF 时拒绝专区发布")
     void csrf() throws Exception {
-        mvc.perform(post(API + "/{id}/publish", UUID.randomUUID()).with(user(ADMIN.toString()).roles(ActorRole.ADMIN.roleName()))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":1}"))
+        mvc.perform(post(API + "/{id}/publish", UUID.randomUUID())
+                .with(user(ADMIN.toString()).roles(ActorRole.ADMIN.roleName()))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":1}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -110,9 +116,9 @@ class CollectionAdminWebTests {
         Cookie token = CsrfTestTokens.issue(mvc);
 
         mvc.perform(delete(API + "/{id}", id).with(user(ADMIN.toString()).roles("ADMIN"))
-                        .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
-                        .header(CityContextResolver.CITY_HEADER, "cd").contentType(MediaType.APPLICATION_JSON)
-                        .content("""
+                .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
+                .header(CityContextResolver.CITY_HEADER, "cd").contentType(MediaType.APPLICATION_JSON)
+                .content("""
                                 {"expectedVersion":2,"cityCode":"cq","reason":"重复专区"}
                                 """))
                 .andExpect(status().isNoContent());

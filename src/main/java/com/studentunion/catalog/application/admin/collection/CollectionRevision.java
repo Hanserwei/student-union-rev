@@ -42,9 +42,8 @@ public record CollectionRevision(
     }
 
     /** 接受有序选入项；同一档案的多个顺序会产生歧义，拒绝重复提交。 */
-    public static CollectionRevision from(String city, String slug, String title, @Nullable String description,
-            @Nullable String coverUrl, RuleMode mode, @Nullable Integer sortOrder, @Nullable Set<UUID> tagIds,
-            @Nullable List<CollectionSelection> selections) {
+    public static CollectionRevision from(String city, CollectionPresentation card, RuleMode mode,
+            @Nullable Set<UUID> tagIds, @Nullable List<CollectionSelection> selections) {
         Map<UUID, Integer> manual = new HashMap<>();
         if (selections != null) {
             for (CollectionSelection selection : selections) {
@@ -53,7 +52,8 @@ public record CollectionRevision(
                 }
             }
         }
-        return new CollectionRevision(new CityCode(city), slug, title, description == null ? "" : description,
-                coverUrl, mode, sortOrder, tagIds == null ? Set.of() : tagIds, manual);
+        return new CollectionRevision(new CityCode(city), card.slug(), card.title(),
+                card.description() == null ? "" : card.description(), card.coverUrl(), mode, card.sortOrder(),
+                tagIds == null ? Set.of() : tagIds, manual);
     }
 }

@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.identity.application.IdentityAudit;
 import com.studentunion.identity.application.auth.AuthService;
 import com.studentunion.identity.application.auth.Registration;
 import com.studentunion.identity.application.auth.SignedIn;
@@ -49,18 +50,25 @@ import static org.awaitility.Awaitility.await;
 @ActiveProfiles("test")
 @DisplayName("密码变更、会话吊销与审计的事务边界")
 class PasswordMaintenancePersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final String OLD = "Original123";
     private static final String NEW = "Replacement123";
     private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
     private static final ClientContext CLIENT = new ClientContext("127.0.0.1", null);
-    @Autowired AuthService auth;
-    @Autowired PasswordMaintenance passwords;
-    @Autowired SessionService sessions;
-    @Autowired AdminIdentityReader users;
-    @Autowired JdbcClient jdbc;
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    AuthService auth;
+    @Autowired
+    PasswordMaintenance passwords;
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    AdminIdentityReader users;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    TransactionTemplate transactions;
 
     @Test
     @DisplayName("本人改密保留当前设备、吊销其他设备并刷新凭据时间")
@@ -87,7 +95,8 @@ class PasswordMaintenancePersistenceTests {
         String other = sessions.issue(owner.user().userId(), CLIENT);
 
         assertThatThrownBy(() -> passwords.change(owner.user().userId(), owner.sessionToken(), "Incorrect", NEW, NEW))
-                .isInstanceOfSatisfying(BusinessException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.BUSINESS_ERROR));
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.code()).isEqualTo(ErrorCode.BUSINESS_ERROR));
         assertThat(sessions.resolve(other)).isPresent();
     }
 
@@ -97,7 +106,8 @@ class PasswordMaintenancePersistenceTests {
     void rejectsReuseAndMismatch(String password, String confirmation) {
         SignedIn owner = register("Invalid" + UUID.randomUUID().toString().substring(0, 8));
 
-        assertThatThrownBy(() -> passwords.change(owner.user().userId(), owner.sessionToken(), OLD, password, confirmation))
+        assertThatThrownBy(
+                () -> passwords.change(owner.user().userId(), owner.sessionToken(), OLD, password, confirmation))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -117,8 +127,10 @@ class PasswordMaintenancePersistenceTests {
         assertThat(users.detail(id).version()).isEqualTo(version + 1);
         assertThat(jdbc.sql("""
                 SELECT detail_json=jsonb_build_object('version', CAST(? AS bigint), 'revokedSessionCount', 2)
-                    AND strpos(reason, ?)=0 FROM admin_audit_log WHERE action='USER_PASSWORD_RESET' AND target_id=?
-                """).params(version + 1, NEW, id.toString()).query(Boolean.class).single()).isTrue();
+                    AND strpos(reason, ?)=0 FROM admin_audit_log WHERE action=? AND target_id=?
+                """)
+                .params(version + 1, NEW, IdentityAudit.USER_PASSWORD_RESET.code(), id.toString()).query(Boolean.class)
+                .single()).isTrue();
         assertThat(auth.login("ResetTarget", NEW, CLIENT).user().userId()).isEqualTo(id);
     }
 
@@ -131,7 +143,8 @@ class PasswordMaintenancePersistenceTests {
         CurrentUser self = new CurrentUser(id.toString(), Set.of(ActorRole.ADMIN));
 
         assertThatThrownBy(() -> passwords.reset(id, NEW, version, "误操作", self)).isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> passwords.reset(id, NEW, version + 1, "版本变化", ADMIN)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> passwords.reset(id, NEW, version + 1, "版本变化", ADMIN))
+                .isInstanceOf(ConflictException.class);
         assertThat(sessions.resolve(target.sessionToken())).isPresent();
     }
 
@@ -145,10 +158,11 @@ class PasswordMaintenancePersistenceTests {
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<?> login = Objects.requireNonNull(transactions.execute(status -> {
                 passwords.reset(id, NEW, version, "设备遗失", ADMIN);
-                Future<?> attempt = pool.submit(() -> assertThatThrownBy(() -> transactions.executeWithoutResult(ignored -> {
-                    loginPid.complete(jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single());
-                    auth.login("OverlappingLogin", OLD, CLIENT);
-                })).isInstanceOf(BadCredentialsException.class));
+                Future<?> attempt = pool
+                        .submit(() -> assertThatThrownBy(() -> transactions.executeWithoutResult(ignored -> {
+                            loginPid.complete(jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single());
+                            auth.login("OverlappingLogin", OLD, CLIENT);
+                        })).isInstanceOf(BadCredentialsException.class));
                 // 必须观察到登录已等待重置事务，避免线程调度让测试退化为顺序登录。
                 await().pollInSameThread().atMost(5, TimeUnit.SECONDS).until(() -> loginPid.isDone() &&
                         jdbc.sql("SELECT pg_backend_pid()=ANY(pg_blocking_pids(?))")

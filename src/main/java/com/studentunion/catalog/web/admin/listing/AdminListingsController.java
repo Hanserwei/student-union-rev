@@ -44,9 +44,9 @@ class AdminListingsController {
     private final ListingDeletion deletion;
 
     AdminListingsController(ListingAdministration listings, CurrentUserResolver actors, ListingDeletion deletion) {
-        this.deletion = deletion;
         this.listings = listings;
         this.actors = actors;
+        this.deletion = deletion;
     }
 
     @GetMapping
@@ -69,8 +69,7 @@ class AdminListingsController {
 
     @GetMapping("/stats")
     AdminListingStats adminListingStats(
-            @Parameter(description = "显式城市代码，省略时汇总全站，合法但无匹配项时各项为零。")
-            @RequestParam @Nullable String cityCode) {
+            @Parameter(description = "显式城市代码，省略时汇总全站，合法但无匹配项时各项为零。") @RequestParam @Nullable String cityCode) {
         return listings.stats(ListingCityParameter.resolve(cityCode, null));
     }
 
@@ -95,7 +94,8 @@ class AdminListingsController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteAdminListing(@PathVariable UUID listingId, @RequestParam @Nullable String cityCode,
             @Valid @RequestBody CatalogDeletionRequest request) {
-        deletion.delete(listingId, request.expectedVersion(), ListingCityParameter.resolve(cityCode, request.cityCode()),
+        deletion.delete(listingId, request.expectedVersion(),
+                ListingCityParameter.resolve(cityCode, request.cityCode()),
                 request.reason(), actors.resolve());
     }
 }

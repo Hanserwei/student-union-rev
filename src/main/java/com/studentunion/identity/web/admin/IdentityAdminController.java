@@ -24,13 +24,13 @@ import com.studentunion.identity.application.admin.view.AdminReferralEntry;
 import com.studentunion.identity.application.admin.view.AdminUserDetail;
 import com.studentunion.identity.application.admin.view.AdminUserStats;
 import com.studentunion.identity.application.admin.view.AdminUserSummary;
+import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.identity.domain.account.AccountStatus;
 import com.studentunion.identity.domain.referral.ReferralStatus;
 import com.studentunion.identity.infrastructure.admin.AdminIdentityReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageResult;
-import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;
 
@@ -45,10 +45,10 @@ class IdentityAdminController {
 
     IdentityAdminController(AdminIdentityReader reads, IdentityGovernanceService writes, CurrentUserResolver actors,
             PasswordMaintenance passwords) {
-        this.passwords = passwords;
         this.reads = reads;
         this.writes = writes;
         this.actors = actors;
+        this.passwords = passwords;
     }
 
     @GetMapping("/users")

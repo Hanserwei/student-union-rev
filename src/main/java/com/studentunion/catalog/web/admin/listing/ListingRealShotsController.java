@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.studentunion.catalog.application.admin.listing.ListingRealShots;
+import com.studentunion.catalog.application.admin.listing.RealShotUpload;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.application.admin.listing.view.RealShotCreated;
 import com.studentunion.shared.security.CurrentUserResolver;
@@ -51,12 +52,13 @@ class ListingRealShotsController {
     RealShotCreated upload(@PathVariable UUID listingId, @RequestPart MultipartFile file,
             @RequestPart @Nullable MultipartFile thumbnail,
             @RequestParam com.studentunion.catalog.domain.profile.MediaType mediaType,
-            @RequestParam(required = false) @Nullable @PositiveOrZero Integer sortOrder, @RequestParam @PositiveOrZero long expectedVersion,
+            @RequestParam(required = false) @Nullable @PositiveOrZero Integer sortOrder,
+            @RequestParam @PositiveOrZero long expectedVersion,
             @RequestParam @Nullable String cityCode)
             throws IOException {
         try (InputStream original = file.getInputStream();
                 InputStream preview = thumbnail == null ? null : thumbnail.getInputStream()) {
-            return shots.attach(listingId, expectedVersion, mediaType, sortOrder, original, preview,
+            return shots.attach(listingId, expectedVersion, new RealShotUpload(mediaType, sortOrder, original, preview),
                     ListingCityParameter.resolve(cityCode, null), actors.resolve());
         }
     }
@@ -66,12 +68,14 @@ class ListingRealShotsController {
     ListingChangeResult remove(@PathVariable UUID listingId, @PathVariable UUID mediaId,
             @RequestParam @PositiveOrZero long expectedVersion,
             @RequestParam @Nullable String cityCode) {
-        return shots.remove(listingId, expectedVersion, mediaId, ListingCityParameter.resolve(cityCode, null), actors.resolve());
+        return shots.remove(listingId, expectedVersion, mediaId, ListingCityParameter.resolve(cityCode, null),
+                actors.resolve());
     }
 
     @Operation(operationId = "batchDeleteListingRealShots", summary = "按档案版本原子删除所选会员实拍")
     @PostMapping("/batch-delete")
-    ListingChangeResult removeBatch(@PathVariable UUID listingId, @Valid @RequestBody RealShotBatchDeleteRequest request) {
+    ListingChangeResult removeBatch(@PathVariable UUID listingId,
+            @Valid @RequestBody RealShotBatchDeleteRequest request) {
         return shots.removeBatch(listingId, request.expectedVersion(), request.mediaIds(),
                 ListingCityParameter.resolve(null, request.cityCode()), actors.resolve());
     }

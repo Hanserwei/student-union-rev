@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.ListingWorkspace;
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.domain.profile.ListingMedia;
@@ -41,7 +42,8 @@ public class ListingReviewPreviews {
      * @throws ForbiddenException 主体未获本城审核权限
      * @throws ResourceNotFoundException 档案、实拍或指定变体不属于可见范围
      */
-    @Transactional(isolation = Isolation.REPEATABLE_READ, noRollbackFor = {ForbiddenException.class, ResourceNotFoundException.class})
+    @Transactional(isolation = Isolation.REPEATABLE_READ, noRollbackFor = {ForbiddenException.class,
+            ResourceNotFoundException.class})
     public MemberMediaFile read(CurrentUser actor, CityCode city, UUID listingId, UUID mediaId, boolean thumbnail) {
         MemberMediaFile file;
         try {
@@ -53,11 +55,11 @@ public class ListingReviewPreviews {
                     .findFirst().orElseThrow(() -> new ResourceNotFoundException("档案实拍不存在"));
             file = files.read(mediaId, thumbnail, media.mediaType().name());
         } catch (ForbiddenException | ResourceNotFoundException denied) {
-            audit.record(actor, "catalog", "LISTING_REAL_SHOT_PREVIEW_DENIED", "LISTING", listingId.toString(),
+            audit.record(actor, CatalogAudit.LISTING_REAL_SHOT_PREVIEW_DENIED, listingId.toString(),
                     city, null, Map.of("mediaId", mediaId));
             throw denied;
         }
-        audit.record(actor, "catalog", "LISTING_REAL_SHOT_PREVIEWED", "LISTING", listingId.toString(),
+        audit.record(actor, CatalogAudit.LISTING_REAL_SHOT_PREVIEWED, listingId.toString(),
                 city, null, Map.of("mediaId", mediaId));
         return file;
     }

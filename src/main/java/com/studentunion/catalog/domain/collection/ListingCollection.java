@@ -23,7 +23,8 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 @Table("collection")
 public final class ListingCollection extends AuditedAggregate {
 
-    @Id private final UUID id;
+    @Id
+    private final UUID id;
     private final CityCode cityCode;
     private String slug;
     private String title;
@@ -33,8 +34,10 @@ public final class ListingCollection extends AuditedAggregate {
     private int sortOrder;
     private PublishStatus publishStatus = PublishStatus.DRAFT;
 
-    @MappedCollection(idColumn = "collection_id") private Set<CollectionTag> tags = Set.of();
-    @MappedCollection(idColumn = "collection_id") private Set<CollectionListing> selections = Set.of();
+    @MappedCollection(idColumn = "collection_id")
+    private Set<CollectionTag> tags = Set.of();
+    @MappedCollection(idColumn = "collection_id")
+    private Set<CollectionListing> selections = Set.of();
 
     /** 创建或恢复本市专题，初始为草稿。 */
     public ListingCollection(UUID id, CityCode cityCode, String slug, String title, String description,
@@ -65,7 +68,7 @@ public final class ListingCollection extends AuditedAggregate {
     public void configure(String title, String description, @Nullable String coverUrl, @Nullable Integer sortOrder) {
         CatalogValues.required(title, "标题");
         Objects.requireNonNull(description, "专区说明");
-        @Nullable String safeCover = PublicMediaUrl.optional(coverUrl);
+        String safeCover = PublicMediaUrl.optional(coverUrl);
         if (sortOrder != null) {
             reorder(sortOrder);
         }

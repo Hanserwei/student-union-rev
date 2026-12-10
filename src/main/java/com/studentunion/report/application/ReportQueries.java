@@ -54,7 +54,8 @@ public class ReportQueries {
         PublishedListingRef listing = listings.requirePublished(city, code);
         PageResult<PublicSummaryRow> rows = reports.list(city, listing.listingId(), page);
         // SQL 投影已清除匿名身份，批量补全也无法观察匿名作者标识。
-        List<UUID> ids = rows.items().stream().map(PublicSummaryRow::visibleAuthor).filter(Objects::nonNull).distinct().toList();
+        List<UUID> ids = rows.items().stream().map(PublicSummaryRow::visibleAuthor).filter(Objects::nonNull).distinct()
+                .toList();
         Map<UUID, PublicAuthorSummary> authors = ids.isEmpty() ? Map.of() : profiles.findPublicAuthors(ids);
         List<PublicReportSummary> summaries = rows.items().stream().map(row -> row.project(
                 row.visibleAuthor() == null ? null : publicAuthor(authors.get(row.visibleAuthor())))).toList();
@@ -66,13 +67,15 @@ public class ReportQueries {
      */
     public PublicReportDetail detail(CityCode city, UUID reportId) {
         PublicDetailRow row = reports.detail(city, reportId).orElseThrow(ReportQueries::missing);
-        PublishedListingCardSummary listing = listings.findPublishedCardsByIds(List.of(row.listingId())).get(row.listingId());
+        PublishedListingCardSummary listing = listings.findPublishedCardsByIds(List.of(row.listingId()))
+                .get(row.listingId());
         if (listing == null || !listing.cityCode().equals(city.value())) {
             throw missing();
         }
-        @Nullable UUID authorId = row.report().visibleAuthor();
-        @Nullable ReportAuthor author = authorId == null ? null : publicAuthor(profiles.findPublicAuthor(authorId).orElse(null));
-        return row.detail(new ReportListing(city.value(), listing.displayCode(), listing.stageName(), listing.coverThumbnailUrl()), author);
+        UUID authorId = row.report().visibleAuthor();
+        ReportAuthor author = authorId == null ? null : publicAuthor(profiles.findPublicAuthor(authorId).orElse(null));
+        return row.detail(new ReportListing(city.value(), listing.displayCode(), listing.stageName(),
+                listing.coverThumbnailUrl()), author);
     }
 
     /** 当前账号跨城市查看本人提交，档案下架后仍保留历史报告。 */
@@ -92,7 +95,9 @@ public class ReportQueries {
     }
 
     private static @Nullable ReportAuthor publicAuthor(@Nullable PublicAuthorSummary profile) {
-        return profile == null ? null : new ReportAuthor(profile.displayName(),
-                profile.avatarUrl() == null ? null : profile.avatarUrl().value());
+        return profile == null
+                ? null
+                : new ReportAuthor(profile.displayName(),
+                        profile.avatarUrl() == null ? null : profile.avatarUrl().value());
     }
 }

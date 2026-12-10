@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.context.jdbc.Sql;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.region.application.RegionAudit;
 import com.studentunion.shared.batch.testsupport.AdminBatchHttp;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,18 +46,22 @@ class RegionBatchPersistenceTests extends AdminBatchHttp {
 
         batch(CITIES + "batch-status", fields).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value("cq")).andExpect(jsonPath("$.items[1].id").value("cd"))
-                .andExpect(jsonPath("$.items[0].errorCode").value("CONFLICT")).andExpect(jsonPath("$.items[1].version").value(1));
+                .andExpect(jsonPath("$.items[0].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.items[1].version").value(1));
 
-        assertThat(jdbc.sql("SELECT code FROM city WHERE enabled=? AND version=1").param(enabled).query(String.class).list())
+        assertThat(jdbc.sql("SELECT code FROM city WHERE enabled=? AND version=1").param(enabled).query(String.class)
+                .list())
                 .containsExactly("cd");
-        assertThat(jdbc.sql("SELECT city_code FROM admin_audit_log WHERE action='CITY_STATUS_CHANGED'").query(String.class).list())
+        assertThat(jdbc.sql("SELECT city_code FROM admin_audit_log WHERE action=:action")
+                .param("action", RegionAudit.CITY_STATUS_CHANGED.code()).query(String.class).list())
                 .containsExactly("cd");
     }
 
     @Test
     @DisplayName("启用站点和存在专区外键的停用站点分别失败，空的停用站点可删除")
     void protectsCityReferences() throws Exception {
-        jdbc.sql("INSERT INTO collection(city_code,slug,title,rule_mode) VALUES ('used','guide','导览','MANUAL')").update();
+        jdbc.sql("INSERT INTO collection(city_code,slug,title,rule_mode) VALUES ('used','guide','导览','MANUAL')")
+                .update();
 
         batch(CITIES + "batch-delete", object("""
                 {"reason":"撤销空站","items":[{"code":"cd","expectedVersion":0},{"code":"used","expectedVersion":0},
@@ -67,8 +72,10 @@ class RegionBatchPersistenceTests extends AdminBatchHttp {
                 .andExpect(jsonPath("$.items[1].detail").value(containsString("关联业务数据")))
                 .andExpect(jsonPath("$.items[2].status").value("SUCCEEDED"));
 
-        assertThat(jdbc.sql("SELECT code FROM city ORDER BY code").query(String.class).list()).containsExactly("cd", "cq", "used");
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action='CITY_DELETED' AND reason='撤销空站'")
+        assertThat(jdbc.sql("SELECT code FROM city ORDER BY code").query(String.class).list()).containsExactly("cd",
+                "cq", "used");
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action=:action AND reason='撤销空站'")
+                .param("action", RegionAudit.CITY_DELETED.code())
                 .query(String.class).list()).containsExactly("off");
     }
 
@@ -80,7 +87,8 @@ class RegionBatchPersistenceTests extends AdminBatchHttp {
                 """)).andExpect(status().isOk()).andExpect(jsonPath("$.succeededCount").value(2))
                 .andExpect(jsonPath("$.items[0].id").value("east")).andExpect(jsonPath("$.items[1].id").value("center"))
                 .andExpect(jsonPath("$.items[2].id").value("west"))
-                .andExpect(jsonPath("$.items[0].version").value(0)).andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"))
+                .andExpect(jsonPath("$.items[0].version").value(0))
+                .andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"))
                 .andExpect(jsonPath("$.items[2].version").value(0));
 
         assertThat(jdbc.sql("""
@@ -97,13 +105,15 @@ class RegionBatchPersistenceTests extends AdminBatchHttp {
         UUID foreign = district("cq");
         jdbc.sql("UPDATE district SET enabled=?").param(!enabled).update();
 
-        batch(DISTRICTS + "batch-status", json.createObjectNode().put("enabled", enabled), List.of(target(foreign), target(local)))
+        batch(DISTRICTS + "batch-status", json.createObjectNode().put("enabled", enabled),
+                List.of(target(foreign), target(local)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].errorCode").value("RESOURCE_NOT_FOUND"))
                 .andExpect(jsonPath("$.items[1].version").value(1));
 
         assertThat(jdbc.sql("SELECT id FROM district WHERE enabled=? AND version=1 AND sort_order=8").param(enabled)
                 .query(UUID.class).list()).containsExactly(local);
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action='DISTRICT_STATUS_CHANGED' AND city_code='cd'")
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action=:action AND city_code='cd'")
+                .param("action", RegionAudit.DISTRICT_STATUS_CHANGED.code())
                 .query(String.class).list()).containsExactly(local.toString());
     }
 
@@ -112,7 +122,8 @@ class RegionBatchPersistenceTests extends AdminBatchHttp {
     void protectsDistrictReferences() throws Exception {
         UUID used = district("cd");
         jdbc.sql("UPDATE district SET enabled=false WHERE id=?").param(used).update();
-        jdbc.sql("INSERT INTO listing(city_code,display_code,district_id,stage_name) VALUES ('cd','A1',?,'花名')").param(used).update();
+        jdbc.sql("INSERT INTO listing(city_code,display_code,district_id,stage_name) VALUES ('cd','A1',?,'花名')")
+                .param(used).update();
         UUID free = jdbc.sql("""
                 INSERT INTO district(id,city_code,code,name,enabled) VALUES (gen_random_uuid(),'cd','free','待撤销',false) RETURNING id
                 """).query(UUID.class).single();
@@ -123,7 +134,8 @@ class RegionBatchPersistenceTests extends AdminBatchHttp {
                 .andExpect(jsonPath("$.items[1].status").value("SUCCEEDED"));
 
         assertThat(district("cd")).isEqualTo(used);
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action='DISTRICT_DELETED' AND reason='合并行政区'")
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action=:action AND reason='合并行政区'")
+                .param("action", RegionAudit.DISTRICT_DELETED.code())
                 .query(String.class).list()).containsExactly(free.toString());
     }
 

@@ -89,16 +89,42 @@ public record AdminListingDetail(
         List<ListingMedia> covers = media.stream().filter(m -> m.accessLevel() == AccessLevel.PUBLIC).toList();
         List<MemberMediaDescriptor> shots = media.stream().filter(m -> m.accessLevel() == AccessLevel.MEMBER_ONLY)
                 .map(m -> new MemberMediaDescriptor(m.id(), m.mediaType().name(),
-                        m.privateThumbnail(), m.sortOrder())).toList();
-        return new AdminListingDetail(listing.id(), listing.cityCode().value(), listing.displayCode(),
-                listing.districtId(), profile.stageName(), profile.landmark(), profile.profileSummary(), profile.age(),
-                profile.serviceDescription(), profile.verifiedBadge(), profile.heightCm(), profile.weightDescription(),
-                profile.cupDescription(), profile.publicVerifiedOn(), listing.availabilityStatus(), listing.publishStatus(),
-                listing.complianceStatus(), listing.complianceVerifiedAt(), listing.complianceVerifiedBy(),
-                listing.publishedAt(), listing.offers().stream().sorted(Comparator.comparingInt(ListingOffer::sortOrder)
+                        m.privateThumbnail(), m.sortOrder()))
+                .toList();
+        return new AdminListingDetail(
+                listing.id(),
+                listing.cityCode().value(),
+                listing.displayCode(),
+                listing.districtId(),
+
+                profile.stageName(),
+                profile.landmark(),
+                profile.profileSummary(),
+                profile.age(),
+                profile.serviceDescription(),
+                profile.verifiedBadge(),
+
+                profile.heightCm(),
+                profile.weightDescription(),
+                profile.cupDescription(),
+                profile.publicVerifiedOn(),
+
+                listing.availabilityStatus(),
+                listing.publishStatus(),
+                listing.complianceStatus(),
+                listing.complianceVerifiedAt(),
+                listing.complianceVerifiedBy(),
+                listing.publishedAt(),
+
+                listing.offers().stream().sorted(Comparator.comparingInt(ListingOffer::sortOrder)
                         .thenComparing(ListingOffer::id)).toList(),
                 listing.contacts().stream().sorted(Comparator.comparingInt(ListingContact::sortOrder)
-                        .thenComparing(ListingContact::id)).toList(), covers, shots, listing.tagIds(),
-                listing.aliasCodes(), Objects.requireNonNull(listing.version()));
+                        .thenComparing(ListingContact::id)).toList(),
+                covers,
+                shots,
+                listing.tagIds(),
+                listing.aliasCodes(),
+
+                Objects.requireNonNull(listing.version()));
     }
 }

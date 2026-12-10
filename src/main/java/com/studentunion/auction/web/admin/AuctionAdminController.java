@@ -29,7 +29,7 @@ import com.studentunion.auction.application.admin.view.AdminAuctionStats;
 import com.studentunion.auction.application.admin.view.AdminAuctionSummary;
 import com.studentunion.auction.application.admin.view.AuctionQualificationEntry;
 import com.studentunion.auction.domain.AuctionStatus;
-import com.studentunion.auction.infrastructure.admin.AdminAuctionReader;
+import com.studentunion.auction.infrastructure.AdminAuctionReader;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;
@@ -70,7 +70,8 @@ class AuctionAdminController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     AuctionChangeReceipt createAuction(@Valid @RequestBody AuctionCreation request) {
-        return writes.create(request.configuration(), Objects.requireNonNullElse(request.initialStatus(), AuctionStatus.SCHEDULED),
+        return writes.create(request.configuration(),
+                Objects.requireNonNullElse(request.initialStatus(), AuctionStatus.SCHEDULED),
                 request.expectedVersion(), actors.resolve());
     }
 
@@ -86,17 +87,20 @@ class AuctionAdminController {
     }
 
     @PostMapping("/{auctionId}/activate")
-    AuctionChangeReceipt activateAuction(@PathVariable UUID auctionId, @Valid @RequestBody AuctionVersionRequest request) {
+    AuctionChangeReceipt activateAuction(@PathVariable UUID auctionId,
+            @Valid @RequestBody AuctionVersionRequest request) {
         return writes.activate(auctionId, request.expectedVersion(), actors.resolve());
     }
 
     @PostMapping("/{auctionId}/cancel")
-    AuctionCancellationReceipt cancel(@PathVariable UUID auctionId, @Valid @RequestBody AuctionCancellationRequest request) {
+    AuctionCancellationReceipt cancel(@PathVariable UUID auctionId,
+            @Valid @RequestBody AuctionCancellationRequest request) {
         return writes.cancel(auctionId, request.expectedVersion(), request.reason(), actors.resolve());
     }
 
     @PostMapping("/{auctionId}/settle")
-    AuctionChangeReceipt settleAuction(@PathVariable UUID auctionId, @Valid @RequestBody AuctionVersionRequest request) {
+    AuctionChangeReceipt settleAuction(@PathVariable UUID auctionId,
+            @Valid @RequestBody AuctionVersionRequest request) {
         return writes.settleNow(auctionId, request.expectedVersion(), actors.resolve());
     }
 
@@ -114,7 +118,8 @@ class AuctionAdminController {
 
     @GetMapping("/qualifications")
     PageResult<AuctionQualificationEntry> qualifications(@RequestParam @Nullable UUID userId,
-            @RequestParam @Nullable UUID auctionId, @RequestParam @Nullable String qualificationCode, @RequestParam @Nullable String q,
+            @RequestParam @Nullable UUID auctionId, @RequestParam @Nullable String qualificationCode,
+            @RequestParam @Nullable String q,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return reads.qualifications(userId, auctionId, qualificationCode, q, PageParameters.of(page, size));
     }

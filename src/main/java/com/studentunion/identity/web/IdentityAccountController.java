@@ -28,12 +28,12 @@ import org.springframework.web.bind.annotation.RestController;
 import com.studentunion.catalog.PublishedListingCardSummary;
 import com.studentunion.identity.application.auth.AuthService;
 import com.studentunion.identity.application.favorite.FavoriteService;
+import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.identity.application.profile.AccountQueries;
 import com.studentunion.identity.application.profile.MyAccount;
 import com.studentunion.identity.application.profile.MyInvites;
 import com.studentunion.identity.application.session.SessionService;
 import com.studentunion.shared.domain.PageResult;
-import com.studentunion.identity.application.password.PasswordMaintenance;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.PageParameters;
 import com.studentunion.shared.web.city.CityContextHolder;
@@ -51,13 +51,13 @@ class IdentityAccountController {
 
     IdentityAccountController(CurrentUserResolver currentUser, AuthService auth, SessionService sessions,
             SessionCookies cookies, AccountQueries accounts, FavoriteService favorites, PasswordMaintenance passwords) {
-        this.passwords = passwords;
         this.currentUser = currentUser;
         this.auth = auth;
         this.sessions = sessions;
         this.cookies = cookies;
         this.accounts = accounts;
         this.favorites = favorites;
+        this.passwords = passwords;
     }
 
     @PostMapping("/auth/logout")

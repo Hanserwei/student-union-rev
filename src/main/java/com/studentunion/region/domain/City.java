@@ -17,7 +17,8 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 @Table("city")
 public final class City extends AuditedAggregate {
 
-    @Id private final CityCode code;
+    @Id
+    private final CityCode code;
     private String name;
     private String siteDomain;
     private @Nullable String supportContactUrl;
@@ -47,7 +48,7 @@ public final class City extends AuditedAggregate {
         if (!siteDomain.equals(URI.create(site.value()).getHost())) {
             throw new IllegalArgumentException("站点域名只接受主机名");
         }
-        @Nullable String safeContact = supportContactUrl == null ? null : new ExternalUrl(supportContactUrl).value();
+        String safeContact = supportContactUrl == null ? null : new ExternalUrl(supportContactUrl).value();
         this.name = name;
         // 主机名按请求路由的规则归一化，数据库唯一键才能裁决不同拼写的并发创建。
         String host = siteDomain.toLowerCase(Locale.ROOT);

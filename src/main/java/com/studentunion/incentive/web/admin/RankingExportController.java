@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.infrastructure.ranking.AdminRankingReader;
 import com.studentunion.shared.export.AdminExportResponses;
 
@@ -28,6 +29,7 @@ class RankingExportController {
     @Operation(summary = "导出 UTC 统计日的发言排名")
     void exportAdminRanking(@PathVariable LocalDate statDate, @RequestParam @Nullable String q,
             HttpServletResponse response) throws IOException {
-        exports.send(response, "incentive", "rankings-" + statDate, limit -> reads.export(statDate, q, limit));
+        exports.send(response, IncentiveAudit.MODULE, "rankings-" + statDate,
+                limit -> reads.export(statDate, q, limit));
     }
 }

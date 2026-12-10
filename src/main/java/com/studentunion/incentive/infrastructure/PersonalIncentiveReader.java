@@ -1,4 +1,4 @@
-package com.studentunion.incentive.infrastructure.personal;
+package com.studentunion.incentive.infrastructure;
 
 import java.util.List;
 import java.util.UUID;
@@ -10,6 +10,7 @@ import com.studentunion.incentive.application.personal.view.PointsLedgerEntry;
 import com.studentunion.incentive.domain.badge.BadgeDefinition;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 徽章规则和个人流水的白名单查询。 */
 @Repository
@@ -30,24 +31,23 @@ public class PersonalIncentiveReader {
 
     /** 汇总实际到账的邀请奖励，保持异步到账与历史规则变更后展示一致。 */
     public long referralPoints(UUID owner) {
-        return jdbc.sql("SELECT COALESCE(sum(available_delta),0) FROM points_ledger WHERE user_id=? AND entry_type='REFERRAL_REWARD'")
+        return jdbc.sql(
+                "SELECT COALESCE(sum(available_delta), 0) FROM points_ledger WHERE user_id = ? AND entry_type = 'REFERRAL_REWARD'")
                 .param(owner).query(Long.class).single();
     }
 
     /** 仅查询本人的变动，发生时间相同时用主键确定翻页顺序。 */
     public PageResult<PointsLedgerEntry> ledger(UUID owner, PageQuery page) {
-        long total = jdbc.sql("SELECT count(*) FROM points_ledger WHERE user_id = ?")
-                .param(owner).query(Long.class).single();
-        List<PointsLedgerEntry> rows = jdbc.sql("""
-                SELECT id, entry_type, available_delta, frozen_delta, available_balance_after, frozen_balance_after,
+        JdbcListQuery query = new JdbcListQuery("FROM points_ledger WHERE user_id = :owner",
+                "occurred_at DESC, id DESC", sql -> jdbc.sql(sql).param("owner", owner));
+        return query.readPage("""
+                id, entry_type, available_delta, frozen_delta, available_balance_after, frozen_balance_after,
                        reference_type, reference_id, description, occurred_at
-                FROM points_ledger WHERE user_id = ? ORDER BY occurred_at DESC, id DESC LIMIT ? OFFSET ?
-                """).params(owner, page.size(), page.offset()).query((rs, row) -> new PointsLedgerEntry(
-                        rs.getObject("id", UUID.class), rs.getString("entry_type"),
-                        rs.getLong("available_delta"), rs.getLong("frozen_delta"),
-                        rs.getLong("available_balance_after"), rs.getLong("frozen_balance_after"),
-                        rs.getString("reference_type"), rs.getObject("reference_id", UUID.class),
-                        rs.getString("description"), rs.getTimestamp("occurred_at").toInstant())).list();
-        return new PageResult<>(rows, page, total);
+                """, page, (rs, row) -> new PointsLedgerEntry(
+                rs.getObject("id", UUID.class), rs.getString("entry_type"),
+                rs.getLong("available_delta"), rs.getLong("frozen_delta"),
+                rs.getLong("available_balance_after"), rs.getLong("frozen_balance_after"),
+                rs.getString("reference_type"), rs.getObject("reference_id", UUID.class),
+                rs.getString("description"), rs.getTimestamp("occurred_at").toInstant()));
     }
 }

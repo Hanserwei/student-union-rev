@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.studentunion.catalog.application.admin.tag.TagAdministration;
 import com.studentunion.catalog.application.admin.tag.TagFields;
 import com.studentunion.catalog.application.admin.tag.TagWriteResult;
-import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
+import com.studentunion.catalog.infrastructure.admin.AdminTagReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.security.CurrentUserResolver;
@@ -39,9 +39,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({WebSliceTestConfig.class, TestEndpointsController.class, CurrentUserResolver.class})
 @DisplayName("标签运营接口")
 class TagAdminWebTests {
-    @Autowired MockMvc mvc;
-    @MockitoBean TagAdministration commands;
-    @MockitoBean AdminTagReader reads;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    TagAdministration commands;
+    @MockitoBean
+    AdminTagReader reads;
 
     @ParameterizedTest
     @EnumSource(value = ActorRole.class, names = {"MEMBER", "REVIEWER"})
@@ -60,8 +63,8 @@ class TagAdminWebTests {
         given(commands.createTag(any(TagFields.class), any(CurrentUser.class))).willReturn(new TagWriteResult(id, 0));
 
         mvc.perform(post("/api/v1/admin/tags").with(user("admin").roles(ActorRole.ADMIN.roleName()))
-                        .cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                .cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
+                .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"groupId":"%s","code":"tour","name":"导览","description":"参观",
                                  "quickFilter":true,"sortOrder":0,"enabled":true}
                                 """.formatted(group)))
@@ -76,9 +79,9 @@ class TagAdminWebTests {
         Cookie token = CsrfTestTokens.issue(mvc);
 
         mvc.perform(delete("/api/v1/admin/{resource}/{id}", resource, UUID.randomUUID())
-                        .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
-                        .with(user("operator").roles(role.roleName())).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
+                .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
+                .with(user("operator").roles(role.roleName())).contentType(MediaType.APPLICATION_JSON)
+                .content("""
                                 {"expectedVersion":0,"reason":"清理重复编码"}
                                 """))
                 .andExpect(status().is(expected));

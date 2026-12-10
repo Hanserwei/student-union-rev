@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.domain.listing.ListingRepository;
 import com.studentunion.catalog.domain.profile.ListingMedia;
@@ -49,8 +50,9 @@ public class ListingDeletion {
                 .map(ListingMedia::id).toList();
 
         ForeignKeyConflict.run(() -> listings.delete(listing), "档案已有关联体验报告，无法删除，请改为下架");
-        audit.record(actor, "catalog", "LISTING_DELETED", "LISTING", id.toString(), listing.cityCode(), reason,
-                Map.of("displayCode", listing.displayCode(), "version", version, "publishStatus", listing.publishStatus()));
+        audit.record(actor, CatalogAudit.LISTING_DELETED, id.toString(), listing.cityCode(), reason,
+                Map.of("displayCode", listing.displayCode(), "version", version, "publishStatus",
+                        listing.publishStatus()));
         storage.deleteAfterCommit(mediaIds);
     }
 }

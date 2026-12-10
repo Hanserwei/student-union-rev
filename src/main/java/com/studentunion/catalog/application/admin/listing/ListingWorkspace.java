@@ -11,6 +11,7 @@ import com.studentunion.catalog.application.admin.listing.view.ListingChangeResu
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.domain.listing.ListingRepository;
 import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -41,12 +42,12 @@ public final class ListingWorkspace {
     }
 
     /** 仅在聚合成功保存后记录操作，二者随外层事务一起提交或回滚。 */
-    public ListingChangeResult save(Listing listing, CurrentUser actor, String action, @Nullable String reason) {
+    public ListingChangeResult save(Listing listing, CurrentUser actor, AuditAction action, @Nullable String reason) {
         return save(listing, actor, action, reason, Map.of());
     }
 
     /** 实拍操作可追加稳定标识与排序明细，审计记录器统一核验允许的字段。 */
-    ListingChangeResult save(Listing listing, CurrentUser actor, String action, @Nullable String reason,
+    ListingChangeResult save(Listing listing, CurrentUser actor, AuditAction action, @Nullable String reason,
             Map<String, ?> mediaDetails) {
         ListingChangeResult result = ListingChangeResult.from(listings.save(listing));
         Map<String, Object> detail = new HashMap<>(mediaDetails);
@@ -54,7 +55,7 @@ public final class ListingWorkspace {
         detail.put("publishStatus", result.publishStatus());
         detail.put("complianceStatus", result.complianceStatus());
         detail.put("availabilityStatus", listing.availabilityStatus());
-        audit.record(actor, "catalog", action, "LISTING", listing.id().toString(), listing.cityCode(), reason, detail);
+        audit.record(actor, action, listing.id().toString(), listing.cityCode(), reason, detail);
         return result;
     }
 }

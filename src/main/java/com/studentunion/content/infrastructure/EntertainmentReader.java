@@ -25,15 +25,16 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 分城娱乐栏目的读取适配器，精选与普通流使用完全相同的分类和可见性边界。 */
 @Repository
 public class EntertainmentReader {
-    private static final String CARD = "SELECT id, category, title, summary, cover_url, featured, published_at ";
+    private static final String CARD = "id, category, title, summary, cover_url, featured, published_at ";
     private static final String VISIBLE = """
             FROM entertainment_post WHERE city_code = :city AND publish_status = 'PUBLISHED' AND published_at <= :now
             """;
-    private static final String ORDER = " ORDER BY published_at DESC, id DESC";
+    private static final String ORDER = "published_at DESC, id DESC";
     private final JdbcClient jdbc;
 
     EntertainmentReader(JdbcClient jdbc) {
@@ -48,24 +49,22 @@ public class EntertainmentReader {
         List<EntertainmentCategory> categories = jdbc.sql("SELECT DISTINCT category " + VISIBLE)
                 .params(scope).query((rs, row) -> EntertainmentCategory.valueOf(rs.getString("category")))
                 .list().stream().sorted().toList();
-        String from = VISIBLE;
+        String from = category == null ? VISIBLE : VISIBLE + " AND category = :category";
         if (category != null) {
-            from += " AND category = :category";
             scope.put("category", category.name());
         }
-        List<EntertainmentCard> featured = jdbc.sql(CARD + from + " AND featured" + ORDER).params(scope)
+        List<EntertainmentCard> featured = jdbc.sql("SELECT " + CARD + from + " AND featured ORDER BY " + ORDER)
+                .params(scope)
                 .query((rs, row) -> card(rs)).list();
         String ordinary = from + " AND NOT featured";
-        long total = jdbc.sql("SELECT count(*) " + ordinary).params(scope).query(Long.class).single();
-        List<EntertainmentCard> items = jdbc.sql(CARD + ordinary + ORDER + " LIMIT :size OFFSET :offset")
-                .params(scope).param("size", page.size()).param("offset", page.offset())
-                .query((rs, row) -> card(rs)).list();
-        return new EntertainmentChannel(featured, new PageResult<>(items, page, total), categories);
+        JdbcListQuery query = new JdbcListQuery(ordinary, ORDER, sql -> jdbc.sql(sql).params(scope));
+        PageResult<EntertainmentCard> items = query.readPage(CARD, page, (rs, row) -> card(rs));
+        return new EntertainmentChannel(featured, items, categories);
     }
 
     /** 在校验父文章可见性后读取其有序媒体和外部链接。 */
     public EntertainmentDetail detail(CityCode city, Instant now, UUID id) {
-        return jdbc.sql(CARD + ", body " + VISIBLE + " AND id = :id")
+        return jdbc.sql("SELECT " + CARD + ", body " + VISIBLE + " AND id = :id")
                 .param("city", city.value()).param("now", Timestamp.from(now)).param("id", id)
                 .query((rs, row) -> {
                     EntertainmentCard card = card(rs);
@@ -79,7 +78,8 @@ public class EntertainmentReader {
                 SELECT media_type, url, thumbnail_url FROM entertainment_media WHERE post_id = :id ORDER BY sort_order
                 """).param("id", id)
                 .query((rs, row) -> new MediaView(EntertainmentMediaType.valueOf(rs.getString("media_type")),
-                        rs.getString("url"), rs.getString("thumbnail_url"))).list();
+                        rs.getString("url"), rs.getString("thumbnail_url")))
+                .list();
     }
 
     private List<LinkView> links(UUID id) {

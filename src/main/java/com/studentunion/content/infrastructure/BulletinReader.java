@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -46,11 +45,11 @@ public class BulletinReader {
                 });
 
         return jdbc.sql("SELECT n.id, n.title, n.summary, n.content, n.starts_at, n.ends_at FROM site_notice n "
-                        + ACTIVE + " ORDER BY n.sort_order, n.id")
+                + ACTIVE + " ORDER BY n.sort_order, n.id")
                 .param("city", city.value()).param("now", Timestamp.from(now))
                 .query((rs, row) -> {
                     UUID id = rs.getObject("id", UUID.class);
-                    @Nullable Timestamp end = rs.getTimestamp("ends_at");
+                    Timestamp end = rs.getTimestamp("ends_at");
                     return new NoticeView(id, rs.getString("title"), rs.getString("summary"), rs.getString("content"),
                             rs.getTimestamp("starts_at").toInstant(), end == null ? null : end.toInstant(),
                             List.copyOf(links.getOrDefault(id, List.of())));

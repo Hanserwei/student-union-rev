@@ -48,7 +48,7 @@ class AuctionSessionTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"300,10,0","305,10,5"})
+    @CsvSource({"300,10,0", "305,10,5"})
     @DisplayName("延时逐步累积，最后一步只用剩余预算")
     void extensionBudget(int budget, int fullExtensions, int finalStep) {
         AuctionSession limited = auction(budget);
@@ -64,7 +64,7 @@ class AuctionSessionTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"0","1"})
+    @CsvSource({"0", "1"})
     @DisplayName("截止点及其后拒绝出价")
     void expired(long afterEnd) {
         assertThatThrownBy(() -> session.acceptBid(bidder, 200, END.plusSeconds(afterEnd)))
@@ -79,7 +79,7 @@ class AuctionSessionTests {
     }
 
     private static AuctionSession auction(int budget) {
-        return AuctionSession.publish("资格", "说明", "规则", "须知", null,
-                new AuctionRules(200, 100, 60, 30, budget, "SAPPER", "工兵"), START, END);
+        return AuctionSession.publish(new AuctionConfiguration("资格", "说明", "规则", "须知", null,
+                new AuctionRules(200, 100, 60, 30, budget, "SAPPER", "工兵"), START, END));
     }
 }

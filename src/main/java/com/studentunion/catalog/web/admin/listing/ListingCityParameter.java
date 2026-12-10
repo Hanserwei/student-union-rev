@@ -18,7 +18,7 @@ final class ListingCityParameter {
 
     static @Nullable CityCode resolve(@Nullable String queryCity, @Nullable String bodyCity) {
         requireConsistent(queryCity, bodyCity);
-        @Nullable String explicit = queryCity == null ? bodyCity : queryCity;
+        String explicit = queryCity == null ? bodyCity : queryCity;
         return explicit == null ? null : new CityCode(explicit);
     }
 }

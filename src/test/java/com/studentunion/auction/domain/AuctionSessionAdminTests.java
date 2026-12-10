@@ -18,8 +18,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AuctionSessionAdminTests {
     private static final Instant START = Instant.parse("2026-01-01T10:00:00Z");
     private static final Instant END = START.plusSeconds(600);
-    private final AuctionSession session = AuctionSession.schedule("资格", "说明", "规则", "须知", null,
-            AuctionRules.DEFAULTS, START, END);
+    private final AuctionSession session = AuctionSession
+            .schedule(new AuctionConfiguration("资格", "说明", "规则", "须知", null, AuctionRules.DEFAULTS, START, END));
 
     @Test
     @DisplayName("待上架场次即使已到开始时间也不接受出价")
@@ -102,6 +102,7 @@ class AuctionSessionAdminTests {
 
     private void revise(Instant at) {
         AuctionRules rules = new AuctionRules(300, 10, 30, 10, 60, "SAPPER", "工兵");
-        session.reviseBeforeBids("新资格", "说明", "规则", "须知", null, rules, START, END.plusSeconds(60), at);
+        session.reviseBeforeBids(
+                new AuctionConfiguration("新资格", "说明", "规则", "须知", null, rules, START, END.plusSeconds(60)), at);
     }
 }

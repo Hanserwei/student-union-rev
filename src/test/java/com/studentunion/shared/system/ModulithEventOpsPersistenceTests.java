@@ -68,16 +68,24 @@ class ModulithEventOpsPersistenceTests {
     private static final String REASON = "{\"reason\":\"恢复投递\"}";
     private static final UUID ADMIN = UUID.randomUUID();
 
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
-    @Autowired JdbcClient jdbc;
-    @Autowired MockMvc mvc;
-    @Autowired ApplicationEventPublisher events;
-    @Autowired OpsProbeListener listener;
-    @Autowired TransactionTemplate tx;
-    @Autowired JsonMapper json;
-    @TestBean Clock clock;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    ApplicationEventPublisher events;
+    @Autowired
+    OpsProbeListener listener;
+    @Autowired
+    TransactionTemplate tx;
+    @Autowired
+    JsonMapper json;
+    @TestBean
+    Clock clock;
 
     static Clock clock() { return Clock.fixed(NOW, ZoneOffset.UTC); }
 
@@ -95,7 +103,7 @@ class ModulithEventOpsPersistenceTests {
         fixture("COMPLETED", NOW.minusSeconds(180));
 
         mvc.perform(admin(get(ROOT + "/incomplete")).param("eventType", OpsProbeEvent.class.getName())
-                        .param("listenerId", OpsProbeListener.ID).param("status", "FAILED").param("size", "1"))
+                .param("listenerId", OpsProbeListener.ID).param("status", "FAILED").param("size", "1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.items[0].id").value(first.toString()))
                 .andExpect(jsonPath("$.items[0].serializedEvent").doesNotHaveJsonPath())
@@ -149,10 +157,12 @@ class ModulithEventOpsPersistenceTests {
         awaitCompleted(id);
         assertThat(listener.delivered(event.id())).isTrue();
         assertThat(jdbc.sql("""
-                SELECT count(*) FROM admin_audit_log WHERE actor_user_id=? AND module='system'
-                AND action='MODULITH_EVENT_RESUBMITTED' AND detail_json->>'publicationId'=?
+                SELECT count(*) FROM admin_audit_log WHERE actor_user_id=? AND module=?
+                AND action=? AND detail_json->>'publicationId'=?
                 AND detail_json->>'resubmittedCount'='1' AND reason='恢复投递'
-                """).params(ADMIN, id.toString()).query(Integer.class).single()).isOne();
+                """)
+                .params(ADMIN, SystemAudit.MODULE, SystemAudit.MODULITH_EVENT_RESUBMITTED.code(), id.toString())
+                .query(Integer.class).single()).isOne();
     }
 
     @Test
@@ -180,8 +190,10 @@ class ModulithEventOpsPersistenceTests {
 
         assertThat(jdbc.sql("""
                 SELECT detail_json->>'resubmittedCount' FROM admin_audit_log
-                 WHERE action='MODULITH_EVENT_RESUBMITTED' AND target_id=?
-                """).param(id.toString()).query(String.class).single()).isEqualTo("1");
+                 WHERE action=? AND target_id=?
+                """)
+                .params(SystemAudit.MODULITH_EVENT_RESUBMITTED.code(), id.toString()).query(String.class).single())
+                .isEqualTo("1");
     }
 
     @Test
@@ -210,8 +222,9 @@ class ModulithEventOpsPersistenceTests {
         awaitCompleted(valid);
         assertThat(jdbc.sql("SELECT id FROM event_publication WHERE status='FAILED'").query(UUID.class).list())
                 .containsExactlyInAnyOrder(untouched, corrupt);
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action='MODULITH_EVENT_RESUBMITTED'")
-                .param(trace).query(String.class).list()).containsExactly(valid.toString());
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE trace_id=? AND action=?")
+                .params(trace, SystemAudit.MODULITH_EVENT_RESUBMITTED.code()).query(String.class).list())
+                .containsExactly(valid.toString());
     }
 
     @Test
@@ -228,9 +241,11 @@ class ModulithEventOpsPersistenceTests {
         assertThat(count("FAILED")).isOne();
         assertThat(count("PROCESSING")).isOne();
         assertThat(jdbc.sql("""
-                SELECT count(*) FROM admin_audit_log WHERE action='MODULITH_FAILED_EVENTS_RESUBMITTED'
+                SELECT count(*) FROM admin_audit_log WHERE action=:action
                 AND detail_json->>'resubmittedCount'='1' AND reason='年龄边界'
-                """).query(Integer.class).single()).isOne();
+                """)
+                .param("action", SystemAudit.MODULITH_FAILED_EVENTS_RESUBMITTED.code()).query(Integer.class).single())
+                .isOne();
     }
 
     @Test
@@ -263,7 +278,8 @@ class ModulithEventOpsPersistenceTests {
     @Test
     @DisplayName("一百零一条失败记录一次最多重投一百条")
     void capsBatch() throws Exception {
-        for (int i = 0; i < 101; i++) fixture("FAILED", NOW);
+        for (int i = 0; i < 101; i++)
+            fixture("FAILED", NOW);
 
         mvc.perform(write("/resubmit-failed", REASON)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.matchedCount").value(100)).andExpect(jsonPath("$.resubmittedCount").value(100))
@@ -309,7 +325,8 @@ class ModulithEventOpsPersistenceTests {
     }
 
     private int count(String state) {
-        return jdbc.sql("SELECT count(*) FROM event_publication WHERE status=?").param(state).query(Integer.class).single();
+        return jdbc.sql("SELECT count(*) FROM event_publication WHERE status=?").param(state).query(Integer.class)
+                .single();
     }
 
     private UUID corruptPublication() {
@@ -325,8 +342,8 @@ class ModulithEventOpsPersistenceTests {
                 INSERT INTO event_publication(id,listener_id,event_type,serialized_event,publication_date,
                     completion_date,status,completion_attempts,last_resubmission_date) VALUES (?,?,?,?,?,?,?,1,?)
                 """).params(id, OpsProbeListener.ID, OpsProbeEvent.class.getName(),
-                        json.writeValueAsString(new OpsProbeEvent(UUID.randomUUID(), PRIVATE)), Timestamp.from(at),
-                        terminal ? Timestamp.from(at) : null, state, Timestamp.from(at)).update();
+                json.writeValueAsString(new OpsProbeEvent(UUID.randomUUID(), PRIVATE)), Timestamp.from(at),
+                terminal ? Timestamp.from(at) : null, state, Timestamp.from(at)).update();
         return id;
     }
 

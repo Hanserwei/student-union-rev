@@ -9,8 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.incentive.application.ledger.view.AdminAccountSnapshot;
 import com.studentunion.incentive.application.ledger.view.ReputationEntry;
 import com.studentunion.incentive.application.personal.view.PointsLedgerEntry;
+import com.studentunion.incentive.infrastructure.PersonalIncentiveReader;
 import com.studentunion.incentive.infrastructure.ledger.AdminAccountReader;
-import com.studentunion.incentive.infrastructure.personal.PersonalIncentiveReader;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 

@@ -40,11 +40,11 @@ public class ReviewReadService {
 
     ReviewReadService(ReviewQueueReader queue, ReviewCityAuthorizer authorization, ReportRepository reports,
             ReviewEvidencePort evidence, ListingReferenceLookup listings) {
-        this.listings = listings;
         this.queue = queue;
         this.authorization = authorization;
         this.reports = reports;
         this.evidence = evidence;
+        this.listings = listings;
     }
 
     /** 保留只读待办的应用入口，以原有的待审条件读取同一工作台快照。 */
@@ -53,7 +53,8 @@ public class ReviewReadService {
     }
 
     /** 按提交时间显示筛选后的本城队列，越城无权读取总数。 */
-    public PageResult<ReviewQueueItem> list(CityCode city, CurrentUser actor, ReviewQueueFilter filter, PageQuery page) {
+    public PageResult<ReviewQueueItem> list(CityCode city, CurrentUser actor, ReviewQueueFilter filter,
+            PageQuery page) {
         authorization.requireReview(actor, city);
         return queue.list(city, filter, page);
     }
@@ -77,11 +78,29 @@ public class ReviewReadService {
         Report report = requireReport(id, city, actor);
         ListingIdentitySummary listing = Objects.requireNonNull(
                 listings.findIdentities(List.of(report.listingId())).get(report.listingId()), "报告引用的档案缺失");
-        return new ReviewReportDetail(id, report.listingId(), report.reviewStatus(), report.content(),
-                evidence.listReportEvidencesForReviewer(id, actor, city), report.complianceStatus(), report.pinned(),
-                Objects.requireNonNull(report.version()), listing.displayCode(), listing.stageName(), report.anonymous(),
-                report.guestSubmission(), report.hasVerifiedEvidence(), report.authorizedMediaBonus(), report.verifiedAt(),
-                report.publicVerifierLabel(), report.rejectionReason(), report.publishedAt(),
+        return new ReviewReportDetail(
+                id,
+                report.listingId(),
+                report.reviewStatus(),
+                report.content(),
+                evidence.listReportEvidencesForReviewer(id, actor, city),
+
+                report.complianceStatus(),
+                report.pinned(),
+                Objects.requireNonNull(report.version()),
+
+                listing.displayCode(),
+                listing.stageName(),
+                report.anonymous(),
+                report.guestSubmission(),
+
+                report.hasVerifiedEvidence(),
+                report.authorizedMediaBonus(),
+                report.verifiedAt(),
+                report.publicVerifierLabel(),
+
+                report.rejectionReason(),
+                report.publishedAt(),
                 Objects.requireNonNull(report.createdAt()));
     }
 

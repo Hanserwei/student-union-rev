@@ -22,8 +22,8 @@ class RegionController {
     private final RegionDirectoryQuery directoryQuery;
 
     RegionController(RegionQueryPort regions, RegionDirectoryQuery directoryQuery) {
-        this.directoryQuery = directoryQuery;
         this.regions = regions;
+        this.directoryQuery = directoryQuery;
     }
 
     @GetMapping

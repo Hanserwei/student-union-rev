@@ -23,12 +23,12 @@ public class AdminRankingReader {
                    row_number() OVER (ORDER BY s.message_count DESC, s.user_id) AS rank_position,
                    m.username, m.display_name
               FROM speech_daily_stat s JOIN %s m USING (user_id)
-             WHERE s.stat_date=:day AND s.message_count>0 AND m.active_telegram_member
+             WHERE s.stat_date = :day AND s.message_count > 0 AND m.active_telegram_member
             """.formatted(AdminMemberDirectory.VIEW);
     private static final String SETTLED = """
             SELECT s.stat_date, s.user_id, s.message_count, s.reward_points, s.rank_position, m.username, m.display_name
               FROM speech_daily_ranking s LEFT JOIN %s m USING (user_id)
-             WHERE s.stat_date=:day AND s.settlement_status='SETTLED'
+             WHERE s.stat_date = :day AND s.settlement_status = 'SETTLED'
             """.formatted(AdminMemberDirectory.VIEW);
     private static final String MATCH = """
             (CAST(:q AS text) IS NULL OR strpos(lower(username), lower(:q)) > 0
@@ -52,7 +52,7 @@ public class AdminRankingReader {
         Counts counts = bind("SELECT count(*), count(*) FILTER (WHERE " + MATCH + ")" + from, date, q)
                 .query((rs, row) -> new Counts(rs.getInt(1), rs.getLong(2))).single();
         List<AdminRankingEntry> entries = filtered(from, date, q)
-                .page("stat_date,user_id,rank_position,message_count,reward_points,username", page)
+                .page("stat_date, user_id, rank_position, message_count, reward_points, username", page)
                 .query(AdminRankingEntry.class).list();
         return new AdminRankingDay(date, settledAt != null, settledAt, counts.participants(),
                 new PageResult<>(entries, page, counts.matches()));

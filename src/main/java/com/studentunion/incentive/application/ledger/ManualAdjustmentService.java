@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.identity.UserProfileLookup;
 import com.studentunion.incentive.PointsStanding;
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.application.ledger.view.AdjustmentReceipt;
 import com.studentunion.incentive.domain.account.IncentiveAccount;
 import com.studentunion.incentive.domain.account.PointsEntryType;
@@ -66,7 +67,7 @@ public class ManualAdjustmentService {
         PostingReference ref = new PostingReference(key, userId, clock.instant());
         AdjustmentReceipt receipt = append(account, ref, command);
         ledger.save(account);
-        audit.record(actor, "incentive", "ADJUST", "INCENTIVE_ACCOUNT", userId.toString(), null, command.reason(),
+        audit.record(actor, IncentiveAudit.ADJUST, userId.toString(), null, command.reason(),
                 Map.of("adjustmentKind", command.kind().name(), "direction", command.direction().name(),
                         "amount", command.amount(), "ledgerEntryId", receipt.ledgerEntryId()));
         return receipt;

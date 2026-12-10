@@ -47,8 +47,10 @@ public class AdminBulletinReader {
     public PageResult<AdminNotice> notices(NoticeScope scope, @Nullable String cityCode, @Nullable Boolean enabled,
             @Nullable Boolean activeNow, PageQuery page) {
         var query = new ContentPageQuery(jdbc, "site_notice", cityCode);
-        if (scope == NoticeScope.GLOBAL) query.condition("city_code IS NULL");
-        if (scope == NoticeScope.CITY) query.condition("city_code IS NOT NULL");
+        if (scope == NoticeScope.GLOBAL)
+            query.condition("city_code IS NULL");
+        if (scope == NoticeScope.CITY)
+            query.condition("city_code IS NOT NULL");
         query.equal("enabled", enabled);
         if (activeNow != null) {
             query.condition("(enabled AND starts_at <= :now AND (ends_at IS NULL OR :now < ends_at)) = :active");
@@ -65,7 +67,7 @@ public class AdminBulletinReader {
     }
 
     private AdminNotice mapNotice(ResultSet rs, int row) throws SQLException {
-        @Nullable Timestamp endsAt = rs.getTimestamp("ends_at");
+        Timestamp endsAt = rs.getTimestamp("ends_at");
         String[] labels = (String[]) rs.getArray("labels").getArray();
         String[] urls = (String[]) rs.getArray("urls").getArray();
         List<LinkView> links = new ArrayList<>(labels.length);

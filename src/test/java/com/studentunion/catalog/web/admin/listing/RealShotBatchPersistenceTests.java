@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.ListingRealShots;
 import com.studentunion.shared.security.CurrentUserResolver;
 
@@ -22,9 +23,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @DisplayName("同档案批量删除实拍的原子提交")
 class RealShotBatchPersistenceTests extends ListingBatchHttp {
-    @Autowired ListingRealShots shots;
-    @Autowired CurrentUserResolver actors;
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    ListingRealShots shots;
+    @Autowired
+    CurrentUserResolver actors;
+    @Autowired
+    TransactionTemplate transactions;
 
     @Test
     @DisplayName("两张实拍共用一个新版本和一条审计，提交后清理原件及缩略图")
@@ -48,8 +52,9 @@ class RealShotBatchPersistenceTests extends ListingBatchHttp {
         assertThat(firstFiles).doesNotExist();
         assertThat(secondFiles).doesNotExist();
         JsonNode audit = json.readTree(jdbc.sql("""
-                SELECT detail_json::text FROM admin_audit_log WHERE target_id=? AND action='LISTING_REAL_SHOTS_REMOVED'
-                """).param(id.toString()).query(String.class).single());
+                SELECT detail_json::text FROM admin_audit_log WHERE target_id=? AND action=?
+                """)
+                .params(id.toString(), CatalogAudit.LISTING_REAL_SHOTS_REMOVED.code()).query(String.class).single());
         assertThat(audit.required("removedMediaIds").valueStream().map(JsonNode::asString))
                 .containsExactly(second.toString(), first.toString());
         assertThat(audit.required("version").asInt()).isOne();

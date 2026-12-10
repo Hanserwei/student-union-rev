@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.media.application.MediaAudit;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PublicMediaUsage;
@@ -34,6 +35,6 @@ public class PublicMediaUploadAudit {
             detail.put("thumbnailObjectKey", upload.thumbnailObjectKey());
             detail.put("thumbnailSizeBytes", thumbnailSizeBytes);
         }
-        audit.record(actor, "media", "PUBLIC_MEDIA_UPLOADED", "PUBLIC_MEDIA", upload.objectKey(), null, null, detail);
+        audit.record(actor, MediaAudit.PUBLIC_MEDIA_UPLOADED, upload.objectKey(), null, null, detail);
     }
 }

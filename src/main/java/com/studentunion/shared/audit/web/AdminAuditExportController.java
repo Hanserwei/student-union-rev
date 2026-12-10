@@ -17,6 +17,8 @@ import com.studentunion.shared.export.AdminExportResponses;
 
 @RestController
 class AdminAuditExportController {
+    private static final String AUDIT_MODULE = "audit";
+
     private final AdminAuditQueryService reads;
     private final AdminExportResponses exports;
 
@@ -33,6 +35,6 @@ class AdminAuditExportController {
             @RequestParam @Nullable Instant from, @RequestParam @Nullable Instant to, HttpServletResponse response)
             throws IOException {
         var filter = new AdminAuditFilter(actorUserId, module, action, targetType, targetId, cityCode, from, to);
-        exports.send(response, "audit", "audit-logs", limit -> reads.export(filter, limit));
+        exports.send(response, AUDIT_MODULE, "audit-logs", limit -> reads.export(filter, limit));
     }
 }

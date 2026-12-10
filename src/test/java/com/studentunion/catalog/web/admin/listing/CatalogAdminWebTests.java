@@ -39,8 +39,8 @@ import com.studentunion.shared.web.testsupport.WebSliceTestConfig;
 
 import static com.studentunion.shared.web.city.CityContextResolver.CITY_HEADER;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,10 +65,14 @@ class CatalogAdminWebTests {
             "serviceDescription":"说明","verifiedBadge":false}
             """;
 
-    @Autowired MockMvc mvc;
-    @MockitoBean ListingAdministration operations;
-    @MockitoBean ListingRealShots shots;
-    @MockitoBean ListingDeletion deletion;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    ListingAdministration operations;
+    @MockitoBean
+    ListingRealShots shots;
+    @MockitoBean
+    ListingDeletion deletion;
 
     @ParameterizedTest
     @CsvSource({"GUEST,401", "MEMBER,403", "REVIEWER,403", "ADMIN,200"})
@@ -86,7 +90,7 @@ class CatalogAdminWebTests {
     @DisplayName("档案统计以显式城市筛选，请求头不改变管理员选择")
     void statsCityFilter() throws Exception {
         mvc.perform(get(LISTINGS + "/stats").param("cityCode", "cd").header(CITY_HEADER, "cq")
-                        .with(user(ID).roles(ActorRole.ADMIN.roleName())))
+                .with(user(ID).roles(ActorRole.ADMIN.roleName())))
                 .andExpect(status().isOk());
 
         verify(operations).stats(new CityCode("cd"));
@@ -96,7 +100,7 @@ class CatalogAdminWebTests {
     @DisplayName("档案统计拒绝格式非法的城市代码")
     void statsRejectInvalidCity() throws Exception {
         mvc.perform(get(LISTINGS + "/stats").param("cityCode", "BAD!")
-                        .with(user(ID).roles(ActorRole.ADMIN.roleName())))
+                .with(user(ID).roles(ActorRole.ADMIN.roleName())))
                 .andExpect(status().isBadRequest());
     }
 
@@ -143,8 +147,8 @@ class CatalogAdminWebTests {
     void acceptsVersionedWrites(HttpMethod method, String path, String body, int statusCode) throws Exception {
         Cookie csrf = CsrfTestTokens.issue(mvc);
         mvc.perform(request(method, path).with(user(ID).roles("ADMIN")).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType(MediaType.APPLICATION_JSON)
+                .content(body))
                 .andExpect(status().is(statusCode));
     }
 
@@ -154,8 +158,8 @@ class CatalogAdminWebTests {
         Cookie csrf = CsrfTestTokens.issue(mvc);
         String body = "{\"displayCode\":\"B02\",\"expectedVersion\":4," + PROFILE + "}";
         mvc.perform(post(LISTINGS).with(user(ID).roles("ADMIN")).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType(MediaType.APPLICATION_JSON)
+                .content(body))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
     }
 
@@ -163,7 +167,7 @@ class CatalogAdminWebTests {
     @DisplayName("不带 CSRF 的管理员写入被拒绝")
     void requiresSpaCsrf() throws Exception {
         mvc.perform(post(TARGET + "/publish").with(user(ID).roles("ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":2}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":2}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -172,8 +176,8 @@ class CatalogAdminWebTests {
     void requiresVersion() throws Exception {
         Cookie csrf = CsrfTestTokens.issue(mvc);
         mvc.perform(post(TARGET + "/publish").with(user(ID).roles("ADMIN")).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -181,11 +185,14 @@ class CatalogAdminWebTests {
     @DisplayName("实拍上传返回新媒体标识与档案版本")
     void uploadReturnsIdAndVersion() throws Exception {
         UUID mediaId = UUID.randomUUID();
-        when(shots.attach(any(), anyLong(), any(), anyInt(), any(), isNull(), isNull(), any()))
+        when(shots.attach(any(), anyLong(),
+                argThat(upload -> Integer.valueOf(0).equals(upload.sortOrder()) && upload.thumbnail() == null),
+                isNull(), any()))
                 .thenReturn(new RealShotCreated(mediaId, 3));
         Cookie csrf = CsrfTestTokens.issue(mvc);
 
-        mvc.perform(upload().with(user(ID).roles("ADMIN")).cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue()))
+        mvc.perform(
+                upload().with(user(ID).roles("ADMIN")).cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue()))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.mediaId").value(mediaId.toString()))
                 .andExpect(jsonPath("$.version").value(3));
     }
@@ -195,7 +202,7 @@ class CatalogAdminWebTests {
     void reviewerCannotUpload() throws Exception {
         Cookie csrf = CsrfTestTokens.issue(mvc);
         mvc.perform(upload().with(user(ID).roles("REVIEWER")).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()))
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()))
                 .andExpect(status().isForbidden());
     }
 

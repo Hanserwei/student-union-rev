@@ -38,6 +38,10 @@ public class ListingDetails {
                    (SELECT count(*) FROM listing_media m WHERE m.listing_id = l.id
                     AND m.access_level = 'MEMBER_ONLY') AS real_shot_count
             """;
+    private static final String MEMBER_COLUMNS = """
+            SELECT id, media_type, private_thumbnail AS has_thumbnail, sort_order
+            FROM listing_media
+            """;
 
     private final JdbcClient jdbc;
     private final CatalogTags tags;
@@ -50,7 +54,7 @@ public class ListingDetails {
     /** 档案引用仅接受当前编号，不包含账户、核验信息和媒体。 */
     public PublishedListingRef reference(CityCode city, String code) {
         return jdbc.sql("SELECT l.id, l.display_code, l.stage_name, l.availability_status " + VisibleListings.FROM
-                        + " AND l.display_code = :code")
+                + " AND l.display_code = :code")
                 .param("city", city.value()).param("code", code).query((rs, row) -> new PublishedListingRef(
                         rs.getObject("id", UUID.class), city, rs.getString("display_code"), rs.getString("stage_name"),
                         AvailabilityStatus.valueOf(rs.getString("availability_status"))))
@@ -84,19 +88,14 @@ public class ListingDetails {
     /** 认证后使用规范编号重新确认档案可见性，空媒体列表表示尚无实拍。 */
     public List<MemberMediaDescriptor> realShots(CityCode city, String code) {
         UUID id = reference(city, code).listingId();
-        return jdbc.sql(MEMBER_COLUMNS + CHILD_SCOPE + " AND access_level='MEMBER_ONLY'" + CHILD_ORDER)
+        return jdbc.sql(MEMBER_COLUMNS + CHILD_SCOPE + " AND access_level = 'MEMBER_ONLY'" + CHILD_ORDER)
                 .param("city", city.value()).param("id", id).query(MemberMediaDescriptor.class).list();
     }
 
-    private static final String MEMBER_COLUMNS = """
-            SELECT id,media_type,private_thumbnail AS has_thumbnail,sort_order
-            FROM listing_media
-            """;
-
     /** 单个文件读取再次确认档案及原图授权，防止图库请求后内容下架仍能使用旧地址。 */
     public MemberMediaDescriptor requireRealShot(CityCode city, String code, UUID mediaId) {
-        return jdbc.sql(MEMBER_COLUMNS + " WHERE id=:media AND access_level='MEMBER_ONLY' AND listing_id IN ("
-                        + "SELECT l.id " + VisibleListings.FROM + " AND l.display_code=:code)")
+        return jdbc.sql(MEMBER_COLUMNS + " WHERE id = :media AND access_level = 'MEMBER_ONLY' AND listing_id IN ("
+                + "SELECT l.id " + VisibleListings.FROM + " AND l.display_code = :code)")
                 .param("city", city.value()).param("code", code).param("media", mediaId)
                 .query(MemberMediaDescriptor.class).optional().orElseThrow(ListingDetails::missing);
     }
@@ -118,7 +117,7 @@ public class ListingDetails {
 
     private List<ListingMediaResponse> media(String city, UUID id, AccessLevel level) {
         return jdbc.sql("SELECT id, media_type, url, thumbnail_url, sort_order FROM listing_media "
-                        + CHILD_SCOPE + " AND access_level = :level" + CHILD_ORDER)
+                + CHILD_SCOPE + " AND access_level = :level" + CHILD_ORDER)
                 .param("city", city).param("id", id).param("level", level.name())
                 .query(ListingMediaResponse.class).list();
     }
@@ -168,21 +167,59 @@ public class ListingDetails {
             @Nullable LocalDate publicVerifiedOn) {
 
         static Profile read(ResultSet rs, VisibleListings scope) throws SQLException {
-            return new Profile(rs.getObject("id", UUID.class), rs.getString("display_code"), rs.getString("stage_name"),
-                    scope.district(rs.getObject("district_id", UUID.class)), rs.getString("landmark"),
-                    AvailabilityStatus.valueOf(rs.getString("availability_status")), rs.getBoolean("verified_badge"),
-                    rs.getString("profile_summary"), rs.getInt("age"), rs.getString("service_description"),
-                    rs.getObject("min_price_amount", Integer.class), rs.getTimestamp("published_at").toInstant(),
-                    rs.getLong("real_shot_count"), rs.getObject("height_cm", Integer.class),
-                    rs.getString("weight_description"), rs.getString("cup_description"),
+            return new Profile(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("display_code"),
+                    rs.getString("stage_name"),
+
+                    scope.district(rs.getObject("district_id", UUID.class)),
+                    rs.getString("landmark"),
+                    AvailabilityStatus.valueOf(rs.getString("availability_status")),
+                    rs.getBoolean("verified_badge"),
+
+                    rs.getString("profile_summary"),
+                    rs.getInt("age"),
+                    rs.getString("service_description"),
+
+                    rs.getObject("min_price_amount", Integer.class),
+                    rs.getTimestamp("published_at").toInstant(),
+                    rs.getLong("real_shot_count"),
+
+                    rs.getObject("height_cm", Integer.class),
+                    rs.getString("weight_description"),
+                    rs.getString("cup_description"),
                     rs.getObject("public_verified_on", LocalDate.class));
         }
 
-        ListingDetailResponse assemble(List<TagSummary> tags, List<OfferResponse> offers, List<ContactResponse> contacts,
+        ListingDetailResponse assemble(List<TagSummary> tags, List<OfferResponse> offers,
+                List<ContactResponse> contacts,
                 List<ListingMediaResponse> media) {
-            return new ListingDetailResponse(id, code, name, district, landmark, status, badge, summary, age, services,
-                    price, publishedAt, List.copyOf(tags), offers, contacts, media, realShotCount,
-                    heightCm, weightDescription, cupDescription, publicVerifiedOn);
+            return new ListingDetailResponse(
+                    id,
+                    code,
+                    name,
+                    district,
+                    landmark,
+
+                    status,
+                    badge,
+                    summary,
+                    age,
+                    services,
+
+                    price,
+                    publishedAt,
+
+                    List.copyOf(tags),
+                    offers,
+                    contacts,
+                    media,
+                    realShotCount,
+
+                    heightCm,
+                    weightDescription,
+                    cupDescription,
+                    publicVerifiedOn);
         }
     }
 }

@@ -23,13 +23,13 @@ public record PageQuery(int page, int size) {
      */
     public PageQuery {
         if (page < 0) {
-            throw new IllegalArgumentException("Page must be zero or greater");
+            throw new IllegalArgumentException("页码不能小于 0");
         }
         if (size < 1 || size > MAX_SIZE) {
-            throw new IllegalArgumentException("Size must be between 1 and " + MAX_SIZE);
+            throw new IllegalArgumentException("每页条数必须在 1 至 " + MAX_SIZE + " 之间");
         }
         if ((long) page * size > MAX_OFFSET) {
-            throw new IllegalArgumentException("Offset must not exceed " + MAX_OFFSET);
+            throw new IllegalArgumentException("分页偏移量不能超过 " + MAX_OFFSET);
         }
     }
 

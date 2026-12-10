@@ -26,7 +26,8 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 public final class Announcement extends AuditedAggregate {
     private static final Duration NEW_PERIOD = Duration.ofHours(72);
 
-    @Id private final UUID id;
+    @Id
+    private final UUID id;
     private final @Nullable CityCode cityCode;
     private AnnouncementCategory category;
     @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
@@ -63,7 +64,8 @@ public final class Announcement extends AuditedAggregate {
             List<AnnouncementLink> externalLinks) {
         Objects.requireNonNull(article, "缺少稿件");
         String[] checkedTopics = Arrays.stream(topics).map(EditorialText::required).toArray(String[]::new);
-        String[] checkedCodes = Arrays.stream(referencedListingCodes).map(EditorialText::required).toArray(String[]::new);
+        String[] checkedCodes = Arrays.stream(referencedListingCodes).map(EditorialText::required)
+                .toArray(String[]::new);
         List<AnnouncementLink> checkedLinks = List.copyOf(externalLinks);
 
         this.article = article;
@@ -81,8 +83,8 @@ public final class Announcement extends AuditedAggregate {
             @Nullable String sourceAvatarUrl, @Nullable Boolean pinned, @Nullable Integer pinOrder) {
         Objects.requireNonNull(category, "缺少公告分类");
         EditorialText.required(sourceName);
-        @Nullable String checkedThumbnail = PublicMediaUrl.optional(thumbnailUrl);
-        @Nullable String checkedAvatar = EditorialText.optionalUrl(sourceAvatarUrl);
+        String checkedThumbnail = PublicMediaUrl.optional(thumbnailUrl);
+        String checkedAvatar = EditorialText.optionalUrl(sourceAvatarUrl);
 
         repin(Objects.requireNonNullElse(pinned, this.pinned), Objects.requireNonNullElse(pinOrder, this.pinOrder));
         this.category = category;

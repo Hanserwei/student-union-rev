@@ -17,6 +17,7 @@ import org.springframework.security.concurrent.DelegatingSecurityContextCallable
 import org.springframework.test.context.jdbc.Sql;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.region.application.RegionAudit;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.order.testsupport.OrderEndpoint;
 import com.studentunion.shared.order.testsupport.OrderEndpointContract;
@@ -33,15 +34,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("地区展示顺序")
 class RegionOrderPersistenceTests extends OrderEndpointContract {
     private static final OrderEndpoint CITIES = new OrderEndpoint("city", "regions/cities",
-            "regions/cities/order", "CITIES_REORDERED", """
+            "regions/cities/order", RegionAudit.CITIES_REORDERED.code(), """
                 {"name":"{name}","code":"{name}","siteDomain":"{name}.example.org","enabled":true}
                 """, "{}");
     private static final OrderEndpoint DISTRICTS = new OrderEndpoint("district", "regions/cities/cd/districts",
-            "regions/cities/cd/districts/order", "DISTRICTS_REORDERED", """
+            "regions/cities/cd/districts/order", RegionAudit.DISTRICTS_REORDERED.code(), """
                 {"code":"{name}","name":"{name}","enabled":true}
                 """, "{}");
 
-    @Autowired RegionAdminService writes;
+    @Autowired
+    RegionAdminService writes;
 
     static List<OrderEndpoint> endpoints() {
         return List.of(CITIES, DISTRICTS);
@@ -60,7 +62,8 @@ class RegionOrderPersistenceTests extends OrderEndpointContract {
     @Test
     @DisplayName("行政区追加仅参考当前城市，空列表从零开始")
     void appendInEmptyCity() throws Exception {
-        jdbc.sql("INSERT INTO district(id, city_code, code, name, sort_order) VALUES (gen_random_uuid(), 'cq', 'x', '旧区', 90)")
+        jdbc.sql(
+                "INSERT INTO district(id, city_code, code, name, sort_order) VALUES (gen_random_uuid(), 'cq', 'x', '旧区', 90)")
                 .update();
 
         ObjectNode district = createItem(DISTRICTS, "aa", null);

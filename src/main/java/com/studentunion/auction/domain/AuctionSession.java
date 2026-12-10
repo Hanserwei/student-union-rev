@@ -18,7 +18,8 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 /** 场次是串行化出价与结算的聚合根；时间区间左闭右开，所有判断使用取得行锁后的时刻。 */
 @Table("auction_session")
 public final class AuctionSession extends AuditedAggregate {
-    @Id private final UUID id;
+    @Id
+    private final UUID id;
     private String title;
     private String itemDescription;
     private String rulesText;
@@ -40,36 +41,25 @@ public final class AuctionSession extends AuditedAggregate {
     @PersistenceCreator
     private AuctionSession(UUID id, String title, String itemDescription, String rulesText, String noticeText,
             @Nullable String coverUrl, AuctionRules rules, Instant startsAt, Instant scheduledEndsAt) {
+        this(id, new AuctionConfiguration(title, itemDescription, rulesText, noticeText,
+                coverUrl == null ? null : new PublicMediaUrl(coverUrl), Objects.requireNonNull(rules),
+                startsAt, scheduledEndsAt));
+    }
+
+    private AuctionSession(UUID id, AuctionConfiguration config) {
         this.id = Objects.requireNonNull(id);
-        configure(title, itemDescription, rulesText, noticeText, coverUrl, rules, startsAt, scheduledEndsAt);
+        configure(config, AuctionRules.DEFAULTS);
         this.status = AuctionStatus.ACTIVE;
     }
 
-    private void configure(String title, String description, String rulesText, String noticeText,
-            @Nullable String coverUrl, AuctionRules rules, Instant startsAt, Instant endsAt) {
-        if (title.isBlank() || !startsAt.isBefore(endsAt)) {
-            throw new IllegalArgumentException("场次须有标题且截止晚于开始时间");
-        }
-        String checkedUrl = PublicMediaUrl.optional(coverUrl);
-        Objects.requireNonNull(description);
-        Objects.requireNonNull(rulesText);
-        Objects.requireNonNull(noticeText);
-        Objects.requireNonNull(rules);
-        this.title = title;
-        this.itemDescription = description;
-        this.rulesText = rulesText;
-        this.noticeText = noticeText;
-        this.coverUrl = checkedUrl;
-        this.rules = rules;
-        this.startsAt = startsAt;
-        this.scheduledEndsAt = endsAt;
-        this.effectiveEndsAt = endsAt;
+    /** 发布具备完整规则的场次，实际开始时刻仍由出价时间窗控制。 */
+    public static AuctionSession publish(AuctionConfiguration config) {
+        return new AuctionSession(UUID.randomUUID(), config);
     }
 
     /** 创建待上架场次；即使已到开始时间也须显式激活后才能接受出价。 */
-    public static AuctionSession schedule(String title, String description, String rulesText, String noticeText,
-            @Nullable PublicMediaUrl cover, AuctionRules rules, Instant startsAt, Instant endsAt) {
-        AuctionSession session = publish(title, description, rulesText, noticeText, cover, rules, startsAt, endsAt);
+    public static AuctionSession schedule(AuctionConfiguration config) {
+        AuctionSession session = publish(config);
         session.status = AuctionStatus.SCHEDULED;
         return session;
     }
@@ -78,14 +68,12 @@ public final class AuctionSession extends AuditedAggregate {
      * 修改待上架场次或尚未开始且无人出价的已上架场次，原定与实际截止时间同步更新。
      * @throws ConflictException 场次已开拍、已关闭或已有出价承诺
      */
-    public void reviseBeforeBids(String title, String description, String rulesText, String noticeText,
-            @Nullable PublicMediaUrl cover, AuctionRules rules, Instant startsAt, Instant scheduledEndsAt, Instant now) {
+    public void reviseBeforeBids(AuctionConfiguration config, Instant now) {
         if (bidCount != 0 || !(status == AuctionStatus.SCHEDULED
                 || status == AuctionStatus.ACTIVE && now.isBefore(this.startsAt))) {
             throw new ConflictException("只有待上架或未开始且无人出价的场次可编辑");
         }
-        configure(title, description, rulesText, noticeText, cover == null ? null : cover.value(),
-                rules, startsAt, scheduledEndsAt);
+        configure(config, rules);
     }
 
     /**
@@ -128,13 +116,6 @@ public final class AuctionSession extends AuditedAggregate {
 
     /** 生命周期状态与按时间判断的出价窗口分别保存。 */
     public AuctionStatus status() { return status; }
-
-    /** 发布具备完整规则的场次，实际开始时刻仍由出价时间窗控制。 */
-    public static AuctionSession publish(String title, String description, String rulesText, String noticeText,
-            @Nullable PublicMediaUrl cover, AuctionRules rules, Instant startsAt, Instant endsAt) {
-        return new AuctionSession(UUID.randomUUID(), title, description, rulesText, noticeText,
-                cover == null ? null : cover.value(), rules, startsAt, endsAt);
-    }
 
     /** 时间窗或状态拒绝出价的原因，窗口开放时返回空。 */
     public @Nullable String closedReason(Instant now) {
@@ -184,7 +165,8 @@ public final class AuctionSession extends AuditedAggregate {
             throw new BusinessException("出价须达到当前最低可出价");
         }
         // 直接比较时刻以保留亚秒精度；最后一步只用剩余预算，避免跨越延时上限。
-        int extension = now.isBefore(effectiveEndsAt.minusSeconds(rules.antiSnipingWindowSeconds())) ? 0
+        int extension = now.isBefore(effectiveEndsAt.minusSeconds(rules.antiSnipingWindowSeconds()))
+                ? 0
                 : Math.min(rules.extensionStepSeconds(), rules.maxTotalExtensionSeconds() - totalExtendedSeconds);
         highestBidAmount = amount;
         highestBidder = new BidderId(userId);
@@ -229,5 +211,25 @@ public final class AuctionSession extends AuditedAggregate {
     /** 返回该场已用延时预算。 */
     public int totalExtendedSeconds() { return totalExtendedSeconds; }
     /** 返回最高出价人，用于逐人结算；零出价时为空。 */
-    public @Nullable UUID highestBidderUserId() { return highestBidder == null ? null : highestBidder.value(); }
+    public @Nullable UUID highestBidderUserId() {
+        return highestBidder == null ? null : highestBidder.value();
+    }
+
+    private void configure(AuctionConfiguration config, AuctionRules fallbackRules) {
+        if (config.title().isBlank() || !config.startsAt().isBefore(config.scheduledEndsAt())) {
+            throw new IllegalArgumentException("场次须有标题且截止晚于开始时间");
+        }
+        Objects.requireNonNull(config.itemDescription());
+        Objects.requireNonNull(config.rulesText());
+        Objects.requireNonNull(config.noticeText());
+        title = config.title();
+        itemDescription = config.itemDescription();
+        rulesText = config.rulesText();
+        noticeText = config.noticeText();
+        coverUrl = config.coverUrl() == null ? null : config.coverUrl().value();
+        rules = Objects.requireNonNullElse(config.rules(), fallbackRules);
+        startsAt = config.startsAt();
+        scheduledEndsAt = config.scheduledEndsAt();
+        effectiveEndsAt = scheduledEndsAt;
+    }
 }

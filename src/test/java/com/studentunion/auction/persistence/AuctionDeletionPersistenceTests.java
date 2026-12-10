@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.studentunion.auction.application.AuctionAudit;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
@@ -17,7 +18,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("受控删除场次的状态、资金历史与审计边界")
 class AuctionDeletionPersistenceTests extends AuctionAdminFixture {
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    TransactionTemplate transactions;
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -30,9 +32,11 @@ class AuctionDeletionPersistenceTests extends AuctionAdminFixture {
         assertThatThrownBy(() -> reads.detail(auctionId)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(jdbc.sql("""
                 SELECT detail_json->>'title' FROM admin_audit_log
-                WHERE target_id=? AND action='AUCTION_DELETED' AND reason='重复建场'
+                WHERE target_id=? AND action=? AND reason='重复建场'
                   AND (detail_json->>'version')::bigint=? AND detail_json->>'auctionStatus'=?
-                """).params(auctionId.toString(), version, cancelled ? "CANCELLED" : "SCHEDULED")
+                """)
+                .params(auctionId.toString(), AuctionAudit.AUCTION_DELETED.code(), version,
+                        cancelled ? "CANCELLED" : "SCHEDULED")
                 .query(String.class).single()).isEqualTo("工兵资格");
     }
 
@@ -115,7 +119,7 @@ class AuctionDeletionPersistenceTests extends AuctionAdminFixture {
     }
 
     private int deletionCount() {
-        return jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action='AUCTION_DELETED'")
-                .param(auctionId.toString()).query(Integer.class).single();
+        return jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action=?")
+                .params(auctionId.toString(), AuctionAudit.AUCTION_DELETED.code()).query(Integer.class).single();
     }
 }

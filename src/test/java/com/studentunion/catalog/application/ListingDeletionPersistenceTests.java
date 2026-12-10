@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -51,9 +52,11 @@ import static org.awaitility.Awaitility.await;
 @DirtiesContext
 @DisplayName("档案受控删除、级联及私有文件的提交边界")
 class ListingDeletionPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
-    @TempDir static Path root;
+    @TempDir
+    static Path root;
     private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
 
     @DynamicPropertySource
@@ -66,10 +69,14 @@ class ListingDeletionPersistenceTests {
         new ResourceDatabasePopulator(new ClassPathResource("catalog/discovery.sql")).execute(database);
     }
 
-    @Autowired JdbcClient jdbc;
-    @Autowired ListingDeletion deletion;
-    @Autowired MemberMediaStorage storage;
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    ListingDeletion deletion;
+    @Autowired
+    MemberMediaStorage storage;
+    @Autowired
+    TransactionTemplate transactions;
 
     @Test
     @DisplayName("草稿档案提交删除时清空子项、专区选入与所有私有文件并保留操作快照")
@@ -94,16 +101,19 @@ class ListingDeletionPersistenceTests {
         for (Path directory : directories) {
             assertThat(directory).doesNotExist();
         }
-        for (String table : List.of("listing_offer", "listing_contact", "listing_media", "listing_code_alias", "listing_tag",
+        for (String table : List.of("listing_offer", "listing_contact", "listing_media", "listing_code_alias",
+                "listing_tag",
                 "collection_listing", "user_favorite")) {
             assertThat(jdbc.sql("SELECT count(*) FROM " + table + " WHERE listing_id=?")
                     .param(id).query(Long.class).single()).as(table).isZero();
         }
         assertThat(jdbc.sql("SELECT count(*) FROM listing WHERE id=?").param(id).query(Long.class).single()).isZero();
         assertThat(jdbc.sql("""
-                SELECT reason FROM admin_audit_log WHERE target_id=? AND city_code='cd' AND action='LISTING_DELETED'
+                SELECT reason FROM admin_audit_log WHERE target_id=? AND city_code='cd' AND action=?
                   AND detail_json->>'displayCode'='H-P' AND detail_json->>'version'='0'
-                """).param(id.toString()).query(String.class).single()).isEqualTo("清理重复草稿");
+                """)
+                .params(id.toString(), CatalogAudit.LISTING_DELETED.code()).query(String.class).single())
+                .isEqualTo("清理重复草稿");
     }
 
     @Test
@@ -173,10 +183,11 @@ class ListingDeletionPersistenceTests {
         try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
             CompletableFuture<Void> attempt = Objects.requireNonNull(transactions.execute(edit -> {
                 jdbc.sql("UPDATE listing SET version=version+1 WHERE id=?").param(id).update();
-                CompletableFuture<Void> pending = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(tx -> {
-                    deletePid.complete(jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single());
-                    deletion.delete(id, 0, null, "清理", ADMIN);
-                }), workers);
+                CompletableFuture<Void> pending = CompletableFuture
+                        .runAsync(() -> transactions.executeWithoutResult(tx -> {
+                            deletePid.complete(jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single());
+                            deletion.delete(id, 0, null, "清理", ADMIN);
+                        }), workers);
                 // 确认删除连接已等待当前修订，确保覆盖同一事务重叠窗口。
                 await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> deletePid.isDone() &&
                         jdbc.sql("SELECT pg_backend_pid()=ANY(pg_blocking_pids(?))").param(deletePid.join())
@@ -190,7 +201,8 @@ class ListingDeletionPersistenceTests {
     }
 
     private void addOfferContactAndFavorite(UUID listing) {
-        jdbc.sql("INSERT INTO listing_offer(listing_id,label,price_amount) VALUES (?,'档位',100)").param(listing).update();
+        jdbc.sql("INSERT INTO listing_offer(listing_id,label,price_amount) VALUES (?,'档位',100)").param(listing)
+                .update();
         jdbc.sql("INSERT INTO listing_contact(listing_id,channel,display_label) VALUES (?,'TELEGRAM','入口')")
                 .param(listing).update();
         UUID member = jdbc.sql("""
@@ -202,7 +214,8 @@ class ListingDeletionPersistenceTests {
     }
 
     private UUID listing(String code) {
-        return jdbc.sql("SELECT id FROM listing WHERE city_code='cd' AND display_code=?").param(code).query(UUID.class).single();
+        return jdbc.sql("SELECT id FROM listing WHERE city_code='cd' AND display_code=?").param(code).query(UUID.class)
+                .single();
     }
 
     private UUID privateMedia(UUID id) {
@@ -217,7 +230,7 @@ class ListingDeletionPersistenceTests {
     }
 
     private void assertNoDeletion(UUID id) {
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action='LISTING_DELETED'")
-                .param(id.toString()).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action=?")
+                .params(id.toString(), CatalogAudit.LISTING_DELETED.code()).query(Long.class).single()).isZero();
     }
 }

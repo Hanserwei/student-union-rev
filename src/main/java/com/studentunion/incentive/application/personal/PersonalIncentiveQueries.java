@@ -7,11 +7,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.studentunion.incentive.application.personal.view.PointsLedgerEntry;
 import com.studentunion.incentive.PointsAccountPort;
 import com.studentunion.incentive.PointsStanding;
+import com.studentunion.incentive.application.personal.view.PointsLedgerEntry;
 import com.studentunion.incentive.domain.badge.BadgeProgress;
-import com.studentunion.incentive.infrastructure.personal.PersonalIncentiveReader;
+import com.studentunion.incentive.infrastructure.PersonalIncentiveReader;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 

@@ -26,6 +26,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.content.application.ContentAudit;
 import com.studentunion.content.application.admin.draft.FaqDraft;
 import com.studentunion.shared.web.testsupport.CsrfTestTokens;
 
@@ -45,17 +46,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser(username = "00000000-0000-0000-0000-000000000125", roles = "ADMIN")
 @DisplayName("CMS 内容受控删除与审计")
 class ContentDeletionPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final String PATH = "/api/v1/admin/content/{resource}/{id}";
-    @Autowired JdbcClient jdbc;
-    @Autowired FaqEditor faqs;
-    @Autowired TransactionTemplate transactions;
-    @Autowired MockMvc mvc;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    FaqEditor faqs;
+    @Autowired
+    TransactionTemplate transactions;
+    @Autowired
+    MockMvc mvc;
 
     @BeforeEach
     void site() {
-        jdbc.sql("INSERT INTO city(code,name,site_domain,enabled) VALUES ('cd','成都','cd.example.org',true) ON CONFLICT DO NOTHING")
+        jdbc.sql(
+                "INSERT INTO city(code,name,site_domain,enabled) VALUES ('cd','成都','cd.example.org',true) ON CONFLICT DO NOTHING")
                 .update();
     }
 
@@ -106,11 +113,12 @@ class ContentDeletionPersistenceTests {
                     """).query(Boolean.class).single());
         });
 
-        deletion.get(10, TimeUnit.SECONDS).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+        deletion.get(10, TimeUnit.SECONDS).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
         mvc.perform(get(PATH, "faqs", id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(3)).andExpect(jsonPath("$.question").value("修订指南"));
         assertThat(jdbc.sql("SELECT action FROM admin_audit_log WHERE target_id=?")
-                .param(id.toString()).query(String.class).list()).containsExactly("FAQ_UPDATED");
+                .param(id.toString()).query(String.class).list()).containsExactly(ContentAudit.FAQ_UPDATED.code());
     }
 
     private ResultActions remove(String resource, UUID id, long version) throws Exception {

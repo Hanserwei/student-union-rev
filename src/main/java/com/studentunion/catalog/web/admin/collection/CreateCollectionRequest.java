@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.jspecify.annotations.Nullable;
 
+import com.studentunion.catalog.application.admin.collection.CollectionPresentation;
 import com.studentunion.catalog.application.admin.collection.CollectionRevision;
 import com.studentunion.catalog.application.admin.collection.CollectionSelection;
 import com.studentunion.catalog.domain.collection.RuleMode;
@@ -36,14 +37,14 @@ record CreateCollectionRequest(
         @Nullable String description,
         @Nullable String coverUrl,
         @NotNull RuleMode ruleMode,
-        @Schema(description = "省略时追加到本城市末尾。")
-        @PositiveOrZero @Nullable Integer sortOrder,
+        @Schema(description = "省略时追加到本城市末尾。") @PositiveOrZero @Nullable Integer sortOrder,
         @Nullable Set<@NotNull UUID> tagIds,
         @Nullable List<@NotNull @Valid CollectionSelection> manualListings,
         @Nullable Long expectedVersion) {
 
     CollectionRevision revision() {
-        return CollectionRevision.from(cityCode, slug, title, description, coverUrl, ruleMode,
-                sortOrder, tagIds, manualListings);
+        return CollectionRevision.from(cityCode,
+                new CollectionPresentation(slug, title, description, coverUrl, sortOrder), ruleMode, tagIds,
+                manualListings);
     }
 }

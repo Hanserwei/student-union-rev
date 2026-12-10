@@ -31,15 +31,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.studentunion.auction.application.AuctionBiddingService;
 import com.studentunion.auction.application.AuctionQueries;
 import com.studentunion.auction.application.AuctionSettlementService;
-import com.studentunion.auction.application.view.BidReceipt;
 import com.studentunion.auction.application.view.BidPage;
-import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.auction.application.view.BidReceipt;
+import com.studentunion.auction.domain.AuctionConfiguration;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.AuctionSession;
 import com.studentunion.auction.domain.AuctionSessions;
 import com.studentunion.incentive.PointsAccountPort;
 import com.studentunion.incentive.PointsStanding;
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ForbiddenException;
 
@@ -59,19 +60,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles({"dev", "test"})
 @DisplayName("积分竞拍在 PostgreSQL 的出价、资金与资格交割")
 class AuctionLifecyclePersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final Instant START = Instant.parse("2026-06-01T11:00:00Z");
     private static final Instant END = START.plusSeconds(3600);
 
-    @Autowired AuctionBiddingService bids;
-    @Autowired AuctionSettlementService settlement;
-    @Autowired AuctionQueries queries;
-    @Autowired AuctionSessions sessions;
-    @Autowired PointsAccountPort points;
-    @Autowired AuctionTestClock clock;
-    @Autowired JdbcClient jdbc;
-    @Autowired MockMvc mvc;
+    @Autowired
+    AuctionBiddingService bids;
+    @Autowired
+    AuctionSettlementService settlement;
+    @Autowired
+    AuctionQueries queries;
+    @Autowired
+    AuctionSessions sessions;
+    @Autowired
+    PointsAccountPort points;
+    @Autowired
+    AuctionTestClock clock;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    MockMvc mvc;
     private UUID auction;
 
     @BeforeEach
@@ -81,7 +91,7 @@ class AuctionLifecyclePersistenceTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"false,5","true,0"})
+    @CsvSource({"false,5", "true,0"})
     @DisplayName("未绑定或信誉为零的会员无法冻结资金")
     void requiresEligibility(boolean bound, int reputation) {
         UUID user = member(1000, reputation, bound);
@@ -115,7 +125,7 @@ class AuctionLifecyclePersistenceTests {
         assertThat(raised.incrementalFreezeAmount()).isEqualTo(200);
         assertThat(points.getStanding(first)).isEqualTo(new PointsStanding(first, 600, 400, 1));
         assertThat(points.getStanding(second)).isEqualTo(new PointsStanding(second, 700, 300, 1));
-        assertThat(queries.detail(auction, first).bids()).extracting("bidAmount").containsExactly(400L,300L,200L);
+        assertThat(queries.detail(auction, first).bids()).extracting("bidAmount").containsExactly(400L, 300L, 200L);
         assertThat(queries.detail(auction, first).bids().getFirst().bidder().displayName()).isEqualTo("测***");
     }
 
@@ -186,8 +196,8 @@ class AuctionLifecyclePersistenceTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"BIDDING,false,false,1","WON,false,false,0","BIDDING,true,true,0","WON,true,true,1",
-            "WON,true,false,0","LOST,true,true,0","LOST,true,false,1","ALL,true,true,1"})
+    @CsvSource({"BIDDING,false,false,1", "WON,false,false,0", "BIDDING,true,true,0", "WON,true,true,1",
+            "WON,true,false,0", "LOST,true,true,0", "LOST,true,false,1", "ALL,true,true,1"})
     @DisplayName("我的拍卖按请求人及最新冻结状态筛选")
     void myTabs(String tab, boolean settle, boolean winningUser, int total) throws Exception {
         UUID loser = member(1000, 1, true);
@@ -201,7 +211,7 @@ class AuctionLifecyclePersistenceTests {
         UUID reader = winningUser ? winner : loser;
 
         mvc.perform(get("/api/v1/me/auctions").param("tab", tab)
-                        .with(user(reader.toString()).roles(ActorRole.MEMBER.roleName())))
+                .with(user(reader.toString()).roles(ActorRole.MEMBER.roleName())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(total));
     }
 
@@ -211,7 +221,8 @@ class AuctionLifecyclePersistenceTests {
         UUID first = member(300, 1, true);
         UUID other = member(300, 1, true);
 
-        assertThat(race(() -> accepted(auction, first), () -> accepted(auction, other))).containsExactlyInAnyOrder(true, false);
+        assertThat(race(() -> accepted(auction, first), () -> accepted(auction, other))).containsExactlyInAnyOrder(true,
+                false);
         assertThat(points.getStanding(first).frozenPoints() + points.getStanding(other).frozenPoints()).isEqualTo(200);
     }
 
@@ -221,7 +232,8 @@ class AuctionLifecyclePersistenceTests {
         UUID user = member(300, 1, true);
         UUID otherAuction = createAuction();
 
-        assertThat(race(() -> accepted(auction, user), () -> accepted(otherAuction, user))).containsExactlyInAnyOrder(true, false);
+        assertThat(race(() -> accepted(auction, user), () -> accepted(otherAuction, user)))
+                .containsExactlyInAnyOrder(true, false);
         assertThat(points.getStanding(user)).isEqualTo(new PointsStanding(user, 100, 200, 1));
     }
 
@@ -285,16 +297,22 @@ class AuctionLifecyclePersistenceTests {
     private List<Boolean> race(Callable<Boolean> first, Callable<Boolean> second) throws Exception {
         CountDownLatch start = new CountDownLatch(1);
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<Boolean> a = threads.submit(() -> { start.await(); return first.call(); });
-            Future<Boolean> b = threads.submit(() -> { start.await(); return second.call(); });
+            Future<Boolean> a = threads.submit(() -> {
+                start.await();
+                return first.call();
+            });
+            Future<Boolean> b = threads.submit(() -> {
+                start.await();
+                return second.call();
+            });
             start.countDown();
             return List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS));
         }
     }
 
     private UUID createAuction() {
-        return sessions.save(AuctionSession.publish("活动资格", "说明", "规则", "须知", null,
-                new AuctionRules(200, 100, 60, 30, 300, "SAPPER", "工兵"), START, END)).id();
+        return sessions.save(AuctionSession.publish(new AuctionConfiguration("活动资格", "说明", "规则", "须知", null,
+                new AuctionRules(200, 100, 60, 30, 300, "SAPPER", "工兵"), START, END))).id();
     }
 
     private UUID member(long balance, int reputation, boolean bound) {

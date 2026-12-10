@@ -21,12 +21,12 @@ class EventOpsAudit {
     }
 
     void single(CurrentUser admin, UUID id, String reason) {
-        audit.record(admin, "system", "MODULITH_EVENT_RESUBMITTED", "EVENT_PUBLICATION", id.toString(), null, reason,
+        audit.record(admin, SystemAudit.MODULITH_EVENT_RESUBMITTED, id.toString(), null, reason,
                 Map.of("publicationId", id, "resubmittedCount", 1));
     }
 
     void batch(CurrentUser admin, int accepted, String reason) {
-        audit.record(admin, "system", "MODULITH_FAILED_EVENTS_RESUBMITTED", "EVENT_PUBLICATION", "FAILED", null,
+        audit.record(admin, SystemAudit.MODULITH_FAILED_EVENTS_RESUBMITTED, "FAILED", null,
                 reason, Map.of("resubmittedCount", accepted));
     }
 }

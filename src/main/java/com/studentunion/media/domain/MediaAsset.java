@@ -20,7 +20,8 @@ import com.studentunion.shared.security.OpaqueTokens;
 @Table("media_asset")
 public final class MediaAsset extends AuditedAggregate {
 
-    @Id private final UUID id;
+    @Id
+    private final UUID id;
     private final AccessLevel accessLevel;
     private final String storageScope;
     private final String objectKey;
@@ -59,11 +60,12 @@ public final class MediaAsset extends AuditedAggregate {
     }
 
     /** 使用已识别的图片信息登记一次待处理上传，调用方仅向聚合传入令牌指纹。 */
-    public static MediaAsset privateEvidence(UUID id, String key, ImageMetadata image, long size, String sha256,
-            @Nullable UUID uploader, String tokenHash, Instant expiresAt, CityCode city) {
+    public static MediaAsset privateEvidence(UUID id, EvidenceFile file, EvidenceClaim claim) {
+        ImageMetadata image = file.image();
         MediaAsset asset = new MediaAsset(id, AccessLevel.PRIVATE_REVIEW_EVIDENCE, "private-review-evidence",
-                key, image.contentType(), size, sha256, image.width(), image.height(), uploader, expiresAt, city, null);
-        asset.claimTokenHash = tokenHash;
+                file.objectKey(), image.contentType(), file.sizeBytes(), file.sha256(), image.width(), image.height(),
+                claim.uploader(), claim.expiresAt(), claim.city(), null);
+        asset.claimTokenHash = claim.tokenHash();
         return asset;
     }
 
@@ -77,8 +79,10 @@ public final class MediaAsset extends AuditedAggregate {
      * @return 通过校验的存储归属城市
      * @throws ForbiddenException 已认领、已销毁、已过期、非同城、上传主体或令牌不符
      */
-    public CityCode bind(UUID reportId, String token, @Nullable UUID uploader, @Nullable CityCode reportCity, Instant now) {
-        if (accessLevel != AccessLevel.PRIVATE_REVIEW_EVIDENCE || cityCode == null || claimTokenHash == null || boundOwnerId != null
+    public CityCode bind(UUID reportId, String token, @Nullable UUID uploader, @Nullable CityCode reportCity,
+            Instant now) {
+        if (accessLevel != AccessLevel.PRIVATE_REVIEW_EVIDENCE || cityCode == null || claimTokenHash == null
+                || boundOwnerId != null
                 || (reportCity != null && !reportCity.equals(cityCode))
                 || purgedAt != null || retentionExpiresAt == null || !now.isBefore(retentionExpiresAt)
                 || (uploaderUserId != null && !uploaderUserId.equals(uploader)) || processingStatus.equals("FAILED")

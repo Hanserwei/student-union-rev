@@ -8,9 +8,11 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.application.operations.view.IncentiveConfigRevision;
 import com.studentunion.incentive.domain.task.TaskDefinition;
 import com.studentunion.incentive.domain.task.TaskDefinitionRepository;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
@@ -38,7 +40,7 @@ public class TaskAdminService {
         int order = orders.resolve(settings.sortOrder(), "incentive:tasks", tasks::maxOrder);
         TaskDefinition task = TaskDefinition.create(settings.code(), settings.title(), settings.description(),
                 settings.rule(), !Boolean.FALSE.equals(settings.enabled()), order);
-        return save(task, "TASK_CREATED");
+        return save(task, IncentiveAudit.TASK_CREATED);
     }
 
     /** 后续领取按新目标与奖励计算，旧版本不能覆盖现有配置。 */
@@ -48,14 +50,14 @@ public class TaskAdminService {
         if (settings.enabled() != null) {
             task.changeStatus(settings.enabled());
         }
-        return save(task, "TASK_UPDATED");
+        return save(task, IncentiveAudit.TASK_UPDATED);
     }
 
     /** 按读取版本启停任务。 */
     public IncentiveConfigRevision status(UUID id, long version, boolean enabled) {
         TaskDefinition task = current(id, version);
         task.changeStatus(enabled);
-        return save(task, enabled ? "TASK_ENABLED" : "TASK_DISABLED");
+        return save(task, enabled ? IncentiveAudit.TASK_ENABLED : IncentiveAudit.TASK_DISABLED);
     }
 
     /**
@@ -72,13 +74,14 @@ public class TaskAdminService {
         }
         // 校验后新插入的进度由同一外键保护，数据库最终裁决并发删除。
         ForeignKeyConflict.run(() -> tasks.delete(task), conflict);
-        audit.recordDeletion("TASK", id, reason, Map.of("title", task.title(), "version", version, "code", task.code()));
+        audit.recordDeletion(IncentiveAudit.TASK_DELETED, id, reason,
+                Map.of("title", task.title(), "version", version, "code", task.code()));
     }
 
     /** 原子重排任务，保留运营配置，按请求顺序返回各项的新版本。 */
     public List<IncentiveConfigRevision> reorder(List<OrderItem> items) {
         Map<UUID, Long> versions = OrderBatch.apply(items, this::find, TaskDefinition::reorder, tasks::save);
-        return audit.reordered("TASK", "TASKS_REORDERED", items, versions);
+        return audit.reordered(IncentiveAudit.TASKS_REORDERED, items, versions);
     }
 
     private TaskDefinition find(UUID id) {
@@ -91,8 +94,8 @@ public class TaskAdminService {
         return task;
     }
 
-    private IncentiveConfigRevision save(TaskDefinition task, String action) {
+    private IncentiveConfigRevision save(TaskDefinition task, AuditAction action) {
         long version = Objects.requireNonNull(tasks.save(task).version());
-        return audit.record("TASK", action, task.id().toString(), version, Map.of("version", version));
+        return audit.record(action, task.id().toString(), version, Map.of("version", version));
     }
 }

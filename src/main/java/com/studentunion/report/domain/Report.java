@@ -19,6 +19,7 @@ import com.studentunion.report.ReportApprovedEvent;
 import com.studentunion.report.domain.form.ReportContent;
 import com.studentunion.report.domain.form.ReportFormOptions;
 import com.studentunion.report.domain.review.ComplianceStatus;
+import com.studentunion.report.domain.review.ReportApprovalDecision;
 import com.studentunion.report.domain.review.ReportReviewEvent;
 import com.studentunion.report.domain.review.ReviewDecision;
 import com.studentunion.report.domain.review.ReviewStatus;
@@ -32,7 +33,8 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 @Table("report")
 public final class Report extends AuditedAggregate {
 
-    @Id private final UUID id;
+    @Id
+    private final UUID id;
     private final CityCode cityCode;
     @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
     private final ListingId listing;
@@ -51,7 +53,8 @@ public final class Report extends AuditedAggregate {
     private ComplianceStatus complianceStatus = ComplianceStatus.PENDING;
     private @Nullable String rejectionReason;
     private @Nullable Instant publishedAt;
-    @Transient private final List<Object> events = new ArrayList<>();
+    @Transient
+    private final List<Object> events = new ArrayList<>();
 
     @PersistenceCreator
     private Report(UUID id, CityCode cityCode, ListingId listing, @Nullable AuthorId author, boolean anonymous,
@@ -71,7 +74,8 @@ public final class Report extends AuditedAggregate {
     /** 新报告始终待审。游客提交的报告以匿名形式展示。 */
     public static Report submit(CityCode city, UUID listingId, @Nullable UUID authorId, boolean anonymous,
             ReportContent content, int evidenceCount) {
-        return new Report(UUID.randomUUID(), city, new ListingId(listingId), authorId == null ? null : new AuthorId(authorId),
+        return new Report(UUID.randomUUID(), city, new ListingId(listingId),
+                authorId == null ? null : new AuthorId(authorId),
                 anonymous, content, evidenceCount);
     }
 
@@ -171,21 +175,24 @@ public final class Report extends AuditedAggregate {
      * @throws ConflictException 报告非待审、合规未确认或缺少可核验的凭证
      * @throws BusinessException 核验时间晚于决策时间或公开署名不符合展示要求
      */
-    public ReportReviewEvent approve(UUID reviewerId, boolean complianceVerified, boolean evidenceVerified,
-            boolean authorizedMediaBonus, Instant verifiedAt, @Nullable String displayLabel, Instant now) {
+    public ReportReviewEvent approve(UUID reviewerId, ReportApprovalDecision approval, Instant now) {
         requirePending();
+        Instant verifiedAt = Objects.requireNonNullElse(approval.verifiedAt(), now);
+        String displayLabel = approval.publicVerifierLabel();
+        boolean evidenceVerified = approval.evidenceVerified();
+        boolean authorizedMediaBonus = approval.authorizedMediaBonus();
         if (verifiedAt.isAfter(now) || displayLabel != null && (displayLabel.isBlank()
                 || displayLabel.codePointCount(0, displayLabel.length()) > 80
                 || displayLabel.codePoints().anyMatch(Character::isISOControl))) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "核验时间或公开署名无效");
         }
-        if (!complianceVerified || evidenceVerified && evidenceCount == 0) {
+        if (!approval.complianceVerified() || evidenceVerified && evidenceCount == 0) {
             throw new ConflictException("审核通过需要完整的成年合规确认与相符的凭证结论");
         }
         this.verifiedAt = verifiedAt;
         this.publicVerifierLabel = displayLabel == null ? null : displayLabel.strip();
         this.authorizedMediaBonus = authorizedMediaBonus;
-        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.APPROVE, true, evidenceVerified, null, now);
+        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.APPROVE, evidenceVerified, null, now);
         reviewStatus = ReviewStatus.APPROVED;
         complianceStatus = ComplianceStatus.VERIFIED;
         publishedAt = now;
@@ -204,7 +211,7 @@ public final class Report extends AuditedAggregate {
     public ReportReviewEvent reject(UUID reviewerId, String reason, Instant now) {
         requirePending();
         String feedback = requireReason(reason);
-        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.REJECT, false, false, feedback, now);
+        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.REJECT, false, feedback, now);
         reviewStatus = ReviewStatus.REJECTED;
         rejectionReason = feedback;
         events.add(decision);
@@ -220,7 +227,7 @@ public final class Report extends AuditedAggregate {
         if (!isPublic()) {
             throw new ConflictException("仅可撤销已通过报告的有效合规结论");
         }
-        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.REVOKE_COMPLIANCE, false, false,
+        ReportReviewEvent decision = decision(reviewerId, ReviewDecision.REVOKE_COMPLIANCE, false,
                 requireReason(reason), now);
         complianceStatus = ComplianceStatus.REVOKED;
         publishedAt = null;
@@ -240,10 +247,11 @@ public final class Report extends AuditedAggregate {
         events.clear();
     }
 
-    private ReportReviewEvent decision(UUID reviewerId, ReviewDecision decision, boolean compliance, boolean verified,
+    private ReportReviewEvent decision(UUID reviewerId, ReviewDecision decision, boolean verified,
             @Nullable String reason, Instant now) {
         return new ReportReviewEvent(UUID.randomUUID(), id, Objects.requireNonNull(reviewerId, "审核人"), decision,
-                compliance, verified, reason, Objects.requireNonNull(now, "审核时间"), decision == ReviewDecision.APPROVE && authorizedMediaBonus);
+                decision == ReviewDecision.APPROVE, verified, reason, Objects.requireNonNull(now, "审核时间"),
+                decision == ReviewDecision.APPROVE && authorizedMediaBonus);
     }
 
     private void requirePending() {

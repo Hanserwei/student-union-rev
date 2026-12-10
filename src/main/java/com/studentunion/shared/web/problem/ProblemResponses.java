@@ -46,7 +46,7 @@ public final class ProblemResponses {
      */
     public ProblemDetail authenticationRequired(HttpServletRequest request) {
         return create(request, HttpStatus.UNAUTHORIZED, ErrorCode.AUTHENTICATION_REQUIRED,
-                "Authentication is required for this resource.");
+                "请先登录再访问此资源");
     }
 
     /**
@@ -57,7 +57,7 @@ public final class ProblemResponses {
      */
     public ProblemDetail accessDenied(HttpServletRequest request) {
         return create(request, HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
-                "Access to this resource is forbidden.");
+                "无权访问此资源");
     }
 
     /**

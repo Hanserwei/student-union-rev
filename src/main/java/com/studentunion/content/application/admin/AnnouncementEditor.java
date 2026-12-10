@@ -10,11 +10,13 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.content.application.ContentAudit;
 import com.studentunion.content.application.admin.draft.AnnouncementDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.content.domain.Publication;
 import com.studentunion.content.domain.announcement.Announcement;
 import com.studentunion.content.domain.announcement.AnnouncementRepository;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -38,12 +40,13 @@ public class AnnouncementEditor {
     public ContentRevision create(AnnouncementDraft draft) {
         AggregateVersions.requireNew(draft.expectedVersion());
         UUID id = UUID.randomUUID();
-        @Nullable CityCode city = context.city(draft.cityCode());
+        CityCode city = context.city(draft.cityCode());
         Announcement item = new Announcement(id, city, draft.category(), draft.article(), draft.thumbnailUrl(),
                 draft.sourceName(), draft.sourceAvatarUrl(), draft.topics().toArray(String[]::new),
-                draft.referencedListingCodes().toArray(String[]::new), draft.externalLinks(), Boolean.TRUE.equals(draft.pinned()),
+                draft.referencedListingCodes().toArray(String[]::new), draft.externalLinks(),
+                Boolean.TRUE.equals(draft.pinned()),
                 Objects.requireNonNullElse(draft.pinOrder(), 0), Publication.draft());
-        return save(id, item, "ANNOUNCEMENT_CREATED");
+        return save(id, item, ContentAudit.ANNOUNCEMENT_CREATED);
     }
 
     /** 核对原稿所属范围及编辑版本，再替换内容并回到草稿状态。 */
@@ -54,7 +57,7 @@ public class AnnouncementEditor {
                 draft.referencedListingCodes().toArray(String[]::new), draft.externalLinks());
         item.configureCard(draft.category(), draft.thumbnailUrl(), draft.sourceName(), draft.sourceAvatarUrl(),
                 draft.pinned(), draft.pinOrder());
-        return save(id, item, "ANNOUNCEMENT_UPDATED");
+        return save(id, item, ContentAudit.ANNOUNCEMENT_UPDATED);
     }
 
     /** 开放当前修订稿，保留发布者和生效版本的审计记录。 */
@@ -62,7 +65,7 @@ public class AnnouncementEditor {
         Announcement item = find(id);
         context.changing(item, item.cityCode(), cityCode, version);
         item.publish(publishedAt == null ? context.now() : publishedAt);
-        return save(id, item, "ANNOUNCEMENT_PUBLISHED");
+        return save(id, item, ContentAudit.ANNOUNCEMENT_PUBLISHED);
     }
 
     /** 下架后公众无法读取该条目，编辑可继续查阅旧稿。 */
@@ -70,17 +73,19 @@ public class AnnouncementEditor {
         Announcement item = find(id);
         context.changing(item, item.cityCode(), cityCode, version);
         item.withdraw();
-        return save(id, item, "ANNOUNCEMENT_UNPUBLISHED");
+        return save(id, item, ContentAudit.ANNOUNCEMENT_UNPUBLISHED);
     }
 
     /** 核对所属城市与已读版本后调整展示顺序，置顶审计与版本修改同事务提交。 */
-    public ContentRevision repin(UUID id, @Nullable String cityCode, long version, boolean pinned, @Nullable Integer pinOrder) {
+    public ContentRevision repin(UUID id, @Nullable String cityCode, long version, boolean pinned,
+            @Nullable Integer pinOrder) {
         Announcement item = find(id);
         context.changing(item, item.cityCode(), cityCode, version);
-        int order = pinned ? context.position(pinOrder, "ANNOUNCEMENT", item.cityCode(), () -> items.maxOrder(item.cityCode()))
+        int order = pinned
+                ? context.position(pinOrder, "ANNOUNCEMENT", item.cityCode(), () -> items.maxOrder(item.cityCode()))
                 : Objects.requireNonNullElse(pinOrder, item.pinOrder());
         item.repin(pinned, order);
-        return save(id, item, "ANNOUNCEMENT_REPINNED");
+        return save(id, item, ContentAudit.ANNOUNCEMENT_REPINNED);
     }
 
     /**
@@ -93,24 +98,24 @@ public class AnnouncementEditor {
         AggregateVersions.require(item, version);
         item.requireDeletable();
         items.delete(item);
-        context.recordDeletion(id, item.cityCode(), "ANNOUNCEMENT", item.title(), version, reason);
+        context.recordDeletion(id, item.cityCode(), ContentAudit.ANNOUNCEMENT_DELETED, item.title(), version, reason);
     }
 
     /** 在显式全站或单城范围内重排，成功时返回与输入逐项对应的新版本。 */
     public List<ContentRevision> reorderPinned(@Nullable String cityCode, List<OrderItem> changes) {
-        @Nullable CityCode city = context.city(cityCode);
+        CityCode city = context.city(cityCode);
         Map<UUID, Long> versions = OrderBatch.apply(changes,
                 id -> items.findById(id).filter(item -> Objects.equals(item.cityCode(), city))
                         .orElseThrow(() -> new ResourceNotFoundException("指定范围没有该稿件")),
                 Announcement::reorderPinned, items::save);
-        return context.reordered("ANNOUNCEMENT", "ANNOUNCEMENTS_PIN_ORDER_UPDATED", city, changes, versions);
+        return context.reordered(ContentAudit.ANNOUNCEMENTS_PIN_ORDER_UPDATED, city, changes, versions);
     }
 
     private Announcement find(UUID id) {
         return items.findById(id).orElseThrow(() -> new ResourceNotFoundException("公告不存在"));
     }
 
-    private ContentRevision save(UUID id, Announcement item, String action) {
-        return context.recorded(id, item.cityCode(), "ANNOUNCEMENT", action, items.save(item));
+    private ContentRevision save(UUID id, Announcement item, AuditAction action) {
+        return context.recorded(id, item.cityCode(), action, items.save(item));
     }
 }

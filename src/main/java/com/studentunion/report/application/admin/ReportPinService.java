@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.report.application.ReportAudit;
 import com.studentunion.report.domain.Report;
 import com.studentunion.report.domain.ReportRepository;
 import com.studentunion.shared.audit.AdminAuditRecorder;
@@ -35,7 +36,8 @@ public class ReportPinService {
      * @throws ForbiddenException 当前主体没有管理员角色
      * @throws com.studentunion.shared.error.ConflictException 版本过时或报告已经失去公开资格
      */
-    public ReportPinResult pin(UUID id, boolean pinned, long expectedVersion, @Nullable String cityCode, CurrentUser actor) {
+    public ReportPinResult pin(UUID id, boolean pinned, long expectedVersion, @Nullable String cityCode,
+            CurrentUser actor) {
         if (!actor.hasRole(ActorRole.ADMIN)) {
             throw new ForbiddenException("报告置顶仅允许管理员操作");
         }
@@ -47,7 +49,7 @@ public class ReportPinService {
         report.pin(pinned);
         Report saved = reports.save(report);
         long version = Objects.requireNonNull(saved.version());
-        audit.record(actor, "report", "REPORT_PIN_CHANGED", "REPORT", id.toString(), saved.cityCode(), null,
+        audit.record(actor, ReportAudit.REPORT_PIN_CHANGED, id.toString(), saved.cityCode(), null,
                 Map.of("pinned", pinned, "version", version));
         return new ReportPinResult(pinned, version);
     }

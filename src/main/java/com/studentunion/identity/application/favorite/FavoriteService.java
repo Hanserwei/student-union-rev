@@ -21,12 +21,17 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ErrorCode;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 个人收藏仅以当前账号为归属。跨模块可见性由车库一次批量裁决。 */
 @Service
 public class FavoriteService {
     /** 首页星标每批最多处理的档案标识数，包括重复项。 */
     public static final int MAX_STATUS_IDS = 100;
+
+    private static final String VISIBLE_FAVORITES = " FROM user_favorite f JOIN "
+            + PublicListingLookup.VISIBLE_IDENTITIES_VIEW
+            + " v ON v.id = f.listing_id AND v.city_code = f.city_code WHERE f.user_id = :owner";
 
     private final JdbcClient jdbc;
     private final PublicListingLookup listings;
@@ -44,34 +49,29 @@ public class FavoriteService {
         PublishedListingRef ref = listings.requirePublished(city, displayCode);
         if (add) {
             jdbc.sql("""
-                    INSERT INTO user_favorite(user_id,listing_id,city_code,created_at)
-                    VALUES(?,?,?,?) ON CONFLICT DO NOTHING
+                    INSERT INTO user_favorite(user_id, listing_id, city_code, created_at)
+                    VALUES(?, ?, ?, ?) ON CONFLICT DO NOTHING
                     """).params(owner, ref.listingId(), city.value(), Timestamp.from(clock.instant())).update();
         } else {
-            jdbc.sql("DELETE FROM user_favorite WHERE user_id=? AND listing_id=? AND city_code=?")
+            jdbc.sql("DELETE FROM user_favorite WHERE user_id = ? AND listing_id = ? AND city_code = ?")
                     .params(owner, ref.listingId(), city.value()).update();
         }
     }
 
-    private static final String VISIBLE_FAVORITES = " FROM user_favorite f JOIN "
-            + PublicListingLookup.VISIBLE_IDENTITIES_VIEW
-            + " v ON v.id=f.listing_id AND v.city_code=f.city_code WHERE f.user_id=? ";
-
     /** 个人中心只需要可见收藏总数，读取计数不会物化全部档案。 */
     public long count(UUID owner) {
-        return jdbc.sql("SELECT count(*)" + VISIBLE_FAVORITES).param(owner).query(Long.class).single();
+        return visibleFavorites(owner).count();
     }
 
     /** 在同一快照内先对可见收藏分页，再批量补全当前页卡片。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<PublishedListingCardSummary> list(UUID owner, PageQuery page) {
-        long total = count(owner);
+        JdbcListQuery query = visibleFavorites(owner);
+        long total = query.count();
         if (page.offset() >= total) {
             return new PageResult<>(List.of(), page, total);
         }
-        List<UUID> ids = jdbc.sql("SELECT f.listing_id" + VISIBLE_FAVORITES
-                        + "ORDER BY f.created_at DESC,f.listing_id DESC LIMIT ? OFFSET ?")
-                .params(owner, page.size(), page.offset()).query(UUID.class).list();
+        List<UUID> ids = query.page("f.listing_id", page).query(UUID.class).list();
         Map<UUID, PublishedListingCardSummary> cards = listings.findPublishedCardsByIds(ids);
         return new PageResult<>(ids.stream().map(cards::get).toList(), page, total);
     }
@@ -84,7 +84,13 @@ public class FavoriteService {
         if (listingIds.isEmpty()) {
             return Set.of();
         }
-        return Set.copyOf(jdbc.sql("SELECT listing_id FROM user_favorite WHERE user_id=:owner AND listing_id IN (:ids)")
-                .param("owner", owner).param("ids", listingIds).query(UUID.class).list());
+        return Set
+                .copyOf(jdbc.sql("SELECT listing_id FROM user_favorite WHERE user_id = :owner AND listing_id IN (:ids)")
+                        .param("owner", owner).param("ids", listingIds).query(UUID.class).list());
+    }
+
+    private JdbcListQuery visibleFavorites(UUID owner) {
+        return new JdbcListQuery(VISIBLE_FAVORITES, "f.created_at DESC, f.listing_id DESC",
+                sql -> jdbc.sql(sql).param("owner", owner));
     }
 }

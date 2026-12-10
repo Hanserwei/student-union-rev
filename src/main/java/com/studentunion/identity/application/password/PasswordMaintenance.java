@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.identity.application.IdentityAudit;
 import com.studentunion.identity.application.session.SessionService;
 import com.studentunion.identity.domain.account.PasswordPolicy;
 import com.studentunion.identity.domain.account.UserAccount;
@@ -36,7 +37,8 @@ public class PasswordMaintenance {
     private final AdminAuditRecorder audit;
     private final Clock clock;
 
-    PasswordMaintenance(AccountGovernanceStore store, UserAccountRepository accounts, UserCredentialRepository credentials,
+    PasswordMaintenance(AccountGovernanceStore store, UserAccountRepository accounts,
+            UserCredentialRepository credentials,
             PasswordEncoder passwords, SessionService sessions, AdminAuditRecorder audit, Clock clock) {
         this.store = store;
         this.accounts = accounts;
@@ -54,7 +56,8 @@ public class PasswordMaintenance {
     public void change(UUID id, String currentToken, String currentPassword, String newPassword, String confirmation) {
         UserAccount account = lockAccount(id);
         UserCredential credential = credential(id);
-        if (!PasswordPolicy.fitsBcrypt(currentPassword) || !passwords.matches(currentPassword, credential.passwordHash())) {
+        if (!PasswordPolicy.fitsBcrypt(currentPassword)
+                || !passwords.matches(currentPassword, credential.passwordHash())) {
             throw new BusinessException("当前密码不正确");
         }
         PasswordPolicy.requireStrong(newPassword);
@@ -85,7 +88,7 @@ public class PasswordMaintenance {
         int revoked = store.revokeSessions(id, clock.instant());
         // 即使操作者将新密码误贴到原因中，也不把它写入永久审计。
         String safeReason = reason.contains(newPassword) ? "已隐去含密码的操作原因" : reason;
-        audit.record(actor, "identity", "USER_PASSWORD_RESET", "USER_ACCOUNT", id.toString(), null, safeReason,
+        audit.record(actor, IdentityAudit.USER_PASSWORD_RESET, id.toString(), null, safeReason,
                 Map.of("version", Objects.requireNonNull(saved.version()), "revokedSessionCount", revoked));
         return revoked;
     }

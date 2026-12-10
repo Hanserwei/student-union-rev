@@ -1,7 +1,6 @@
 package com.studentunion.content.infrastructure.admin;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -11,6 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 计数和数据查询共用完全相同的条件。列名与 SQL 片段仅接受调用方编写的常量。 */
 final class ContentPageQuery {
@@ -50,9 +50,7 @@ final class ContentPageQuery {
     }
 
     <T> PageResult<T> page(String columns, ContentListOrder order, PageQuery page, RowMapper<T> mapper) {
-        long total = jdbc.sql("SELECT count(*)" + from).params(parameters).query(Long.class).single();
-        List<T> rows = jdbc.sql("SELECT " + columns + from + " ORDER BY " + order.sql + " LIMIT :size OFFSET :offset")
-                .params(parameters).param("size", page.size()).param("offset", page.offset()).query(mapper).list();
-        return new PageResult<>(rows, page, total);
+        JdbcListQuery query = new JdbcListQuery(from.toString(), order.sql, sql -> jdbc.sql(sql).params(parameters));
+        return query.readPage(columns, page, mapper);
     }
 }

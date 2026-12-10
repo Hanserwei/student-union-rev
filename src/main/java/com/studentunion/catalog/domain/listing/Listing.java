@@ -42,7 +42,8 @@ public final class Listing extends AuditedAggregate {
     /** 同次原子删除可解除关联的会员实拍数量上限。 */
     public static final int MAX_REAL_SHOT_DELETIONS = 50;
 
-    @Id private final UUID id;
+    @Id
+    private final UUID id;
     private final CityCode cityCode;
     private String displayCode;
     @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
@@ -58,11 +59,16 @@ public final class Listing extends AuditedAggregate {
     private @Nullable Instant publishedAt;
     private @Nullable Integer minPriceAmount;
 
-    @MappedCollection(idColumn = "listing_id") private Set<ListingOffer> offers = Set.of();
-    @MappedCollection(idColumn = "listing_id") private Set<ListingContact> contacts = Set.of();
-    @MappedCollection(idColumn = "listing_id") private Set<ListingMedia> media = Set.of();
-    @MappedCollection(idColumn = "listing_id") private Set<ListingTag> tags = Set.of();
-    @MappedCollection(idColumn = "listing_id") private Set<ListingCodeAlias> aliases = Set.of();
+    @MappedCollection(idColumn = "listing_id")
+    private Set<ListingOffer> offers = Set.of();
+    @MappedCollection(idColumn = "listing_id")
+    private Set<ListingContact> contacts = Set.of();
+    @MappedCollection(idColumn = "listing_id")
+    private Set<ListingMedia> media = Set.of();
+    @MappedCollection(idColumn = "listing_id")
+    private Set<ListingTag> tags = Set.of();
+    @MappedCollection(idColumn = "listing_id")
+    private Set<ListingCodeAlias> aliases = Set.of();
 
     @PersistenceCreator
     private Listing(UUID id, CityCode cityCode, String displayCode, DistrictId district, ListingProfile profile) {
@@ -76,26 +82,6 @@ public final class Listing extends AuditedAggregate {
     /** 建立待核验草稿。首次保存使用预分配标识和空乐观锁版本。 */
     public static Listing draft(CityCode city, String displayCode, DistrictId district, ListingProfile profile) {
         return new Listing(UUID.randomUUID(), city, displayCode, district, profile);
-    }
-
-    /** 供仓储和同模块引用定位同一档案。 */
-    public UUID id() {
-        return id;
-    }
-
-    /** 返回当前版本资料的核验结论。 */
-    public ComplianceStatus complianceStatus() {
-        return complianceStatus;
-    }
-
-    /** 返回草稿、公开或已撤下的发布状态。 */
-    public PublishStatus publishStatus() {
-        return publishStatus;
-    }
-
-    /** 档位最低人民币整元价，缺少人民币报价时为空。 */
-    public @Nullable Integer minPriceAmount() {
-        return minPriceAmount;
     }
 
     /** 仅变更营业状态，已通过审核的资料、授权与发布状态可继续使用。 */
@@ -192,7 +178,8 @@ public final class Listing extends AuditedAggregate {
     public void publish(Instant at) {
         Objects.requireNonNull(at, "发布时间");
         if (complianceStatus != ComplianceStatus.VERIFIED || complianceVerifiedBy == null
-                || complianceVerifiedBy.isBlank() || complianceVerifiedAt == null || at.isBefore(complianceVerifiedAt)) {
+                || complianceVerifiedBy.isBlank() || complianceVerifiedAt == null
+                || at.isBefore(complianceVerifiedAt)) {
             throw new ConflictException("公开发布需要有效的成年主体与授权核验结论");
         }
         if (publishStatus != PublishStatus.PUBLISHED) {
@@ -210,72 +197,6 @@ public final class Listing extends AuditedAggregate {
     /** 主动下架时保留当前资料的核验结论，以支持重新发布。 */
     public void unpublish() {
         publishStatus = PublishStatus.UNPUBLISHED;
-    }
-
-
-    /** 对象级授权和操作审计使用聚合本身的城市。 */
-    public CityCode cityCode() {
-        return cityCode;
-    }
-
-    /** 返回当前对外使用的编号。 */
-    public String displayCode() {
-        return displayCode;
-    }
-
-    /** 返回当前资料所属行政区。 */
-    public UUID districtId() {
-        return district.value();
-    }
-
-    /** 返回本版资料的不可变快照。 */
-    public ListingProfile profile() {
-        return profile;
-    }
-
-    /** 营业状态独立于审核与发布。 */
-    public AvailabilityStatus availabilityStatus() {
-        return availabilityStatus;
-    }
-
-    /** 返回最近一次有效或已撤销核验的时间。 */
-    public @Nullable Instant complianceVerifiedAt() {
-        return complianceVerifiedAt;
-    }
-
-    /** 核验人仅供后台工作台显示。 */
-    public @Nullable String complianceVerifiedBy() {
-        return complianceVerifiedBy;
-    }
-
-    /** 返回最后一次进入公开状态的时间。 */
-    public @Nullable Instant publishedAt() {
-        return publishedAt;
-    }
-
-    /** 报价快照不可通过集合引用修改。 */
-    public Set<ListingOffer> offers() {
-        return Set.copyOf(offers);
-    }
-
-    /** 后台读取已提交审核的联系入口。 */
-    public Set<ListingContact> contacts() {
-        return Set.copyOf(contacts);
-    }
-
-    /** 区分访问级别后交付对应媒体投影。 */
-    public Set<ListingMedia> media() {
-        return Set.copyOf(media);
-    }
-
-    /** 仅暴露关联字典标识。 */
-    public Set<UUID> tagIds() {
-        return tags.stream().map(tag -> tag.tagId().getId()).collect(Collectors.toUnmodifiableSet());
-    }
-
-    /** 仅返回本档案的历史别名。 */
-    public Set<String> aliasCodes() {
-        return aliases.stream().map(ListingCodeAlias::aliasCode).collect(Collectors.toUnmodifiableSet());
     }
 
     /** 运营整包提交只覆盖公开封面，私有实拍有独立的文件生命周期。 */
@@ -358,6 +279,91 @@ public final class Listing extends AuditedAggregate {
             throw new ResourceNotFoundException("历史编号不存在");
         }
         aliases = Set.copyOf(updated);
+    }
+
+    /** 供仓储和同模块引用定位同一档案。 */
+    public UUID id() {
+        return id;
+    }
+
+    /** 返回当前版本资料的核验结论。 */
+    public ComplianceStatus complianceStatus() {
+        return complianceStatus;
+    }
+
+    /** 返回草稿、公开或已撤下的发布状态。 */
+    public PublishStatus publishStatus() {
+        return publishStatus;
+    }
+
+    /** 档位最低人民币整元价，缺少人民币报价时为空。 */
+    public @Nullable Integer minPriceAmount() {
+        return minPriceAmount;
+    }
+
+    /** 对象级授权和操作审计使用聚合本身的城市。 */
+    public CityCode cityCode() {
+        return cityCode;
+    }
+
+    /** 返回当前对外使用的编号。 */
+    public String displayCode() {
+        return displayCode;
+    }
+
+    /** 返回当前资料所属行政区。 */
+    public UUID districtId() {
+        return district.value();
+    }
+
+    /** 返回本版资料的不可变快照。 */
+    public ListingProfile profile() {
+        return profile;
+    }
+
+    /** 营业状态独立于审核与发布。 */
+    public AvailabilityStatus availabilityStatus() {
+        return availabilityStatus;
+    }
+
+    /** 返回最近一次有效或已撤销核验的时间。 */
+    public @Nullable Instant complianceVerifiedAt() {
+        return complianceVerifiedAt;
+    }
+
+    /** 核验人仅供后台工作台显示。 */
+    public @Nullable String complianceVerifiedBy() {
+        return complianceVerifiedBy;
+    }
+
+    /** 返回最后一次进入公开状态的时间。 */
+    public @Nullable Instant publishedAt() {
+        return publishedAt;
+    }
+
+    /** 报价快照不可通过集合引用修改。 */
+    public Set<ListingOffer> offers() {
+        return Set.copyOf(offers);
+    }
+
+    /** 后台读取已提交审核的联系入口。 */
+    public Set<ListingContact> contacts() {
+        return Set.copyOf(contacts);
+    }
+
+    /** 区分访问级别后交付对应媒体投影。 */
+    public Set<ListingMedia> media() {
+        return Set.copyOf(media);
+    }
+
+    /** 仅暴露关联字典标识。 */
+    public Set<UUID> tagIds() {
+        return tags.stream().map(tag -> tag.tagId().getId()).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** 仅返回本档案的历史别名。 */
+    public Set<String> aliasCodes() {
+        return aliases.stream().map(ListingCodeAlias::aliasCode).collect(Collectors.toUnmodifiableSet());
     }
 
     private void requireNewReview() {

@@ -22,6 +22,9 @@ public class AdminExportResponses {
     /** 管理导出端点通过内容协商声明的媒体类型。 */
     public static final String CSV = "text/csv";
 
+    /** 各导出台账共用的历史审计动作，供查询筛选。 */
+    public static final String AUDIT_ACTION = CsvExportAudit.ACTION;
+
     private final CsvExportSnapshot snapshot;
     private final CsvExportAudit audit;
 

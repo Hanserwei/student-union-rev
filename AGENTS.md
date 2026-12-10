@@ -64,22 +64,32 @@
      - JDBC 审计配置（`@EnableJdbcAuditing`、`DateTimeProvider`、`AuditorAware`）与自定义类型转换（`JdbcCustomConversions`）职责清晰；每个自定义 JDBC 转换器应为独立类（放置于 `shared.jdbc.converter` 等子包），不要全塞成 `JdbcConfig` 的内部类。
      - Spring Security 过滤链配置中，涉及响应序列化或多行逻辑的 401/403 处理器（`AuthenticationEntryPoint`、`AccessDeniedHandler`）应提取为独立具名类，而非嵌套多行 Lambda。
 
-3. **禁止“抽屉包（Junk Drawer Package）”**
+3. **禁止“抽屉包”与“孤立微包”两个极端**
    - 当一个包中的类超过约 6–8 个，或混放超过 2 种以上正交关注点时（例如 `shared.web` 同时包含城市上下文、链路追踪、异常处理、探针），应按内聚职责拆分子包，例如：
      - `shared.web.city`（城市解析、配置属性、上下文持有器、过滤器）
      - `shared.web.trace`（`RequestIdFilter` 及链路 ID 常量）
      - `shared.web.problem`（RFC 9457 `ProblemDetail` 构建、响应写出、`FieldErrorDetail`、`GlobalExceptionHandler`）
      - `shared.web.probe`（系统探针接口与 DTO）
+   - 反之，**禁止过度微拆分**：若某个子包仅包含 1 个类，且不承担独立的 Spring Modulith `@NamedInterface` 或包级可见性边界（例如仅放 1 个 `*Reader` 或 1 个 `*View`），应留在内聚的父包中，避免目录跳转疲劳与无意义的 `package-info.java` 膨胀。
    - 同模块内子包之间仍须保持单向无环依赖（例如 `shared.security` 可依赖 `shared.web.problem`，反之禁止）。
    - 每次新增子包，必须同步创建带 `@NullMarked` 和包级 Javadoc 的 `package-info.java`。
 
-4. **Controller 与 DTO 分离**
+4. **Controller 与 DTO 分离（按资源聚合，避免单端点碎片化）**
    - Controller 保持薄层，只负责路由映射、参数校验、权限声明与委派调用。
+   - Controller 按**聚合/资源边界**组织（主资源的查询、创建、编辑、状态流转放在同一 Controller，批量操作或导出操作体量较大时可单独拆分），避免为单个小动作建 20–30 行的单端点 Controller。
    - 请求/响应 DTO 定义为独立的顶级 `record`（如放在同包或 `web.dto` 子包），便于在 IDE 中按类名直接定位、复用和生成清晰的 OpenAPI Schema。
 
 5. **可见性保持一致且有意图**
    - `public`：模块对外 API（根包 / `@NamedInterface`）、`shared` 中供跨模块复用的领域原语/异常/工具，以及需要被跨包切片测试 `@Import` 的配置类。
    - package-private（默认）：仅限于当前包内部使用的 Filter、内部实现类、Controller 等。同类组件保持一致，不随意混用。
+
+6. **跨模块统一命名词表**
+   - 为降低跨模块切换的心智负担，同类职责优先使用统一后缀，避免新增同义方言（如 `*Administration`、`*Editor`、`*Maintenance`、`*Store` 等）：
+     - 应用写服务 / 用例编排：`*Service`（如 `AuctionAdminService`、`ReportReviewService`）。
+     - 应用只读门面：`*QueryService`（如 `CatalogQueryService`）。
+     - 聚合仓储接口：`*Repository`；CQRS-lite `JdbcClient` 读模型：`*Reader`。
+     - Web 入口：`*Controller`；请求/响应载荷：`*Request`、`*Response`（跨层只读投影可用 `*Summary` / `*Detail` / `*View`）。
+   - 存量模块在不破坏公共契约的前提下随重构逐步向上述词表收敛。
 
 ---
 
@@ -119,18 +129,27 @@
 2. **单一事实来源（Single Source of Truth）**
    - 角色名（`ROLE_MEMBER` / `ROLE_REVIEWER` / `ROLE_ADMIN`）应由 `ActorRole` 统一维护（如 `roleName()`、`authority()`、`fromAuthority(String)`），避免在 `SecurityConfig`、`CurrentUserResolver`、测试中多处重复硬编码魔法字符串。
    - 公共 HTTP Header（如 `X-City-Code`、`X-Request-Id`）统一在对应上下文常量类中公开复用。
+   - 审计日志的 `module`、`action`、`targetType` 应使用模块内或共享的具名常量/枚举维护，禁止在业务服务中多处散落硬编码裸字符串。
+   - CQRS-lite 分页与有界导出查询统一复用 `shared.jdbc.JdbcListQuery`，禁止在同一 `*Reader` 中混用多套手写 `where += ...` 与自定义分页包装。
    - 共享无状态工具对象（如 `AuthenticationTrustResolver`）避免在多个类中重复 `new`。
 
 3. **克制使用 `var`**
    - 仅当右侧表达式能一眼看出精确类型时使用 `var`（例如 `new CityCode("cd")`、`List.of(...)`、显式强转）。
    - 调用方法返回值类型不明显时（如 Repository 查询、`ObjectProvider`、`Optional` 解包、流操作），应**显式写出类型名**，确保在 GitHub PR / Diff 无 IDE 辅助时依然一目了然。
 
-4. **方法粒度与视觉节奏**
-   - 单个方法逻辑尽量控制在 30–40 行以内；多分支分发（如 `GlobalExceptionHandler` 处理多种框架异常）优先拆分为语义清晰的小方法或覆写 `ResponseEntityExceptionHandler` 对应的专用钩子方法，避免冗长的 `if / else if` 链。
-   - 善用空行分隔逻辑阶段（校验 / 核心逻辑 / 清理；或测试中的 Given / When / Then）；避免把多步 HTTP 链式断言挤在一行里。
+4. **参数可读性、方法粒度与视觉节奏**
+   - **杜绝盲猜位次的长参数与多布尔签名**：业务方法参数达到 6 个以上，或包含 2 个及以上相邻 `boolean` / 同类型位置参数时，必须封装为具名命令对象或值对象（如 `ReviewFindings`、`ReportApprovalCommand`），禁止出现 `approve(id, city, actor, true, false, false, null, null, version)` 这类依赖记忆位次的调用。
+   - **克制超大扁平 `record`**：组件超过约 12–15 个的详情视图，优先按领域语义拆分为嵌套分组 `record`（若 OpenAPI 契约需保持扁平 JSON，可配合 Jackson 3 `@JsonUnwrapped`）；若保持扁平定义，其工厂装配必须按行展开并按逻辑分组，严禁把 20+ 个实参挤成几行密文。
+   - **类内成员固定顺序**：按 `常量 -> 字段 -> 构造器与静态工厂 -> 核心领域行为/公开用例 -> 查询与 Getter -> 私有辅助方法 -> 私有内部 record` 排列；禁止在公开方法之间穿插常量，禁止 getter 与业务行为交替穿插；构造器字段赋值顺序应与参数列表顺序一致。
+   - **排版呼吸感与格式化守卫**：
+     - 单个方法逻辑尽量控制在 30–40 行以内；多分支分发（如 `GlobalExceptionHandler` 处理多种框架异常）优先拆分为语义清晰的小方法或覆写 `ResponseEntityExceptionHandler` 对应的专用钩子方法，避免冗长的 `if / else if` 链。
+     - 单行宽度原则上不超过 120 字符；字段注解独占一行（不写 `@Id private final UUID id;`）；SQL 逗号与操作符两侧保留空格（如 `a.id, a.title`、`status = :status`）；长链式 `.param(...)` 与 `ResultSet` 映射合理换行。
+     - 善用空行分隔逻辑阶段（校验 / 核心逻辑 / 持久化与审计；或测试中的 Given / When / Then）；避免把多步 HTTP 链式断言挤在一行里。
+     - 提交前运行 `./mvnw spotless:apply` 格式化 Java 源码，使用 `./mvnw spotless:check` 单独校验。Maven 在 `validate` 阶段自动检查。Spotless 从引入守卫前的固定 Git 基线 `813dcf1` 起检查新增或修改的 Java 文件，CI 检出须包含该提交。Eclipse JDT 以 120 列换行，保留手工换行和 SQL 文本块缩进。
 
 5. **异常与 RFC 9457 错误契约**
    - 所有对外错误响应统一输出 `application/problem+json`（RFC 9457 `ProblemDetail`），固定附带扩展字段：`code`、`timestamp`、`traceId`、`fieldErrors`。
+   - 对外 `ProblemDetail.detail` 提示文案统一使用**简体中文**，禁止在同一异常处理层中英文混杂。
    - `DomainException` 体系应支持具体业务 `ErrorCode` 与合理的状态码语义（包括 `400` 参数/业务规则错误、`403` 越权、`404` 不存在、`409` 并发乐观锁/状态冲突等），避免所有业务异常写死单一泛化错误码。
    - 5xx 异常必须在服务端日志打印 `traceId` 与完整堆栈，对客户端严格屏蔽堆栈与内部敏感细节。
 
@@ -150,7 +169,7 @@
 2. **一个测试方法只验证一个清晰行为**
    - 禁止在单个 `@Test` 中连续发起 5–9 个不相关请求并混合多种断言（否则前一个失败会掩盖后续场景，且失败定位困难）。
    - 使用 `@Nested` 组织同一主题下的子场景，使用 `@DisplayName("...")` 用中文写清预期行为，使用 `@ParameterizedTest` 覆盖同构多输入用例。
-   - 测试方法内部采用清晰的 Given / When / Then 段落空行。
+   - 测试方法内部采用清晰的 Given / When / Then 段落空行；重复的 MockMvc + CSRF + JSON 写请求样板优先复用 `shared.web.testsupport` 中的共享测试助手，让测试正文聚焦于业务断言。
 
 3. **四层测试金字塔与命名规范**
    - **架构守卫测试（`ModularityTests`）**：位于根包，不依赖数据库或 Docker；同时执行：
@@ -185,7 +204,8 @@
 
 - [ ] **构建与测试通过**：执行 `./mvnw clean test` 全部通过（无 Docker 时持久化测试优雅跳过，其余架构/单元/切片测试 100% 通过）；`target/spring-modulith-docs` 已正常生成。
 - [ ] **无禁用技术栈**：未引入 `spring-boot-starter-web`、`com.fasterxml.jackson.*`、Lombok、`@MockBean`、`RestTemplate`、`TestRestTemplate`。
-- [ ] **类与包结构清爽**：无职责杂糅的配置类，无被跨文件引用的内部类，无超过合理体量的抽屉包或大杂烩测试类。
+- [ ] **类与包结构清爽**：无职责杂糅的配置类，无被跨文件引用的内部类，无抽屉包或无边界意义的孤立单类微包，无过度零碎的单端点 Controller，无大杂烩测试类，命名符合统一词表。
+- [ ] **可读性与风格守卫**：无多布尔盲传或 6+ 位置参数写用例，超大 `record` 装配清晰分行，类成员顺序规范、SQL 与链式调用排版舒展，对外错误文案统一简体中文，格式化校验通过（如已配置 Spotless）。
 - [ ] **空安全完整**：所有新增包均有带 `@NullMarked` 的 `package-info.java`，可空的契约类型已标注 `@Nullable`。逐处检查变更中的局部变量根类型，移除其上的空性注解，保留可空元素的类型标注。
 - [ ] **注释到位且克制**：`package-info.java`、所有 `public` 类型与契约方法均有清晰中文 Javadoc。逐个对照变更的 record 声明与类级 `@param`，确认每个组件均有对应的中文说明。关键顺序、安全、并发、排除项均有 Why 注释，无废话注释。
 - [ ] **边界未越界**：严格遵守当前阶段边界，未提前偷跑未安排的业务表或业务接口。

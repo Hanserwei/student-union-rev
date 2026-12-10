@@ -22,7 +22,7 @@ import com.studentunion.catalog.application.admin.tag.TagFields;
 import com.studentunion.catalog.application.admin.tag.TagGroupAdminView;
 import com.studentunion.catalog.application.admin.tag.TagGroupFields;
 import com.studentunion.catalog.application.admin.tag.TagWriteResult;
-import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
+import com.studentunion.catalog.infrastructure.admin.AdminTagReader;
 import com.studentunion.shared.order.OrderRequest;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.VersionedReasonRequest;

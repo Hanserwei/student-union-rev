@@ -23,13 +23,14 @@ import com.studentunion.catalog.application.browse.TagSummary;
 import com.studentunion.region.RegionQueryPort;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 车库、搜索与专区共用的卡片读取器。封面和标签不会放大分页的基数。 */
 @Repository
 public class ListingCards {
 
     private static final String COLUMNS = """
-            SELECT l.id, l.city_code, l.display_code, l.stage_name, l.district_id, l.landmark, l.min_price_amount,
+            l.id, l.city_code, l.display_code, l.stage_name, l.district_id, l.landmark, l.min_price_amount,
                    l.availability_status, l.verified_badge, l.published_at,
                    (SELECT coalesce(m.thumbnail_url, m.url) FROM listing_media m
                     WHERE m.listing_id = l.id AND m.access_level = 'PUBLIC'
@@ -50,8 +51,8 @@ public class ListingCards {
         if (listingIds.isEmpty()) {
             return Map.of();
         }
-        List<CardRow> rows = jdbc.sql(COLUMNS + " FROM listing l WHERE " + VisibleListings.PUBLISHED
-                        + " AND l.id = ANY(:ids)")
+        List<CardRow> rows = jdbc.sql("SELECT " + COLUMNS + " FROM listing l WHERE " + VisibleListings.PUBLISHED
+                + " AND l.id = ANY(:ids)")
                 .param("ids", listingIds.toArray(UUID[]::new)).query((rs, n) -> CardRow.read(rs)).list();
         Map<UUID, String> districts = regions.districtNamesInEnabledCities(
                 rows.stream().map(CardRow::districtId).distinct().toList());
@@ -85,22 +86,23 @@ public class ListingCards {
         return jdbc.sql(sql).params(selection.parameters()).param("city", scope.city())
                 .query((rs, row) -> new ListingSuggestion(rs.getString("display_code"), rs.getString("stage_name"),
                         scope.district(rs.getObject("district_id", UUID.class)).name(), rs.getString("landmark"),
-                        AvailabilityStatus.valueOf(rs.getString("availability_status")))).list();
+                        AvailabilityStatus.valueOf(rs.getString("availability_status"))))
+                .list();
     }
 
     PageResult<ListingCardResponse> page(VisibleListings scope, CatalogSelection selection, PageQuery page) {
         String from = VisibleListings.FROM + selection.predicate();
-        long count = jdbc.sql("SELECT count(*) " + from).params(selection.parameters()).param("city", scope.city())
-                .query(Long.class).single();
+        JdbcListQuery query = new JdbcListQuery(from, selection.order(),
+                sql -> jdbc.sql(sql).params(selection.parameters()).param("city", scope.city()));
+        long count = query.count();
         if (count <= page.offset()) {
             return new PageResult<>(List.of(), page, count);
         }
-        List<CardRow> rows = jdbc.sql(COLUMNS + from + " ORDER BY " + selection.order() + " LIMIT :size OFFSET :offset")
-                .params(selection.parameters()).param("city", scope.city()).param("size", page.size())
-                .param("offset", page.offset()).query((rs, row) -> CardRow.read(rs)).list();
+        List<CardRow> rows = query.page(COLUMNS, page).query((rs, row) -> CardRow.read(rs)).list();
         Map<UUID, List<TagSummary>> pageTags = tags.forListings(scope.city(), rows.stream().map(CardRow::id).toList());
         List<ListingCardResponse> cards = rows.stream()
-                .map(row -> row.withTags(scope.district(row.districtId()).name(), pageTags.getOrDefault(row.id(), List.of())))
+                .map(row -> row.withTags(scope.district(row.districtId()).name(),
+                        pageTags.getOrDefault(row.id(), List.of())))
                 .toList();
         return new PageResult<>(cards, page, count);
     }
@@ -142,7 +144,8 @@ public class ListingCards {
         }
 
         PublishedListingCardSummary summary(String district, List<PublishedListingTag> labels) {
-            return new PublishedListingCardSummary(id, city, code, name, district, landmark, cover, price, status, badge, labels);
+            return new PublishedListingCardSummary(id, city, code, name, district, landmark, cover, price, status,
+                    badge, labels);
         }
 
         ListingCardResponse withTags(String district, List<TagSummary> tags) {

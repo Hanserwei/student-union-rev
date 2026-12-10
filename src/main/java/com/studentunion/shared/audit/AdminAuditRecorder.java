@@ -45,6 +45,19 @@ public class AdminAuditRecorder {
      * @throws IllegalArgumentException 结构化详情包含未获准留存的键或类型
      */
     @Transactional(propagation = Propagation.MANDATORY)
+    public void record(CurrentUser actor, AuditAction action, String targetId,
+            @Nullable CityCode city, @Nullable String reason, Map<String, ?> detail) {
+        AuditTarget target = action.target();
+        record(actor, target.module(), action.code(), target.type(), targetId, city, reason, detail);
+    }
+
+    /**
+     * 保留开放模块既有的审计写入接口。两个入口都要求调用方已开启事务，并共用详情白名单。
+     * @deprecated 新的业务写入点应传入模块内声明的 {@link AuditAction}，以固定动作与目标类型的对应关系。
+     * @throws IllegalArgumentException 结构化详情包含未获准留存的键或类型
+     */
+    @Deprecated(forRemoval = false)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void record(CurrentUser actor, String module, String action, String targetType, String targetId,
             @Nullable CityCode city, @Nullable String reason, Map<String, ?> detail) {
         Map<String, Object> safeDetail = new HashMap<>();
@@ -55,9 +68,11 @@ public class AdminAuditRecorder {
                     city_code, reason, detail_json, trace_id, occurred_at)
                 VALUES (:id, :actor, string_to_array(:roles, ','), :module, :action, :type, :target,
                     :city, :reason, CAST(:detail AS jsonb), :trace, :at)
-                """).param("id", UUID.randomUUID()).param("actor", UUID.fromString(Objects.requireNonNull(actor.principalId())))
+                """).param("id", UUID.randomUUID())
+                .param("actor", UUID.fromString(Objects.requireNonNull(actor.principalId())))
                 .param("roles", roles).param("module", module).param("action", action)
-                .param("type", targetType).param("target", targetId).param("city", city == null ? null : city.value())
+                .param("type", targetType).param("target", targetId)
+                .param("city", city == null ? null : city.value())
                 .param("reason", reason).param("detail", json.writeValueAsString(safeDetail))
                 .param("trace", RequestIdFilter.currentOrNew()).param("at", Timestamp.from(clock.instant())).update();
     }
@@ -94,17 +109,18 @@ public class AdminAuditRecorder {
         Object name = value instanceof Enum<?> state ? state.name() : value;
         boolean valid = switch (key) {
             case "version" -> value instanceof Long || value instanceof Integer;
-            case "mediaId", "eventId", "ledgerEntryId", "winnerUserId", "jobId", "publicationId" -> value instanceof UUID;
+            case "mediaId", "eventId", "ledgerEntryId", "winnerUserId", "jobId", "publicationId" ->
+                value instanceof UUID;
             case "usage" -> value instanceof PublicMediaUsage;
             case "mediaType" -> named(name, "IMAGE", "VIDEO");
             case "objectKey", "thumbnailObjectKey" ->
-                    value instanceof String objectKey && PublicMediaUrl.isObjectKey(objectKey);
+                value instanceof String objectKey && PublicMediaUrl.isObjectKey(objectKey);
             case "sizeBytes", "thumbnailSizeBytes" -> value instanceof Long size && size > 0;
             case "pinned", "enabled", "quickFilter", "complianceVerified", "evidenceVerified", "authorizedMediaBonus" ->
-                    value instanceof Boolean;
+                value instanceof Boolean;
             case "publishStatus", "complianceStatus", "availabilityStatus" ->
-                    named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
-                            "OPEN", "RESTING", "UNKNOWN");
+                named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
+                        "OPEN", "RESTING", "UNKNOWN");
             case "accountStatus" -> named(name, "ACTIVE", "SUSPENDED");
             case "provider" -> named(name, "TELEGRAM");
             case "adjustmentKind" -> named(name, "POINTS", "REPUTATION");
@@ -113,7 +129,7 @@ public class AdminAuditRecorder {
             case "statDate" -> date(value);
             case "reorderedCount", "revokedSessionCount", "settledCount", "refundedCount",
                     "purgedExpiredCount", "purgedOrphanCount", "resubmittedCount", "exportedCount" ->
-                    value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
+                value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
             case "jobStatus" -> named(name, "PENDING", "PROCESSING", "SUCCEEDED", "FAILED");
             case "tierLevel" -> value instanceof Integer tier && tier >= 1 && tier <= 4;
             case "auctionStatus" -> named(name, "SCHEDULED", "ACTIVE", "SETTLED", "CANCELLED");
@@ -134,7 +150,8 @@ public class AdminAuditRecorder {
         if (order.key() instanceof UUID id) {
             return Map.of("id", id, "sortOrder", order.sortOrder(), "expectedVersion", order.expectedVersion());
         }
-        return Map.of("code", city(order.key()), "sortOrder", order.sortOrder(), "expectedVersion", order.expectedVersion());
+        return Map.of("code", city(order.key()), "sortOrder", order.sortOrder(), "expectedVersion",
+                order.expectedVersion());
     }
 
     private static IllegalArgumentException rejected() {

@@ -70,7 +70,8 @@ class GlobalExceptionHandlerWebTests {
     @ValueSource(strings = {"lock-conflict", "40P01", "40001"})
     @DisplayName("争锁或串行化失败时返回可重试的 409 并屏蔽数据库细节")
     void mapsLockConflict(String failure) throws Exception {
-        expectProblem(mvc, get("/api/v1/public/test/failure/{failure}", failure), HttpStatus.CONFLICT, ErrorCode.CONFLICT)
+        expectProblem(mvc, get("/api/v1/public/test/failure/{failure}", failure), HttpStatus.CONFLICT,
+                ErrorCode.CONFLICT)
                 .andExpect(content().string(not(containsString("数据库锁详情"))));
     }
 
@@ -85,7 +86,7 @@ class GlobalExceptionHandlerWebTests {
             Cookie token = CsrfTestTokens.issue(mvc);
 
             expectProblem(mvc, post(VALIDATION).cookie(token).header(HEADER_NAME, token.getValue())
-                            .contentType(MediaType.APPLICATION_JSON).content(body),
+                    .contentType(MediaType.APPLICATION_JSON).content(body),
                     HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED)
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("value"))
                     .andExpect(jsonPath("$.fieldErrors[0].message").isNotEmpty());
@@ -134,7 +135,7 @@ class GlobalExceptionHandlerWebTests {
             Cookie token = CsrfTestTokens.issue(mvc);
 
             expectProblem(mvc, post(VALIDATION).cookie(token).header(HEADER_NAME, token.getValue())
-                            .contentType(MediaType.APPLICATION_JSON).content("{"),
+                    .contentType(MediaType.APPLICATION_JSON).content("{"),
                     HttpStatus.BAD_REQUEST, ErrorCode.REQUEST_REJECTED)
                     .andExpect(jsonPath("$.fieldErrors").isEmpty());
         }
@@ -145,7 +146,7 @@ class GlobalExceptionHandlerWebTests {
             expectProblem(mvc, get("/api/v1/public/test/method-return"),
                     HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR)
                     .andExpect(jsonPath("$.fieldErrors").isEmpty())
-                    .andExpect(jsonPath("$.detail").value("The server could not complete the request."));
+                    .andExpect(jsonPath("$.detail").value("服务器暂时无法完成请求"));
         }
     }
 
@@ -167,7 +168,7 @@ class GlobalExceptionHandlerWebTests {
         void redactsUnexpectedFailure(CapturedOutput output) throws Exception {
             MvcResult result = expectProblem(mvc, get("/api/v1/public/test/failure/unexpected"),
                     HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR)
-                    .andExpect(jsonPath("$.detail").value("The server could not complete the request."))
+                    .andExpect(jsonPath("$.detail").value("服务器暂时无法完成请求"))
                     .andExpect(jsonPath("$.fieldErrors").isEmpty())
                     .andExpect(jsonPath("$.stackTrace").doesNotExist())
                     .andExpect(content().string(not(containsString("private exception details"))))

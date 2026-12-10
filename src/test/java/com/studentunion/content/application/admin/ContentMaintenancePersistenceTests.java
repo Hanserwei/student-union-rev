@@ -24,6 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.content.application.ContentAudit;
 import com.studentunion.content.application.ContentQueryService;
 import com.studentunion.content.application.admin.draft.AnnouncementDraft;
 import com.studentunion.content.application.admin.draft.EntertainmentDraft;
@@ -58,16 +59,24 @@ class ContentMaintenancePersistenceTests {
     private static final String ROOT = "/api/v1/admin/content/";
     private static final Instant PUBLISHED = Instant.parse("2026-01-01T00:00:00Z");
 
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
-    @Autowired JdbcClient jdbc;
-    @Autowired FaqEditor faqs;
-    @Autowired AnnouncementEditor announcements;
-    @Autowired NoticeEditor notices;
-    @Autowired EntertainmentEditor entertainments;
-    @Autowired ContentQueryService front;
-    @Autowired MockMvc mvc;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    FaqEditor faqs;
+    @Autowired
+    AnnouncementEditor announcements;
+    @Autowired
+    NoticeEditor notices;
+    @Autowired
+    EntertainmentEditor entertainments;
+    @Autowired
+    ContentQueryService front;
+    @Autowired
+    MockMvc mvc;
 
     @BeforeEach
     void sites() {
@@ -115,7 +124,8 @@ class ContentMaintenancePersistenceTests {
     void readNotice() throws Exception {
         ContentRevision notice = notices.create(new NoticeDraft("off", "上线指引", "摘要", "准备中",
                 Instant.EPOCH, null, false, 0, List.of(new NoticeLink("简介", "https://example.org/intro"),
-                        new NoticeLink("说明", "https://example.org/guide")), null));
+                        new NoticeLink("说明", "https://example.org/guide")),
+                null));
 
         mvc.perform(get(ROOT + "notices/{id}", notice.id()))
                 .andExpect(status().isOk())
@@ -142,8 +152,8 @@ class ContentMaintenancePersistenceTests {
         Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
         mvc.perform(patch(ROOT + "announcements/{id}/pin", published.id()).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
-                        .content("""
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
+                .content("""
                                 {"pinned":true,"pinOrder":2,"cityCode":"cd","expectedVersion":%d}
                                 """.formatted(published.version())))
                 .andExpect(status().isOk())
@@ -155,8 +165,10 @@ class ContentMaintenancePersistenceTests {
         assertThat(detail.publishedAt()).isEqualTo(PUBLISHED);
         assertThat(jdbc.sql("""
                 SELECT detail_json->>'version' FROM admin_audit_log
-                 WHERE action='ANNOUNCEMENT_REPINNED' AND target_id=? AND city_code='cd'
-                """).param(published.id().toString()).query(Long.class).single()).isEqualTo(published.version() + 1);
+                 WHERE action=? AND target_id=? AND city_code='cd'
+                """)
+                .params(ContentAudit.ANNOUNCEMENT_REPINNED.code(), published.id().toString()).query(Long.class)
+                .single()).isEqualTo(published.version() + 1);
     }
 
     @Test
@@ -166,8 +178,8 @@ class ContentMaintenancePersistenceTests {
         Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
         mvc.perform(patch(ROOT + "announcements/{id}/pin", published.id()).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
-                        .content("""
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
+                .content("""
                                 {"pinned":true,"pinOrder":2,"expectedVersion":%d}
                                 """.formatted(published.version() - 1)))
                 .andExpect(status().isConflict())
@@ -186,8 +198,8 @@ class ContentMaintenancePersistenceTests {
         Cookie csrf = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
 
         mvc.perform(patch(ROOT + "entertainments/{id}/featured", created.id()).cookie(csrf)
-                        .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
-                        .content("""
+                .header(CsrfTestTokens.HEADER_NAME, csrf.getValue()).contentType("application/json")
+                .content("""
                                 {"featured":%s,"expectedVersion":%d}
                                 """.formatted(featured, published.version())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(published.version() + 1));
@@ -198,7 +210,8 @@ class ContentMaintenancePersistenceTests {
                 """).param(created.id()).query(Boolean.class).single()).isEqualTo(featured);
         assertThat(jdbc.sql("""
                 SELECT detail_json->>'version' FROM admin_audit_log WHERE target_id=? AND action=?
-                """).params(created.id().toString(), featured ? "ENTERTAINMENT_FEATURED" : "ENTERTAINMENT_UNFEATURED")
+                """).params(created.id().toString(),
+                featured ? ContentAudit.ENTERTAINMENT_FEATURED.code() : ContentAudit.ENTERTAINMENT_UNFEATURED.code())
                 .query(Long.class).single()).isEqualTo(published.version() + 1);
     }
 

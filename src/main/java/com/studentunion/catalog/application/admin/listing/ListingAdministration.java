@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.catalog.AvailabilityStatus;
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingDetail;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
@@ -18,6 +19,7 @@ import com.studentunion.catalog.application.admin.listing.view.ListingChangeResu
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.infrastructure.admin.listing.AdminListingReader;
 import com.studentunion.region.RegionQueryPort;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
@@ -62,14 +64,14 @@ public class ListingAdministration {
     public ListingChangeResult create(String displayCode, ListingRevision revision, CurrentUser actor) {
         Listing listing = Listing.draft(revision.city(), displayCode, revision.district(), revision.profile());
         revise(listing, revision);
-        return workspace.save(listing, actor, "LISTING_CREATED", null);
+        return workspace.save(listing, actor, CatalogAudit.LISTING_CREATED, null);
     }
 
     /** 整包更新保留会员私有素材并使当前公开授权失效。 */
     public ListingChangeResult update(UUID id, long version, ListingRevision revision, CurrentUser actor) {
         Listing listing = workspace.edit(id, revision.city(), version);
         revise(listing, revision);
-        return workspace.save(listing, actor, "LISTING_UPDATED", null);
+        return workspace.save(listing, actor, CatalogAudit.LISTING_UPDATED, null);
     }
 
     private void revise(Listing listing, ListingRevision revision) {
@@ -87,37 +89,45 @@ public class ListingAdministration {
     /** 营业状态更新不要求重新核验授权。 */
     public ListingChangeResult availability(UUID id, long version, AvailabilityStatus status, @Nullable CityCode city,
             CurrentUser actor) {
-        return change(id, city, version, actor, "LISTING_AVAILABILITY_CHANGED", null, l -> l.changeAvailability(status));
+        return change(workspace.edit(id, city, version), actor, CatalogAudit.LISTING_AVAILABILITY_CHANGED, null,
+                l -> l.changeAvailability(status));
     }
 
     /** 改号同时保留旧路径，编号变更触发重审。 */
     public ListingChangeResult rename(UUID id, long version, String code, @Nullable CityCode city, CurrentUser actor) {
-        return change(id, city, version, actor, "LISTING_RENAMED", null, l -> l.rename(code));
+        return change(workspace.edit(id, city, version), actor, CatalogAudit.LISTING_RENAMED, null,
+                l -> l.rename(code));
     }
 
     /** 记录导入或恢复的历史路径。 */
-    public ListingChangeResult addAlias(UUID id, long version, String alias, @Nullable CityCode city, CurrentUser actor) {
-        return change(id, city, version, actor, "LISTING_ALIAS_ADDED", null, l -> l.rememberLegacyCode(alias));
+    public ListingChangeResult addAlias(UUID id, long version, String alias, @Nullable CityCode city,
+            CurrentUser actor) {
+        return change(workspace.edit(id, city, version), actor, CatalogAudit.LISTING_ALIAS_ADDED, null,
+                l -> l.rememberLegacyCode(alias));
     }
 
     /** 删除属于本档案的别名。 */
-    public ListingChangeResult removeAlias(UUID id, long version, String alias, @Nullable CityCode city, CurrentUser actor) {
-        return change(id, city, version, actor, "LISTING_ALIAS_REMOVED", null, l -> l.forgetLegacyCode(alias));
+    public ListingChangeResult removeAlias(UUID id, long version, String alias, @Nullable CityCode city,
+            CurrentUser actor) {
+        return change(workspace.edit(id, city, version), actor, CatalogAudit.LISTING_ALIAS_REMOVED, null,
+                l -> l.forgetLegacyCode(alias));
     }
 
     /** 使用当前 UTC 时间首次发布或恢复已核验档案。 */
     public ListingChangeResult publish(UUID id, long version, @Nullable CityCode city, CurrentUser actor) {
-        return change(id, city, version, actor, "LISTING_PUBLISHED", null, l -> l.publish(clock.instant()));
+        return change(workspace.edit(id, city, version), actor, CatalogAudit.LISTING_PUBLISHED, null,
+                l -> l.publish(clock.instant()));
     }
 
     /** 主动下架的原因随发布状态写入审计，核验结论保留。 */
-    public ListingChangeResult unpublish(UUID id, long version, String reason, @Nullable CityCode city, CurrentUser actor) {
-        return change(id, city, version, actor, "LISTING_UNPUBLISHED", reason, Listing::unpublish);
+    public ListingChangeResult unpublish(UUID id, long version, String reason, @Nullable CityCode city,
+            CurrentUser actor) {
+        return change(workspace.edit(id, city, version), actor, CatalogAudit.LISTING_UNPUBLISHED, reason,
+                Listing::unpublish);
     }
 
-    private ListingChangeResult change(UUID id, @Nullable CityCode city, long version, CurrentUser actor, String action,
+    private ListingChangeResult change(Listing listing, CurrentUser actor, AuditAction action,
             @Nullable String reason, Consumer<Listing> mutation) {
-        Listing listing = workspace.edit(id, city, version);
         mutation.accept(listing);
         return workspace.save(listing, actor, action, reason);
     }

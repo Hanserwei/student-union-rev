@@ -1,4 +1,4 @@
-package com.studentunion.catalog.infrastructure.admin.tag;
+package com.studentunion.catalog.infrastructure.admin;
 
 import java.util.List;
 import java.util.Map;
@@ -30,7 +30,8 @@ public class AdminTagReader {
         Map<UUID, List<TagAdminView>> tags = tags(null).stream().collect(Collectors.groupingBy(TagAdminView::groupId));
         return jdbc.sql("SELECT * FROM tag_group ORDER BY sort_order, id").query((row, index) -> {
             UUID id = row.getObject("id", UUID.class);
-            return new TagGroupAdminView(id, row.getString("code"), row.getString("name"), row.getBoolean("multi_select"),
+            return new TagGroupAdminView(id, row.getString("code"), row.getString("name"),
+                    row.getBoolean("multi_select"),
                     row.getInt("sort_order"), row.getBoolean("enabled"), row.getLong("version"),
                     List.copyOf(tags.getOrDefault(id, List.of())));
         }).list();
@@ -43,21 +44,22 @@ public class AdminTagReader {
                        t.sort_order, t.enabled, t.version, coalesce(l.total, 0) AS listing_count,
                        coalesce(c.total, 0) AS collection_count
                 FROM tag t
-                LEFT JOIN (SELECT tag_id, count(*) AS total FROM listing_tag GROUP BY tag_id) l ON l.tag_id=t.id
-                LEFT JOIN (SELECT tag_id, count(*) AS total FROM collection_tag GROUP BY tag_id) c ON c.tag_id=t.id
+                LEFT JOIN (SELECT tag_id, count(*) AS total FROM listing_tag GROUP BY tag_id) l ON l.tag_id = t.id
+                LEFT JOIN (SELECT tag_id, count(*) AS total FROM collection_tag GROUP BY tag_id) c ON c.tag_id = t.id
                 """;
         String order = " ORDER BY t.sort_order, t.id";
         if (groupId == null) {
             return jdbc.sql(query + order).query(TagAdminView.class).list();
         }
-        return jdbc.sql(query + " WHERE t.group_id = :groupId" + order).param("groupId", groupId).query(TagAdminView.class).list();
+        return jdbc.sql(query + " WHERE t.group_id = :groupId" + order).param("groupId", groupId)
+                .query(TagAdminView.class).list();
     }
 
     /** 删除时只读取目标标签的关联。调用方锁住标签根行后，新的外键引用须等待其事务结束。 */
     public TagReferences references(UUID id) {
         return jdbc.sql("""
-                SELECT (SELECT count(*) FROM listing_tag WHERE tag_id=:id) AS listing_count,
-                       (SELECT count(*) FROM collection_tag WHERE tag_id=:id) AS collection_count
+                SELECT (SELECT count(*) FROM listing_tag WHERE tag_id = :id) AS listing_count,
+                       (SELECT count(*) FROM collection_tag WHERE tag_id = :id) AS collection_count
                 """).param("id", id).query(TagReferences.class).single();
     }
 }

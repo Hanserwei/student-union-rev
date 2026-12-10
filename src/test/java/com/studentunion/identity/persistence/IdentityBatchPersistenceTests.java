@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.identity.application.IdentityAudit;
 import com.studentunion.identity.application.session.ClientContext;
 import com.studentunion.identity.application.session.SessionService;
 import com.studentunion.shared.batch.VersionedTarget;
@@ -37,8 +38,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class IdentityBatchPersistenceTests extends AdminBatchHttp {
     private static final UUID SELF = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final String SUSPEND = "users/batch-suspend";
-    @Autowired TransactionTemplate transactions;
-    @Autowired SessionService sessions;
+    @Autowired
+    TransactionTemplate transactions;
+    @Autowired
+    SessionService sessions;
 
     @Test
     @DisplayName("同批停用自身返回单项冲突，其他会员正常停用并吊销会话")
@@ -52,8 +55,10 @@ class IdentityBatchPersistenceTests extends AdminBatchHttp {
                 .andExpect(jsonPath("$.items[1].version").value(1));
 
         assertThat(sessions.resolve(session)).isEmpty();
-        assertThat(jdbc.sql("SELECT id FROM user_account WHERE status='ACTIVE'").query(UUID.class).list()).containsExactly(SELF);
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action='USER_SUSPENDED'")
+        assertThat(jdbc.sql("SELECT id FROM user_account WHERE status='ACTIVE'").query(UUID.class).list())
+                .containsExactly(SELF);
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action=:action")
+                .param("action", IdentityAudit.USER_SUSPENDED.code())
                 .query(String.class).list()).containsExactly(member.toString());
     }
 
@@ -78,11 +83,13 @@ class IdentityBatchPersistenceTests extends AdminBatchHttp {
             });
 
             List<JsonNode> items = List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
-            assertThat(items).extracting(item -> item.required("status").asString()).containsExactlyInAnyOrder("SUCCEEDED", "FAILED");
+            assertThat(items).extracting(item -> item.required("status").asString())
+                    .containsExactlyInAnyOrder("SUCCEEDED", "FAILED");
             assertThat(items).filteredOn(item -> item.required("status").asString().equals("FAILED")).singleElement()
                     .satisfies(item -> assertThat(item.required("errorCode").asString()).isEqualTo("CONFLICT"));
         }
-        assertThat(jdbc.sql("SELECT count(*) FROM user_account a JOIN user_role r ON a.id=r.user_id WHERE a.status='ACTIVE' AND r.role='ADMIN'")
+        assertThat(jdbc.sql(
+                "SELECT count(*) FROM user_account a JOIN user_role r ON a.id=r.user_id WHERE a.status='ACTIVE' AND r.role='ADMIN'")
                 .query(Integer.class).single()).isOne();
     }
 
@@ -96,7 +103,8 @@ class IdentityBatchPersistenceTests extends AdminBatchHttp {
         batch("users/batch-activate", reason(), List.of(target(active), target(suspended))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].errorCode").value("CONFLICT"))
                 .andExpect(jsonPath("$.items[1].version").value(1));
-        assertThat(jdbc.sql("SELECT status FROM user_account WHERE id=?").param(suspended).query(String.class).single()).isEqualTo("ACTIVE");
+        assertThat(jdbc.sql("SELECT status FROM user_account WHERE id=?").param(suspended).query(String.class).single())
+                .isEqualTo("ACTIVE");
     }
 
     @Test
@@ -161,7 +169,8 @@ class IdentityBatchPersistenceTests extends AdminBatchHttp {
 
     private UUID account(UUID id, ActorRole role) {
         String name = id.toString().replace("-", "");
-        jdbc.sql("INSERT INTO user_account(id,username,display_name,invite_code,status) VALUES (?,?,'会员',upper(?),'ACTIVE')")
+        jdbc.sql(
+                "INSERT INTO user_account(id,username,display_name,invite_code,status) VALUES (?,?,'会员',upper(?),'ACTIVE')")
                 .params(id, name, name).update();
         jdbc.sql("INSERT INTO user_role(user_id,role) VALUES (?,?)").params(id, role.roleName()).update();
         return id;

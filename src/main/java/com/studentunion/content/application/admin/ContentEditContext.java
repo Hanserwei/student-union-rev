@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.region.RegionQueryPort;
 import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.jdbc.AggregateVersions;
@@ -41,7 +42,8 @@ public class ContentEditContext {
         this.orders = orders;
     }
 
-    @Nullable CityCode city(@Nullable String code) {
+    @Nullable
+    CityCode city(@Nullable String code) {
         if (code == null) {
             return null;
         }
@@ -77,14 +79,15 @@ public class ContentEditContext {
         return clock.instant();
     }
 
-    ContentRevision recorded(UUID id, @Nullable CityCode city, String target, String action, AuditedAggregate saved) {
+    ContentRevision recorded(UUID id, @Nullable CityCode city, AuditAction action, AuditedAggregate saved) {
         long version = Objects.requireNonNull(saved.version(), "仓储未返回稿件版本");
-        audit.record(actors.resolve(), "content", action, target, id.toString(), city, null, Map.of("version", version));
+        audit.record(actors.resolve(), action, id.toString(), city, null, Map.of("version", version));
         return new ContentRevision(id, version);
     }
 
-    void recordDeletion(UUID id, @Nullable CityCode city, String target, String title, long version, String reason) {
-        audit.record(actors.resolve(), "content", target + "_DELETED", target, id.toString(), city, reason,
+    void recordDeletion(UUID id, @Nullable CityCode city, AuditAction action, String title, long version,
+            String reason) {
+        audit.record(actors.resolve(), action, id.toString(), city, reason,
                 Map.of("version", version, "title", title));
     }
 
@@ -94,9 +97,9 @@ public class ContentEditContext {
     }
 
     /** 一批稿件只写一条带逐项明细的审计，回执按请求顺序对应到各自的新版本。 */
-    List<ContentRevision> reordered(String target, String action, @Nullable CityCode city, List<OrderItem> items,
+    List<ContentRevision> reordered(AuditAction action, @Nullable CityCode city, List<OrderItem> items,
             Map<UUID, Long> versions) {
-        audit.record(actors.resolve(), "content", action, target, city == null ? "global" : city.value(), city,
+        audit.record(actors.resolve(), action, city == null ? "global" : city.value(), city,
                 null, OrderBatch.auditDetails(items));
         return items.stream().map(item -> new ContentRevision(item.id(), versions.get(item.id()))).toList();
     }

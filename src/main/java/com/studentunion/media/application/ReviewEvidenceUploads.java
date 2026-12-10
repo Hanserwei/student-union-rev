@@ -16,6 +16,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.studentunion.media.audit.EvidenceAuditLog;
 import com.studentunion.media.domain.BinaryObjectStorage;
+import com.studentunion.media.domain.EvidenceClaim;
+import com.studentunion.media.domain.EvidenceFile;
 import com.studentunion.media.domain.ImageFileInspector;
 import com.studentunion.media.domain.ImageMetadata;
 import com.studentunion.media.domain.MediaAsset;
@@ -62,8 +64,10 @@ public class ReviewEvidenceUploads {
         String key = DIRECTORY.format(now) + "/" + UUID.randomUUID() + "." + image.extension();
         String token = OpaqueTokens.generate();
         UUID uploader = actor.principalId() == null ? null : UUID.fromString(actor.principalId());
-        MediaAsset asset = MediaAsset.privateEvidence(id, key, image, bytes.length, OpaqueTokens.sha256(bytes),
-                uploader, OpaqueTokens.hash(token), now.plus(properties.retention()), city);
+        EvidenceFile file = new EvidenceFile(key, image, bytes.length, OpaqueTokens.sha256(bytes));
+        EvidenceClaim claim = new EvidenceClaim(uploader, OpaqueTokens.hash(token), now.plus(properties.retention()),
+                city);
+        MediaAsset asset = MediaAsset.privateEvidence(id, file, claim);
 
         assets.save(asset);
         queue.enqueue(id, now);

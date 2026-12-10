@@ -21,6 +21,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.studentunion.catalog.application.admin.collection.AdminCollectionDetail;
 import com.studentunion.catalog.application.admin.collection.AdminCollectionRow;
 import com.studentunion.catalog.application.admin.collection.CollectionAdministration;
+import com.studentunion.catalog.application.admin.collection.CollectionPresentation;
 import com.studentunion.catalog.application.admin.collection.CollectionRevision;
 import com.studentunion.catalog.application.admin.collection.CollectionSelection;
 import com.studentunion.catalog.domain.PublishStatus;
@@ -55,8 +56,10 @@ class CollectionAdminPersistenceTests {
     private static final UUID OTHER_CITY = UUID.fromString("20000000-0000-0000-0000-000000000009");
     private static final UUID TAG = UUID.fromString("30000000-0000-0000-0000-000000000001");
 
-    @Autowired CollectionAdministration collections;
-    @Autowired JdbcClient jdbc;
+    @Autowired
+    CollectionAdministration collections;
+    @Autowired
+    JdbcClient jdbc;
 
     @Test
     @DisplayName("整包写入、发布和撤下均保留真实成员关系，审计与版本连续")
@@ -68,17 +71,20 @@ class CollectionAdminPersistenceTests {
         assertThat(created.tagIds()).containsExactly(TAG);
         assertThat(created.manualListings()).containsExactly(selection);
 
-        AdminCollectionDetail updated = collections.update(created.id(), created.version(), revision("visits", selection), ADMIN);
+        AdminCollectionDetail updated = collections.update(created.id(), created.version(),
+                revision("visits", selection), ADMIN);
         AdminCollectionDetail published = collections.setPublished(created.id(), updated.version(), true, "cd", ADMIN);
         assertThat(published.slug()).isEqualTo("visits");
         assertThat(collections.list(CD, PublishStatus.PUBLISHED, PageQuery.of(0)).items())
                 .extracting(AdminCollectionRow::id).contains(created.id());
 
-        AdminCollectionDetail withdrawn = collections.setPublished(created.id(), published.version(), false, null, ADMIN);
+        AdminCollectionDetail withdrawn = collections.setPublished(created.id(), published.version(), false, null,
+                ADMIN);
         assertThat(withdrawn.publishStatus()).isEqualTo(PublishStatus.UNPUBLISHED);
         assertThat(withdrawn.version()).isEqualTo(created.version() + 3);
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_type='COLLECTION' AND target_id=?")
-                .param(created.id().toString()).query(Long.class).single()).isEqualTo(4);
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_type=? AND target_id=?")
+                .params(CatalogAudit.COLLECTION.type(), created.id().toString()).query(Long.class).single())
+                .isEqualTo(4);
     }
 
     @Test
@@ -88,7 +94,8 @@ class CollectionAdminPersistenceTests {
 
         assertThatExceptionOfType(BusinessException.class)
                 .isThrownBy(() -> collections.create(revision("invalid", selection), null, ADMIN));
-        assertThat(jdbc.sql("SELECT count(*) FROM collection WHERE slug='invalid'").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM collection WHERE slug='invalid'").query(Long.class).single())
+                .isZero();
     }
 
     @Test
@@ -102,21 +109,23 @@ class CollectionAdminPersistenceTests {
     @Test
     @DisplayName("显式指定异城时无法发布路径所指的专区")
     void rejectWrongCityAtPublication() {
-        AdminCollectionDetail created = collections.create(revision("guide", new CollectionSelection(LOCAL, 1)), 0L, ADMIN);
+        AdminCollectionDetail created = collections.create(revision("guide", new CollectionSelection(LOCAL, 1)), 0L,
+                ADMIN);
 
-        assertThatExceptionOfType(ResourceNotFoundException.class).isThrownBy(() ->
-                collections.setPublished(created.id(), created.version(), true, "cq", ADMIN));
+        assertThatExceptionOfType(ResourceNotFoundException.class)
+                .isThrownBy(() -> collections.setPublished(created.id(), created.version(), true, "cq", ADMIN));
     }
 
     private CollectionRevision revision(String slug, CollectionSelection selection) {
-        return CollectionRevision.from(CD.value(), slug, "场地指引", "本城成员", null, RuleMode.HYBRID, 0, Set.of(TAG),
-                List.of(selection));
+        return CollectionRevision.from(CD.value(), new CollectionPresentation(slug, "场地指引", "本城成员", null, 0),
+                RuleMode.HYBRID, Set.of(TAG), List.of(selection));
     }
 
     @Test
     @DisplayName("草稿专区删除时同时移除标签和选入关系，审计保留原公开路径")
     void deletesDraftCollection() {
-        AdminCollectionDetail draft = collections.create(revision("temporary", new CollectionSelection(LOCAL, 1)), null, ADMIN);
+        AdminCollectionDetail draft = collections.create(revision("temporary", new CollectionSelection(LOCAL, 1)), null,
+                ADMIN);
 
         collections.delete(draft.id(), draft.version(), CD, "重复专区", ADMIN);
 
@@ -126,9 +135,11 @@ class CollectionAdminPersistenceTests {
             assertThat(jdbc.sql(sql).param(draft.id()).query(Long.class).single()).as(sql).isZero();
         }
         assertThat(jdbc.sql("""
-                SELECT reason FROM admin_audit_log WHERE target_id=? AND city_code='cd' AND action='COLLECTION_DELETED'
+                SELECT reason FROM admin_audit_log WHERE target_id=? AND city_code='cd' AND action=?
                   AND detail_json->>'slug'='temporary' AND detail_json->>'publishStatus'='DRAFT'
-                """).param(draft.id().toString()).query(String.class).single()).isEqualTo("重复专区");
+                """)
+                .params(draft.id().toString(), CatalogAudit.COLLECTION_DELETED.code()).query(String.class).single())
+                .isEqualTo("重复专区");
     }
 
     @Test
@@ -136,9 +147,10 @@ class CollectionAdminPersistenceTests {
     void rejectsPublishedCollection() {
         UUID id = jdbc.sql("SELECT id FROM collection WHERE slug='mixed'").query(UUID.class).single();
 
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> collections.delete(id, 0, null, "清理", ADMIN))
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> collections.delete(id, 0, null, "清理", ADMIN))
                 .withMessageContaining("下架");
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action='COLLECTION_DELETED'")
-                .param(id.toString()).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id=? AND action=?")
+                .params(id.toString(), CatalogAudit.COLLECTION_DELETED.code()).query(Long.class).single()).isZero();
     }
 }

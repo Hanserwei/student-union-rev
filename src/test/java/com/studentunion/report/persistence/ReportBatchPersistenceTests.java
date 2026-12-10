@@ -12,6 +12,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.report.application.ReportAudit;
 import com.studentunion.report.application.ReportReviews;
 import com.studentunion.report.application.ReportSubmissions;
 import com.studentunion.report.domain.form.ReportContent;
@@ -24,6 +25,7 @@ import com.studentunion.shared.web.city.CityContextResolver;
 import com.studentunion.shared.web.testsupport.AdminWriteHttp;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
+import static com.studentunion.report.domain.ApprovalSamples.confirmed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -39,8 +41,10 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
     private static final UUID REVIEWER = UUID.randomUUID();
     private static final CurrentUser OPERATOR = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
     private static final String REASON = "请补充资料";
-    @Autowired ReportReviews reviews;
-    @Autowired ReportSubmissions submissions;
+    @Autowired
+    ReportReviews reviews;
+    @Autowired
+    ReportSubmissions submissions;
 
     @BeforeEach
     void grantReviewer() {
@@ -54,7 +58,8 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
 
         reject(CQ, List.of(report)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
-        assertThat(jdbc.sql("SELECT review_status FROM report WHERE id=?").param(report.id()).query(String.class).single())
+        assertThat(
+                jdbc.sql("SELECT review_status FROM report WHERE id=?").param(report.id()).query(String.class).single())
                 .isEqualTo("PENDING_REVIEW");
         assertThat(jdbc.sql("SELECT count(*) FROM report_review_event WHERE report_id=?").param(report.id())
                 .query(Integer.class).single()).isZero();
@@ -68,9 +73,11 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
         VersionedTarget<UUID> stale = pending(CD);
         VersionedTarget<UUID> last = pending(CD);
 
-        String trace = reject(CD, List.of(first, other, new VersionedTarget<>(stale.id(), stale.expectedVersion() + 1), last))
+        String trace = reject(CD,
+                List.of(first, other, new VersionedTarget<>(stale.id(), stale.expectedVersion() + 1), last))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.succeededCount").value(2))
-                .andExpect(jsonPath("$.failedCount").value(2)).andExpect(jsonPath("$.items[0].version").value(first.expectedVersion() + 1))
+                .andExpect(jsonPath("$.failedCount").value(2))
+                .andExpect(jsonPath("$.items[0].version").value(first.expectedVersion() + 1))
                 .andExpect(jsonPath("$.items[1].id").value(other.id().toString()))
                 .andExpect(jsonPath("$.items[1].errorCode").value("RESOURCE_NOT_FOUND"))
                 .andExpect(jsonPath("$.items[2].errorCode").value("CONFLICT"))
@@ -82,10 +89,13 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
                   JOIN admin_audit_log a ON a.detail_json->>'eventId'=e.id::text AND a.target_id=e.report_id::text
                   JOIN report r ON r.id=e.report_id AND r.rejection_reason=e.reason
                  WHERE a.trace_id=? AND e.reviewer_user_id=? AND a.actor_user_id=e.reviewer_user_id
-                   AND e.decision='REJECT' AND a.action='REPORT_REJECTED' AND a.reason=e.reason AND e.reason=?
-                """).params(trace, REVIEWER, REASON).query(UUID.class).list()).containsExactlyInAnyOrder(first.id(), last.id());
+                   AND e.decision='REJECT' AND a.action=? AND a.reason=e.reason AND e.reason=?
+                """)
+                .params(trace, REVIEWER, ReportAudit.REPORT_REJECTED.code(), REASON).query(UUID.class).list())
+                .containsExactlyInAnyOrder(first.id(), last.id());
         assertThat(jdbc.sql("SELECT id FROM report WHERE id IN (?,?) AND review_status='PENDING_REVIEW'")
-                .params(other.id(), stale.id()).query(UUID.class).list()).containsExactlyInAnyOrder(other.id(), stale.id());
+                .params(other.id(), stale.id()).query(UUID.class).list())
+                .containsExactlyInAnyOrder(other.id(), stale.id());
     }
 
     @Test
@@ -97,7 +107,8 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
         ObjectNode fields = json.createObjectNode().put("pinned", true);
         fields.set("items", json.valueToTree(List.of(cd, pending, cq)));
 
-        String trace = write(post(ADMIN + "reports/batch-pin").header(CityContextResolver.CITY_HEADER, "INVALID"), fields)
+        String trace = write(post(ADMIN + "reports/batch-pin").header(CityContextResolver.CITY_HEADER, "INVALID"),
+                fields)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.succeededCount").value(2))
                 .andExpect(jsonPath("$.items[0].version").value(cd.expectedVersion() + 1))
                 .andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"))
@@ -106,8 +117,10 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
 
         assertThat(jdbc.sql("""
                 SELECT r.id FROM report r JOIN admin_audit_log a ON a.target_id=r.id::text
-                 WHERE a.trace_id=? AND a.action='REPORT_PIN_CHANGED' AND a.city_code=r.city_code AND r.pinned
-                """).param(trace).query(UUID.class).list()).containsExactlyInAnyOrder(cd.id(), cq.id());
+                 WHERE a.trace_id=? AND a.action=? AND a.city_code=r.city_code AND r.pinned
+                """)
+                .params(trace, ReportAudit.REPORT_PIN_CHANGED.code()).query(UUID.class).list())
+                .containsExactlyInAnyOrder(cd.id(), cq.id());
     }
 
     @Test
@@ -121,7 +134,8 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
                 .andExpect(jsonPath("$.succeededCount").value(0)).andExpect(jsonPath("$.failedCount").value(1))
                 .andExpect(jsonPath("$.items[0].errorCode").value("RESOURCE_NOT_FOUND"));
 
-        assertThat(jdbc.sql("SELECT pinned FROM report WHERE id=?").param(other.id()).query(Boolean.class).single()).isFalse();
+        assertThat(jdbc.sql("SELECT pinned FROM report WHERE id=?").param(other.id()).query(Boolean.class).single())
+                .isFalse();
     }
 
     private ResultActions reject(CityCode city, List<VersionedTarget<UUID>> targets) throws Exception {
@@ -139,7 +153,7 @@ class ReportBatchPersistenceTests extends AdminWriteHttp {
 
     private VersionedTarget<UUID> approved(CityCode city) {
         VersionedTarget<UUID> item = pending(city);
-        reviews.approve(item.id(), city, OPERATOR, true, false, false, null, null, item.expectedVersion());
+        reviews.approve(item.id(), city, OPERATOR, confirmed(null, null), item.expectedVersion());
         return current(item.id());
     }
 

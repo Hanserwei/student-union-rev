@@ -113,7 +113,7 @@ public final class MemberMediaStorage {
         if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) && directory.equals(directory.toRealPath())) {
             return;
         }
-        @Nullable Path parent = directory.getParent();
+        Path parent = directory.getParent();
         if (parent != null) {
             ensureDirectory(parent);
             try {

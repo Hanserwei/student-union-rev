@@ -41,7 +41,7 @@ class GlobalExceptionHandlerTests {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
         ProblemDetail problem = (ProblemDetail) Objects.requireNonNull(response.getBody());
-        assertThat(problem.getDetail()).isEqualTo("The server could not complete the request.");
+        assertThat(problem.getDetail()).isEqualTo("服务器暂时无法完成请求");
         assertThat(problem.getProperties()).containsEntry("code", ErrorCode.INTERNAL_ERROR.name())
                 .containsEntry("traceId", response.getHeaders().getFirst(REQUEST_ID_HEADER));
     }

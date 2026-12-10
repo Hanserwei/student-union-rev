@@ -1,6 +1,5 @@
 package com.studentunion.catalog.application.admin.listing;
 
-import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,11 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.application.admin.listing.view.RealShotCreated;
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.domain.profile.ListingMedia;
-import com.studentunion.catalog.domain.profile.MediaType;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaStorage;
 import com.studentunion.shared.domain.AccessLevel;
 import com.studentunion.shared.domain.CityCode;
@@ -37,16 +36,18 @@ public class ListingRealShots {
     }
 
     /** 服务器分配全新 UUID；乐观锁竞争失败只清理本次上传，不影响已提交的原件。 */
-    public RealShotCreated attach(UUID id, long version, MediaType type, @Nullable Integer sortOrder,
-            InputStream original, @Nullable InputStream thumbnail, @Nullable CityCode city, CurrentUser actor) {
+    public RealShotCreated attach(UUID id, long version, RealShotUpload upload,
+            @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
         UUID mediaId = UUID.randomUUID();
-        int order = sortOrder != null ? sortOrder : OrderAllocation.after(listing.media().stream()
-                .filter(media -> media.accessLevel() == AccessLevel.MEMBER_ONLY)
-                .mapToInt(ListingMedia::sortOrder).max().orElse(-1));
-        listing.addMemberMedia(new ListingMedia(mediaId, AccessLevel.MEMBER_ONLY, type, null, null,
-                order, thumbnail != null));
-        storage.write(mediaId, type.name(), original, thumbnail);
+        int order = upload.sortOrder() != null
+                ? upload.sortOrder()
+                : OrderAllocation.after(listing.media().stream()
+                        .filter(media -> media.accessLevel() == AccessLevel.MEMBER_ONLY)
+                        .mapToInt(ListingMedia::sortOrder).max().orElse(-1));
+        listing.addMemberMedia(new ListingMedia(mediaId, AccessLevel.MEMBER_ONLY, upload.type(), null, null,
+                order, upload.thumbnail() != null));
+        storage.write(mediaId, upload.type().name(), upload.original(), upload.thumbnail());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
@@ -55,7 +56,8 @@ public class ListingRealShots {
                 }
             }
         });
-        ListingChangeResult saved = workspace.save(listing, actor, "LISTING_REAL_SHOT_ADDED", null, Map.of("mediaId", mediaId));
+        ListingChangeResult saved = workspace.save(listing, actor, CatalogAudit.LISTING_REAL_SHOT_ADDED, null,
+                Map.of("mediaId", mediaId));
         return new RealShotCreated(mediaId, saved.version());
     }
 
@@ -63,7 +65,8 @@ public class ListingRealShots {
     public ListingChangeResult remove(UUID id, long version, UUID mediaId, @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
         listing.removeMemberMedia(mediaId);
-        ListingChangeResult result = workspace.save(listing, actor, "LISTING_REAL_SHOT_REMOVED", null, Map.of("mediaId", mediaId));
+        ListingChangeResult result = workspace.save(listing, actor, CatalogAudit.LISTING_REAL_SHOT_REMOVED, null,
+                Map.of("mediaId", mediaId));
         storage.deleteAfterCommit(List.of(mediaId));
         return result;
     }
@@ -80,7 +83,7 @@ public class ListingRealShots {
             @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
         listing.removeMemberMedia(mediaIds);
-        ListingChangeResult saved = workspace.save(listing, actor, "LISTING_REAL_SHOTS_REMOVED", null,
+        ListingChangeResult saved = workspace.save(listing, actor, CatalogAudit.LISTING_REAL_SHOTS_REMOVED, null,
                 Map.of("removedMediaIds", mediaIds));
         storage.deleteAfterCommit(mediaIds);
         return saved;
@@ -95,7 +98,7 @@ public class ListingRealShots {
             @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
         listing.reorderMemberMedia(orderedMediaIds);
-        return workspace.save(listing, actor, "LISTING_REAL_SHOTS_REORDERED", null,
+        return workspace.save(listing, actor, CatalogAudit.LISTING_REAL_SHOTS_REORDERED, null,
                 Map.of("reorderedCount", orderedMediaIds.size(), "orderedMediaIds", orderedMediaIds));
     }
 }

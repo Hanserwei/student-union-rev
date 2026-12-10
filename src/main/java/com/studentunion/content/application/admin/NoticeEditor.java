@@ -9,10 +9,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.content.application.ContentAudit;
 import com.studentunion.content.application.admin.draft.NoticeDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.content.domain.notice.SiteNotice;
 import com.studentunion.content.domain.notice.SiteNoticeRepository;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -36,11 +38,11 @@ public class NoticeEditor {
     public ContentRevision create(NoticeDraft draft) {
         AggregateVersions.requireNew(draft.expectedVersion());
         UUID id = UUID.randomUUID();
-        @Nullable CityCode city = context.city(draft.cityCode());
+        CityCode city = context.city(draft.cityCode());
         int order = context.position(draft.sortOrder(), "NOTICE", city, () -> items.maxOrder(city));
         SiteNotice item = new SiteNotice(id, city, draft.title(), draft.summary(), draft.content(), draft.startsAt(),
                 draft.endsAt(), Boolean.TRUE.equals(draft.enabled()), order, draft.links());
-        return save(id, item, "NOTICE_CREATED");
+        return save(id, item, ContentAudit.NOTICE_CREATED);
     }
 
     /** 核对原稿所属范围及编辑版本，再替换内容并暂停展示。 */
@@ -49,7 +51,7 @@ public class NoticeEditor {
         context.editing(item, item.cityCode(), draft.cityCode(), draft.expectedVersion());
         item.revise(draft.title(), draft.summary(), draft.content(), draft.links());
         item.reschedule(draft.startsAt(), draft.endsAt(), draft.sortOrder());
-        return save(id, item, "NOTICE_UPDATED");
+        return save(id, item, ContentAudit.NOTICE_UPDATED);
     }
 
     /** 确认有效窗口后显式启停，修订后的通知须通过本入口重新启用。 */
@@ -61,7 +63,7 @@ public class NoticeEditor {
         } else {
             item.disable();
         }
-        return save(id, item, "NOTICE_STATUS_CHANGED");
+        return save(id, item, ContentAudit.NOTICE_STATUS_CHANGED);
     }
 
     /**
@@ -74,24 +76,24 @@ public class NoticeEditor {
         AggregateVersions.require(item, version);
         item.requireDeletable();
         items.delete(item);
-        context.recordDeletion(id, item.cityCode(), "NOTICE", item.title(), version, reason);
+        context.recordDeletion(id, item.cityCode(), ContentAudit.NOTICE_DELETED, item.title(), version, reason);
     }
 
     /** 在显式全站或单城范围内重排，成功时返回与输入逐项对应的新版本。 */
     public List<ContentRevision> reorder(@Nullable String cityCode, List<OrderItem> changes) {
-        @Nullable CityCode city = context.city(cityCode);
+        CityCode city = context.city(cityCode);
         Map<UUID, Long> versions = OrderBatch.apply(changes,
                 id -> items.findById(id).filter(item -> Objects.equals(item.cityCode(), city))
                         .orElseThrow(() -> new ResourceNotFoundException("指定范围没有该稿件")),
                 SiteNotice::reorder, items::save);
-        return context.reordered("NOTICE", "NOTICES_REORDERED", city, changes, versions);
+        return context.reordered(ContentAudit.NOTICES_REORDERED, city, changes, versions);
     }
 
     private SiteNotice find(UUID id) {
         return items.findById(id).orElseThrow(() -> new ResourceNotFoundException("通知条不存在"));
     }
 
-    private ContentRevision save(UUID id, SiteNotice item, String action) {
-        return context.recorded(id, item.cityCode(), "NOTICE", action, items.save(item));
+    private ContentRevision save(UUID id, SiteNotice item, AuditAction action) {
+        return context.recorded(id, item.cityCode(), action, items.save(item));
     }
 }

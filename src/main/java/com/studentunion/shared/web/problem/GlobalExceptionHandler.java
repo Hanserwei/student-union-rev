@@ -15,9 +15,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.relational.core.conversion.DbActionExecutionException;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.OrRequestMatcher;
-import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -26,6 +23,9 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -73,7 +73,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (status.is5xxServerError()) {
             log.error("请求 {} 的依赖服务暂不可用", RequestIdFilter.getOrCreate(request), exception);
         }
-        String detail = Objects.requireNonNullElse(exception.getMessage(), "The request could not be processed.");
+        String detail = Objects.requireNonNullElse(exception.getMessage(), "无法处理此请求");
         return response(problems.create(request, status, exception.code(), detail));
     }
 
@@ -99,7 +99,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** JDBC 可能把数据库报告的并发写入或唯一键冲突包装为聚合动作异常。 */
     @ExceptionHandler({DataAccessException.class, DbActionExecutionException.class})
     ResponseEntity<ProblemDetail> handlePersistence(RuntimeException failure, HttpServletRequest request) {
-        for (@Nullable Throwable cause = failure; cause != null; cause = cause.getCause()) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof PessimisticLockingFailureException || cause instanceof SQLException sql
                     && ("40P01".equals(sql.getSQLState()) || "40001".equals(sql.getSQLState()))) {
                 return response(problems.create(request, HttpStatus.CONFLICT, ErrorCode.CONFLICT,
@@ -196,25 +196,25 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) {
             return problems.create(traceId, status, ErrorCode.RESOURCE_NOT_FOUND,
-                    "The requested resource was not found.", List.of());
+                    "请求的资源不存在", List.of());
         }
         return problems.create(traceId, status, ErrorCode.REQUEST_REJECTED,
-                "The request could not be processed.", List.of());
+                "无法处理此请求", List.of());
     }
 
     private ProblemDetail validationProblem(String traceId, List<FieldErrorDetail> fields) {
         return problems.create(traceId, HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
-                "Request validation failed.", fields);
+                "请求参数校验失败", fields);
     }
 
     private ProblemDetail internalProblem(Exception exception, String traceId, HttpStatusCode status) {
         log.error("Request {} failed with HTTP {}", traceId, status.value(), exception);
         return problems.create(traceId, status, ErrorCode.INTERNAL_ERROR,
-                "The server could not complete the request.", List.of());
+                "服务器暂时无法完成请求", List.of());
     }
 
     private static FieldErrorDetail fieldError(String field, @Nullable String message) {
-        return new FieldErrorDetail(field, Objects.requireNonNullElse(message, "Invalid value."));
+        return new FieldErrorDetail(field, Objects.requireNonNullElse(message, "字段值无效"));
     }
 
     private static ResponseEntity<ProblemDetail> response(ProblemDetail problem) {

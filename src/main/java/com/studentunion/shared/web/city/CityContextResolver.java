@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import com.studentunion.shared.domain.CityCode;
@@ -34,10 +33,12 @@ public final class CityContextResolver {
      */
     public CityContextResolver(CityContextProperties properties) {
         this.defaultCity = new CityCode(properties.defaultCity());
-        @Nullable Map<String, String> domains = properties.cityDomains();
-        this.cityDomains = domains == null ? Map.of() : domains.entrySet().stream()
-                .collect(Collectors.toUnmodifiableMap(entry -> normalizeHost(entry.getKey()),
-                        entry -> new CityCode(entry.getValue())));
+        Map<String, String> domains = properties.cityDomains();
+        this.cityDomains = domains == null
+                ? Map.of()
+                : domains.entrySet().stream()
+                        .collect(Collectors.toUnmodifiableMap(entry -> normalizeHost(entry.getKey()),
+                                entry -> new CityCode(entry.getValue())));
     }
 
     /**
@@ -48,7 +49,7 @@ public final class CityContextResolver {
      * @throws IllegalArgumentException 显式提供的城市请求头格式无效
      */
     public CityCode resolve(HttpServletRequest request) {
-        @Nullable String header = request.getHeader(CITY_HEADER);
+        String header = request.getHeader(CITY_HEADER);
         if (header != null) {
             return new CityCode(header);
         }

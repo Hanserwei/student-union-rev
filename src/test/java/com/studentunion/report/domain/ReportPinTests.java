@@ -13,6 +13,7 @@ import com.studentunion.report.domain.form.ReportContent;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 
+import static com.studentunion.report.domain.ApprovalSamples.confirmed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -27,7 +28,7 @@ class ReportPinTests {
     @ValueSource(booleans = {true, false})
     @DisplayName("已审核且合规的报告支持置顶和取消置顶")
     void publicReport(boolean desired) {
-        report.approve(reviewer, true, false, false, now, null, now);
+        report.approve(reviewer, confirmed(now, null), now);
         report.pin(!desired);
 
         report.pin(desired);
@@ -52,7 +53,7 @@ class ReportPinTests {
     @Test
     @DisplayName("撤销合规时清除置顶，后续任何置顶操作均被拒绝")
     void revoked() {
-        report.approve(reviewer, true, false, false, now, null, now);
+        report.approve(reviewer, confirmed(now, null), now);
         report.pin(true);
         report.revokeCompliance(reviewer, "已撤回授权", now.plusSeconds(1));
 

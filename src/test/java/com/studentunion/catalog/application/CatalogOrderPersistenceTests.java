@@ -27,16 +27,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CatalogOrderPersistenceTests extends OrderEndpointContract {
     private static final String OTHER_GROUP = "00000000-0000-0000-0000-000000000012";
     private static final OrderEndpoint GROUPS = new OrderEndpoint("tag_group", "tag-groups",
-            "tag-groups/order", "TAG_GROUPS_REORDERED", """
+            "tag-groups/order", CatalogAudit.TAG_GROUPS_REORDERED.code(), """
                 {"code":"{name}","name":"{name}","multiSelect":true,"enabled":true}
                 """, "{}");
     private static final OrderEndpoint TAGS = new OrderEndpoint("tag", "tags",
-            "tag-groups/00000000-0000-0000-0000-000000000011/tags/order", "TAGS_REORDERED", """
+            "tag-groups/00000000-0000-0000-0000-000000000011/tags/order", CatalogAudit.TAGS_REORDERED.code(), """
                 {"code":"{name}","name":"{name}","groupId":"00000000-0000-0000-0000-000000000011",
                 "description":"词条","quickFilter":false,"enabled":true}
                 """, "{}");
     private static final OrderEndpoint COLLECTIONS = new OrderEndpoint("collection", "collections",
-            "collections/order", "COLLECTIONS_REORDERED", """
+            "collections/order", CatalogAudit.COLLECTIONS_REORDERED.code(), """
                 {"cityCode":"cd","title":"专区","slug":"{name}","ruleMode":"MANUAL"}
                 """, "{\"cityCode\":\"cd\"}");
 
@@ -78,7 +78,8 @@ class CatalogOrderPersistenceTests extends OrderEndpointContract {
     @Test
     @DisplayName("首个标签仅按目标分组追加")
     void appendsTagInTargetGroup() throws Exception {
-        ObjectNode other = object(TAGS.fields().replace("{name}", "aa")).put("groupId", OTHER_GROUP).put("sortOrder", 80);
+        ObjectNode other = object(TAGS.fields().replace("{name}", "aa")).put("groupId", OTHER_GROUP).put("sortOrder",
+                80);
         write(post(ADMIN + TAGS.resource()), other).andExpect(status().isCreated());
 
         ObjectNode first = createItem(TAGS, "bb", null);
@@ -89,7 +90,8 @@ class CatalogOrderPersistenceTests extends OrderEndpointContract {
     @Test
     @DisplayName("首个专区在当前城市从零追加")
     void appendsCollectionInTargetCity() throws Exception {
-        ObjectNode other = object(COLLECTIONS.fields().replace("{name}", "aa")).put("cityCode", "cq").put("sortOrder", 80);
+        ObjectNode other = object(COLLECTIONS.fields().replace("{name}", "aa")).put("cityCode", "cq").put("sortOrder",
+                80);
         write(post(ADMIN + COLLECTIONS.resource()), other).andExpect(status().isCreated());
 
         ObjectNode first = createItem(COLLECTIONS, "bb", null);

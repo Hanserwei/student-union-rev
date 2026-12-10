@@ -1,13 +1,11 @@
-package com.studentunion.incentive.infrastructure.activity;
+package com.studentunion.incentive.infrastructure;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.util.List;
 import java.util.UUID;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
@@ -16,10 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.incentive.application.activity.ActivityCard;
 import com.studentunion.incentive.application.activity.ActivityDetail;
 import com.studentunion.incentive.application.activity.ActivityQueries;
-import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 读取活动卡片与正文，详情和列表共享相同的发布与时间约束。 */
 @Repository
@@ -29,7 +28,7 @@ class ActivityReader implements ActivityQueries {
             FROM incentive_activity
             WHERE publish_status = 'PUBLISHED' AND starts_at <= :now AND :now < ends_at
             """;
-    private static final String FIELDS = "SELECT id, title, summary, cover_url, starts_at, ends_at ";
+    private static final String FIELDS = "id, title, summary, cover_url, starts_at, ends_at ";
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -42,12 +41,9 @@ class ActivityReader implements ActivityQueries {
     @Override
     public PageResult<ActivityCard> list(PageQuery page) {
         Timestamp now = Timestamp.from(clock.instant());
-        long total = jdbc.sql("SELECT count(*) " + VISIBLE).param("now", now).query(Long.class).single();
-        List<ActivityCard> cards = jdbc.sql(FIELDS + VISIBLE
-                        + " ORDER BY sort_order, starts_at DESC, id LIMIT :size OFFSET :offset")
-                .param("now", now).param("size", page.size()).param("offset", page.offset())
-                .query((rs, row) -> card(rs)).list();
-        return new PageResult<>(cards, page, total);
+        JdbcListQuery query = new JdbcListQuery(VISIBLE, "sort_order, starts_at DESC, id",
+                sql -> jdbc.sql(sql).param("now", now));
+        return query.readPage(FIELDS, page, (rs, row) -> card(rs));
     }
 
     /**
@@ -56,7 +52,7 @@ class ActivityReader implements ActivityQueries {
      */
     @Override
     public ActivityDetail detail(UUID id) {
-        return jdbc.sql(FIELDS + ", body " + VISIBLE + " AND id = :id")
+        return jdbc.sql("SELECT " + FIELDS + ", body " + VISIBLE + " AND id = :id")
                 .param("now", Timestamp.from(clock.instant())).param("id", id)
                 .query((rs, row) -> {
                     ActivityCard card = card(rs);
@@ -66,7 +62,7 @@ class ActivityReader implements ActivityQueries {
     }
 
     private static ActivityCard card(ResultSet rs) throws SQLException {
-        @Nullable String url = rs.getString("cover_url");
+        String url = rs.getString("cover_url");
         return new ActivityCard(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("summary"),
                 PublicMediaUrl.optional(url), rs.getTimestamp("starts_at").toInstant(),
                 rs.getTimestamp("ends_at").toInstant());

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.ListingWorkspace;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingDetail;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingFilter;
@@ -68,7 +69,7 @@ public class ListingReviews {
         authorization.requireReview(actor, city);
         Listing listing = workspace.edit(id, city, version);
         listing.verifyCompliance(actor, findings, clock.instant());
-        return workspace.save(listing, actor, "LISTING_COMPLIANCE_VERIFIED", note);
+        return workspace.save(listing, actor, CatalogAudit.LISTING_COMPLIANCE_VERIFIED, note);
     }
 
     /** 同一写入撤销核验并停止公开，记录原因为事后复核保留依据。 */
@@ -77,6 +78,6 @@ public class ListingReviews {
         authorization.requireReview(actor, city);
         Listing listing = workspace.edit(id, city, version);
         listing.revokeCompliance();
-        return workspace.save(listing, actor, "LISTING_COMPLIANCE_REVOKED", reason);
+        return workspace.save(listing, actor, CatalogAudit.LISTING_COMPLIANCE_REVOKED, reason);
     }
 }

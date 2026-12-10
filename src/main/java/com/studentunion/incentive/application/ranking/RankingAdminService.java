@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.application.ranking.view.AdminRankingDay;
 import com.studentunion.incentive.application.ranking.view.RankingSettlement;
 import com.studentunion.incentive.infrastructure.ranking.AdminRankingReader;
@@ -56,7 +57,7 @@ public class RankingAdminService {
         boolean completed = ranking.settleDailyRanking(date);
         int count = store.settledCount(date);
         if (completed) {
-            audit.record(actors.resolve(), "incentive", "RANKING_SETTLED", "SPEECH_RANKING", date.toString(), null, null,
+            audit.record(actors.resolve(), IncentiveAudit.RANKING_SETTLED, date.toString(), null, null,
                     Map.of("statDate", date, "settledCount", count));
         }
         return new RankingSettlement(date, !completed, store.settledAt(date).orElseThrow(), count);

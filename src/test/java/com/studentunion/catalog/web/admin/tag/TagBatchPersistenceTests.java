@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.context.jdbc.Sql;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.shared.batch.VersionedTarget;
 import com.studentunion.shared.batch.testsupport.AdminBatchHttp;
 
@@ -33,7 +34,8 @@ class TagBatchPersistenceTests extends AdminBatchHttp {
                 """).put("groupId", group.toString());
 
         batch("tags/batch-create", fields).andExpect(status().isOk()).andExpect(jsonPath("$.succeededCount").value(2))
-                .andExpect(jsonPath("$.items[0].id").value("new-a")).andExpect(jsonPath("$.items[1].id").value("invalid"))
+                .andExpect(jsonPath("$.items[0].id").value("new-a"))
+                .andExpect(jsonPath("$.items[1].id").value("invalid"))
                 .andExpect(jsonPath("$.items[2].id").value("quick")).andExpect(jsonPath("$.items[3].id").value("new-b"))
                 .andExpect(jsonPath("$.items[0].version").value(0)).andExpect(jsonPath("$.items[3].version").value(0))
                 .andExpect(jsonPath("$.items[1].errorCode").value("VALIDATION_FAILED"))
@@ -46,7 +48,8 @@ class TagBatchPersistenceTests extends AdminBatchHttp {
                 ORDER BY sort_order
                 """).param(group).query(String.class).list()).containsExactly("new-a", "new-b");
         assertThat(jdbc.sql("SELECT count(*) FROM tag WHERE code='invalid'").query(Integer.class).single()).isZero();
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action='TAG_CREATED'").query(Integer.class).single()).isEqualTo(2);
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action=:action")
+                .param("action", CatalogAudit.TAG_CREATED.code()).query(Integer.class).single()).isEqualTo(2);
     }
 
     @ParameterizedTest
@@ -67,7 +70,8 @@ class TagBatchPersistenceTests extends AdminBatchHttp {
         assertThat(jdbc.sql("SELECT id FROM tag WHERE enabled=? AND quick_filter=? AND version=1")
                 .params(enabled, quickFilter).query(UUID.class).list()).containsExactly(id);
         ObjectNode expectedAudit = object(flags).put("version", 1);
-        String detail = jdbc.sql("SELECT detail_json::text FROM admin_audit_log WHERE action='TAG_STATUS_CHANGED'")
+        String detail = jdbc.sql("SELECT detail_json::text FROM admin_audit_log WHERE action=:action")
+                .param("action", CatalogAudit.TAG_STATUS_CHANGED.code())
                 .query(String.class).single();
         assertThat(json.readTree(detail)).isEqualTo(expectedAudit);
     }
@@ -76,7 +80,8 @@ class TagBatchPersistenceTests extends AdminBatchHttp {
     @DisplayName("引用冲突回执列出档案和专区数量，无引用的标签仍可删除")
     void isolatesReferencedTag() throws Exception {
         UUID used = tag("c");
-        UUID free = jdbc.sql("INSERT INTO tag(group_id,code,name) SELECT id,'unused','可清理' FROM tag_group WHERE code='g1' RETURNING id")
+        UUID free = jdbc.sql(
+                "INSERT INTO tag(group_id,code,name) SELECT id,'unused','可清理' FROM tag_group WHERE code='g1' RETURNING id")
                 .query(UUID.class).single();
 
         batch("tags/batch-delete", object("{\"reason\":\"清理字典\"}"), List.of(target(used), target(free)))
@@ -84,8 +89,10 @@ class TagBatchPersistenceTests extends AdminBatchHttp {
                 .andExpect(jsonPath("$.items[0].detail").value(containsString("个档案、1 个专区")))
                 .andExpect(jsonPath("$.items[1].status").value("SUCCEEDED"));
 
-        assertThat(jdbc.sql("SELECT id FROM tag WHERE id IN (?,?)").params(used, free).query(UUID.class).list()).containsExactly(used);
-        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action='TAG_DELETED' AND reason='清理字典'")
+        assertThat(jdbc.sql("SELECT id FROM tag WHERE id IN (?,?)").params(used, free).query(UUID.class).list())
+                .containsExactly(used);
+        assertThat(jdbc.sql("SELECT target_id FROM admin_audit_log WHERE action=:action AND reason='清理字典'")
+                .param("action", CatalogAudit.TAG_DELETED.code())
                 .query(String.class).list()).containsExactly(free.toString());
     }
 

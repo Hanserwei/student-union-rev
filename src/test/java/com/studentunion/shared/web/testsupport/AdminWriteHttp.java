@@ -1,6 +1,5 @@
 package com.studentunion.shared.web.testsupport;
 
-import jakarta.servlet.http.Cookie;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -30,18 +29,20 @@ import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRE
 @WithMockUser(username = "00000000-0000-0000-0000-000000000001", roles = "ADMIN")
 public abstract class AdminWriteHttp {
     protected static final String ADMIN = "/api/v1/admin/";
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
-    @Autowired protected MockMvc mvc;
-    @Autowired protected JsonMapper json;
-    @Autowired protected JdbcClient jdbc;
+    @Autowired
+    protected MockMvc mvc;
+    @Autowired
+    protected JsonMapper json;
+    @Autowired
+    protected JdbcClient jdbc;
 
     /** 从公开握手取得本次写请求使用的 CSRF 凭据。 */
     protected ResultActions write(MockHttpServletRequestBuilder request, JsonNode body) throws Exception {
-        Cookie cookie = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
-        return mvc.perform(request.cookie(cookie).header(CsrfTestTokens.HEADER_NAME, cookie.getValue())
-                .contentType("application/json").content(json.writeValueAsBytes(body)));
+        return CsrfTestTokens.writeJson(mvc, request, json.writeValueAsString(body));
     }
 
     /** 读取由资源专用表单构造的样本对象。 */

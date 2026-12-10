@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.jspecify.annotations.Nullable;
 
-import com.studentunion.auction.application.admin.AuctionConfiguration;
+import com.studentunion.auction.domain.AuctionConfiguration;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.shared.domain.PublicMediaUrl;
 

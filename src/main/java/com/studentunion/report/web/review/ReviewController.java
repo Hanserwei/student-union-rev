@@ -21,9 +21,9 @@ import com.studentunion.report.application.ReviewReadService;
 import com.studentunion.report.application.review.ReviewEventView;
 import com.studentunion.report.application.review.ReviewQueueFilter;
 import com.studentunion.report.application.review.ReviewStats;
-import com.studentunion.report.domain.review.ComplianceStatus;
 import com.studentunion.report.application.view.ReviewQueueItem;
 import com.studentunion.report.application.view.ReviewReportDetail;
+import com.studentunion.report.domain.review.ComplianceStatus;
 import com.studentunion.report.web.QueueStatus;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
@@ -52,7 +52,8 @@ class ReviewController {
             @RequestParam @Nullable Boolean pinned, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var filter = new ReviewQueueFilter(reviewStatus.selected(), complianceStatus, listingId, hasEvidence, pinned);
-        return reads.list(CityContextHolder.requireCurrentCity(), actors.resolve(), filter, PageParameters.of(page, size));
+        return reads.list(CityContextHolder.requireCurrentCity(), actors.resolve(), filter,
+                PageParameters.of(page, size));
     }
 
     @GetMapping("/stats")
@@ -73,21 +74,21 @@ class ReviewController {
     @PostMapping("/{id}/approve")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void approve(@PathVariable UUID id, @Valid @RequestBody ApprovalRequest request) {
-        boolean compliant = request.adultVerified() && request.contentLawful() && request.publicationAuthorized();
-        reviews.approve(id, CityContextHolder.requireCurrentCity(), actors.resolve(), compliant,
-                request.evidenceVerified(), request.authorizedMediaBonus(), request.verifiedAt(),
-                request.publicSignatureAuthorized() ? request.publicVerifierLabel() : null, request.expectedVersion());
+        reviews.approve(id, CityContextHolder.requireCurrentCity(), actors.resolve(),
+                request.toDecision(), request.expectedVersion());
     }
 
     @PostMapping("/{id}/reject")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void reject(@PathVariable UUID id, @Valid @RequestBody DecisionReason request) {
-        reviews.reject(id, CityContextHolder.requireCurrentCity(), actors.resolve(), request.reason(), request.expectedVersion());
+        reviews.reject(id, CityContextHolder.requireCurrentCity(), actors.resolve(), request.reason(),
+                request.expectedVersion());
     }
 
     @PostMapping("/{id}/revoke")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void revoke(@PathVariable UUID id, @Valid @RequestBody DecisionReason request) {
-        reviews.revokeCompliance(id, CityContextHolder.requireCurrentCity(), actors.resolve(), request.reason(), request.expectedVersion());
+        reviews.revokeCompliance(id, CityContextHolder.requireCurrentCity(), actors.resolve(), request.reason(),
+                request.expectedVersion());
     }
 }

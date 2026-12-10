@@ -10,13 +10,15 @@ import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.domain.tag.Tag;
 import com.studentunion.catalog.domain.tag.TagGroup;
 import com.studentunion.catalog.domain.tag.TagGroupRepository;
 import com.studentunion.catalog.domain.tag.TagRepository;
 import com.studentunion.catalog.domain.tag.TagStatusChange;
-import com.studentunion.catalog.infrastructure.admin.tag.AdminTagReader;
+import com.studentunion.catalog.infrastructure.admin.AdminTagReader;
 import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -52,7 +54,7 @@ public class TagAdministration {
         UUID id = UUID.randomUUID();
         int order = orders.resolve(fields.sortOrder(), "catalog:tag-groups", groups::maxOrder);
         TagGroup group = new TagGroup(id, fields.code(), fields.name(), fields.multiSelect(), order, fields.enabled());
-        return record(actor, "TAG_GROUP_CREATED", "TAG_GROUP", id, groups.save(group));
+        return record(actor, CatalogAudit.TAG_GROUP_CREATED, id, groups.save(group));
     }
 
     /** 基于编辑时的版本修改分组，所属标签随分组启用状态决定公开可见性。 */
@@ -61,7 +63,7 @@ public class TagAdministration {
         AggregateVersions.require(group, version);
         group.recode(fields.code());
         group.configure(fields.name(), fields.multiSelect(), fields.sortOrder(), fields.enabled());
-        return record(actor, "TAG_GROUP_UPDATED", "TAG_GROUP", id, groups.save(group));
+        return record(actor, CatalogAudit.TAG_GROUP_UPDATED, id, groups.save(group));
     }
 
     /** 创建经成年语义校验的标签，所属分组必须存在。 */
@@ -69,10 +71,11 @@ public class TagAdministration {
         AggregateVersions.requireNew(fields.expectedVersion());
         UUID id = UUID.randomUUID();
         AggregateReference<TagGroup, UUID> group = requireGroupReference(fields.groupId());
-        int order = orders.resolve(fields.sortOrder(), "catalog:tags:" + fields.groupId(), () -> tags.maxOrder(fields.groupId()));
+        int order = orders.resolve(fields.sortOrder(), "catalog:tags:" + fields.groupId(),
+                () -> tags.maxOrder(fields.groupId()));
         Tag tag = new Tag(id, group, fields.code(), fields.name(), fields.description(),
                 fields.supportNote(), fields.quickFilter(), order, fields.enabled());
-        return record(actor, "TAG_CREATED", "TAG", id, tags.save(tag));
+        return record(actor, CatalogAudit.TAG_CREATED, id, tags.save(tag));
     }
 
     /** 整体修订字典项，明确复核新的编码、分组及说明。更换分组且省略排序时保留标签原序号。 */
@@ -82,7 +85,7 @@ public class TagAdministration {
         tag.classify(requireGroupReference(fields.groupId()), fields.code());
         tag.describe(fields.name(), fields.description(), fields.supportNote());
         tag.configure(fields.quickFilter(), fields.sortOrder(), fields.enabled());
-        return record(actor, "TAG_UPDATED", "TAG", id, tags.save(tag));
+        return record(actor, CatalogAudit.TAG_UPDATED, id, tags.save(tag));
     }
 
     /**
@@ -99,9 +102,11 @@ public class TagAdministration {
 
         var detail = new HashMap<String, Object>();
         detail.put("version", saved);
-        if (change.enabled() != null) detail.put("enabled", change.enabled());
-        if (change.quickFilter() != null) detail.put("quickFilter", change.quickFilter());
-        audit.record(actor, "catalog", "TAG_STATUS_CHANGED", "TAG", id.toString(), null, null, detail);
+        if (change.enabled() != null)
+            detail.put("enabled", change.enabled());
+        if (change.quickFilter() != null)
+            detail.put("quickFilter", change.quickFilter());
+        audit.record(actor, CatalogAudit.TAG_STATUS_CHANGED, id.toString(), null, null, detail);
         return new TagWriteResult(id, saved);
     }
 
@@ -109,7 +114,7 @@ public class TagAdministration {
     public List<TagGroupAdminView> reorderGroups(List<OrderItem> items, CurrentUser actor) {
         OrderBatch.apply(items, id -> groups.findById(id).orElseThrow(() -> new ResourceNotFoundException("标签分组不存在")),
                 TagGroup::reorder, groups::save);
-        audit.record(actor, "catalog", "TAG_GROUPS_REORDERED", "TAG_GROUP", "global", null, null,
+        audit.record(actor, CatalogAudit.TAG_GROUPS_REORDERED, "global", null, null,
                 OrderBatch.auditDetails(items));
         return reader.groups();
     }
@@ -118,9 +123,9 @@ public class TagAdministration {
     public List<TagAdminView> reorderTags(UUID groupId, List<OrderItem> items, CurrentUser actor) {
         requireGroupReference(groupId);
         OrderBatch.apply(items, id -> tags.findById(id).filter(tag -> tag.belongsTo(groupId))
-                        .orElseThrow(() -> new ResourceNotFoundException("分组中没有该标签")),
+                .orElseThrow(() -> new ResourceNotFoundException("分组中没有该标签")),
                 Tag::reorder, tags::save);
-        audit.record(actor, "catalog", "TAGS_REORDERED", "TAG_GROUP", groupId.toString(), null, null,
+        audit.record(actor, CatalogAudit.TAGS_REORDERED, groupId.toString(), null, null,
                 OrderBatch.auditDetails(items));
         return reader.tags(groupId);
     }
@@ -133,7 +138,7 @@ public class TagAdministration {
             throw new ConflictException("请先删除组内标签");
         }
         ForeignKeyConflict.run(() -> groups.delete(group), "请先删除组内标签");
-        audit.record(actor, "catalog", "TAG_GROUP_DELETED", "TAG_GROUP", id.toString(), null, reason,
+        audit.record(actor, CatalogAudit.TAG_GROUP_DELETED, id.toString(), null, reason,
                 Map.of("version", version, "code", group.code()));
     }
 
@@ -147,7 +152,7 @@ public class TagAdministration {
                     .formatted(uses.listingCount(), uses.collectionCount()));
         }
         ForeignKeyConflict.run(() -> tags.delete(tag), "标签仍被档案或专区引用，无法删除");
-        audit.record(actor, "catalog", "TAG_DELETED", "TAG", id.toString(), null, reason,
+        audit.record(actor, CatalogAudit.TAG_DELETED, id.toString(), null, reason,
                 Map.of("version", version, "code", tag.code()));
     }
 
@@ -158,9 +163,9 @@ public class TagAdministration {
         return AggregateReference.to(id);
     }
 
-    private TagWriteResult record(CurrentUser actor, String action, String type, UUID id, AuditedAggregate saved) {
+    private TagWriteResult record(CurrentUser actor, AuditAction action, UUID id, AuditedAggregate saved) {
         long version = Objects.requireNonNull(saved.version());
-        audit.record(actor, "catalog", action, type, id.toString(), null, null, Map.of("version", version));
+        audit.record(actor, action, id.toString(), null, null, Map.of("version", version));
         return new TagWriteResult(id, version);
     }
 }

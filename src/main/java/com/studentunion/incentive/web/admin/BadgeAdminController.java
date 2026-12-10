@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.studentunion.incentive.application.operations.BadgeAdminService;
 import com.studentunion.incentive.application.operations.view.AdminBadge;
 import com.studentunion.incentive.application.operations.view.IncentiveConfigRevision;
+import com.studentunion.incentive.domain.badge.BadgeRevision;
 import com.studentunion.incentive.infrastructure.operations.IncentiveConfigReader;
 import com.studentunion.incentive.web.admin.config.BadgeSettingsRequest;
 
@@ -32,8 +33,9 @@ class BadgeAdminController {
     List<AdminBadge> listAdminBadges() { return reader.badges(); }
 
     @PutMapping("/{code}")
-    IncentiveConfigRevision reviseBadgeDefinition(@PathVariable String code, @Valid @RequestBody BadgeSettingsRequest request) {
-        return editor.revise(code, request.name(), request.description(), request.requiredReputation(), request.iconKey(),
-                request.enabled(), request.expectedVersion());
+    IncentiveConfigRevision reviseBadgeDefinition(@PathVariable String code,
+            @Valid @RequestBody BadgeSettingsRequest request) {
+        return editor.revise(code, new BadgeRevision(request.name(), request.description(),
+                request.requiredReputation(), request.iconKey(), request.enabled()), request.expectedVersion());
     }
 }

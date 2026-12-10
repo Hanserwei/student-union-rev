@@ -18,6 +18,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.application.operations.ActivityAdminService;
 import com.studentunion.incentive.application.operations.TaskAdminService;
 import com.studentunion.incentive.application.operations.TaskSettings;
@@ -38,13 +39,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @WithMockUser(username = "00000000-0000-0000-0000-000000000124", roles = "ADMIN")
 @DisplayName("激励活动和任务受控删除")
 class IncentiveDeletionPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
-    @Autowired ActivityAdminService activities;
-    @Autowired TaskAdminService tasks;
-    @Autowired IncentiveConfigReader reads;
-    @Autowired JdbcClient jdbc;
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    ActivityAdminService activities;
+    @Autowired
+    TaskAdminService tasks;
+    @Autowired
+    IncentiveConfigReader reads;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    TransactionTemplate transactions;
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -58,9 +65,11 @@ class IncentiveDeletionPersistenceTests {
 
         assertThatThrownBy(() -> reads.activity(id)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(jdbc.sql("""
-                SELECT detail_json->>'version' FROM admin_audit_log WHERE action='ACTIVITY_DELETED' AND target_id=?
+                SELECT detail_json->>'version' FROM admin_audit_log WHERE action=? AND target_id=?
                    AND reason='重复配置' AND detail_json->>'title'='冬季活动'
-                """).param(id.toString()).query(Long.class).single()).isEqualTo(version);
+                """)
+                .params(IncentiveAudit.ACTIVITY_DELETED.code(), id.toString()).query(Long.class).single())
+                .isEqualTo(version);
     }
 
     @Test
@@ -102,9 +111,10 @@ class IncentiveDeletionPersistenceTests {
 
         assertThatThrownBy(() -> reads.task(id)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(jdbc.sql("""
-                SELECT detail_json->>'code' FROM admin_audit_log WHERE action='TASK_DELETED' AND target_id=?
+                SELECT detail_json->>'code' FROM admin_audit_log WHERE action=? AND target_id=?
                    AND reason='重复配置' AND detail_json->>'title'='阅读任务'
-                """).param(task.id()).query(String.class).single()).isEqualTo(code);
+                """)
+                .params(IncentiveAudit.TASK_DELETED.code(), task.id()).query(String.class).single()).isEqualTo(code);
     }
 
     @Test
@@ -149,21 +159,25 @@ class IncentiveDeletionPersistenceTests {
                 .isInstanceOf(ConflictException.class).hasMessageContaining("会员进度");
 
         assertThat(reads.task(id).version()).isEqualTo(task.version());
-        assertThat(jdbc.sql("SELECT status FROM user_task_progress WHERE task_id=?").param(id).query(String.class).single())
+        assertThat(jdbc.sql("SELECT status FROM user_task_progress WHERE task_id=?").param(id).query(String.class)
+                .single())
                 .isEqualTo(status);
         assertThat(deletionCount(id)).isZero();
     }
 
     private int deletionCount(UUID id) {
-        return jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action IN ('TASK_DELETED','ACTIVITY_DELETED') AND target_id=?")
-                .param(id.toString()).query(Integer.class).single();
+        return jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action IN (?,?) AND target_id=?")
+                .params(IncentiveAudit.TASK_DELETED.code(), IncentiveAudit.ACTIVITY_DELETED.code(), id.toString())
+                .query(Integer.class).single();
     }
 
     private IncentiveConfigRevision draftActivity() {
-        return activities.create(new ActivityContent("冬季活动", "简介", "正文", null, Instant.EPOCH, Instant.EPOCH.plusSeconds(3600)), 0);
+        return activities.create(
+                new ActivityContent("冬季活动", "简介", "正文", null, Instant.EPOCH, Instant.EPOCH.plusSeconds(3600)), 0);
     }
 
     private IncentiveConfigRevision task(boolean enabled) {
-        return tasks.create(new TaskSettings(UUID.randomUUID().toString(), "阅读任务", "读书", new TaskRule(2, 1, 0), enabled, 0));
+        return tasks.create(
+                new TaskSettings(UUID.randomUUID().toString(), "阅读任务", "读书", new TaskRule(2, 1, 0), enabled, 0));
     }
 }

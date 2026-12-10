@@ -32,21 +32,22 @@ public class AuthService {
     AuthService(AccountRegistration registrations, PasswordAuthenticator passwords, TelegramBindings bindings,
             TelegramProofs proofs, SessionService sessions, AccountQueries profiles, TransactionTemplate transactions,
             HumanVerificationPort challenge) {
-        this.transactions = transactions;
-        this.challenge = challenge;
         this.registrations = registrations;
         this.passwords = passwords;
         this.bindings = bindings;
         this.proofs = proofs;
         this.sessions = sessions;
         this.profiles = profiles;
+        this.transactions = transactions;
+        this.challenge = challenge;
     }
 
     /** 绑定令牌、验证服务或邀请码无效时整个注册回滚，大小写用户名竞争映射为冲突。 */
     public SignedIn register(Registration registration, ClientContext client) {
         // 外部验证的网络等待不占用数据库连接。账号、邀请及首个会话仍在同一事务提交。
         challenge.verifyRegistration(registration.captchaToken(), client.clientIp());
-        return Objects.requireNonNull(transactions.execute(status -> signIn(registrations.create(registration), client)));
+        return Objects
+                .requireNonNull(transactions.execute(status -> signIn(registrations.create(registration), client)));
     }
 
     /** 不存在、口令错误或停用都以相同的认证错误结束。 */

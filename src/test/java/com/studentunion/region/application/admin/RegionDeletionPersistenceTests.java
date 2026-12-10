@@ -15,6 +15,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.studentunion.region.application.RegionAudit;
 import com.studentunion.region.application.admin.view.AdminDistrict;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
@@ -30,11 +31,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @WithMockUser(username = "00000000-0000-0000-0000-000000000091", roles = "ADMIN")
 @DisplayName("地区删除的状态、跨模块外键及审计")
 class RegionDeletionPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
-    @Autowired RegionAdminService regions;
-    @Autowired JdbcClient jdbc;
+    @Autowired
+    RegionAdminService regions;
+    @Autowired
+    JdbcClient jdbc;
 
     @Test
     @DisplayName("停用空城市删除后仍能按城市编码与历史版本查到审计")
@@ -43,11 +47,14 @@ class RegionDeletionPersistenceTests {
 
         regions.deleteCity(city, 0, "重复站点");
 
-        assertThat(jdbc.sql("SELECT count(*) FROM city WHERE code=?").param(city.value()).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM city WHERE code=?").param(city.value()).query(Long.class).single())
+                .isZero();
         assertThat(jdbc.sql("""
-                SELECT reason FROM admin_audit_log WHERE city_code=? AND target_id=? AND action='CITY_DELETED'
+                SELECT reason FROM admin_audit_log WHERE city_code=? AND target_id=? AND action=?
                   AND detail_json->>'code'=? AND detail_json->>'version'='0'
-                """).params(city.value(), city.value(), city.value()).query(String.class).single()).isEqualTo("重复站点");
+                """)
+                .params(city.value(), city.value(), RegionAudit.CITY_DELETED.code(), city.value()).query(String.class)
+                .single()).isEqualTo("重复站点");
     }
 
     @Test
@@ -91,11 +98,14 @@ class RegionDeletionPersistenceTests {
 
         regions.deleteDistrict(city, district.id(), district.version(), "合并行政区");
 
-        assertThat(jdbc.sql("SELECT count(*) FROM district WHERE id=?").param(district.id()).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM district WHERE id=?").param(district.id()).query(Long.class).single())
+                .isZero();
         assertThat(jdbc.sql("""
-                SELECT reason FROM admin_audit_log WHERE city_code=? AND target_id=? AND action='DISTRICT_DELETED'
+                SELECT reason FROM admin_audit_log WHERE city_code=? AND target_id=? AND action=?
                   AND detail_json->>'code'='jj' AND detail_json->>'version'='0'
-                """).params(city.value(), district.id().toString()).query(String.class).single()).isEqualTo("合并行政区");
+                """)
+                .params(city.value(), district.id().toString(), RegionAudit.DISTRICT_DELETED.code()).query(String.class)
+                .single()).isEqualTo("合并行政区");
     }
 
     @Test
@@ -124,13 +134,14 @@ class RegionDeletionPersistenceTests {
 
     private CityCode createCity(boolean enabled) {
         CityCode city = new CityCode(UUID.randomUUID().toString().substring(0, 8));
-        regions.createCity(city, "站点", city.value() + ".example.org", null, enabled, 0, null);
+        regions.createCity(city, new CityProfile("站点", city.value() + ".example.org", null, 0), enabled, null);
         return city;
     }
 
     private void assertNoDeletion(CityCode city) {
         assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE city_code=? AND action LIKE '%DELETED'")
                 .param(city.value()).query(Long.class).single()).isZero();
-        assertThat(jdbc.sql("SELECT count(*) FROM city WHERE code=?").param(city.value()).query(Long.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM city WHERE code=?").param(city.value()).query(Long.class).single())
+                .isOne();
     }
 }

@@ -8,11 +8,13 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.content.application.ContentAudit;
 import com.studentunion.content.application.admin.draft.EntertainmentDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.content.domain.Publication;
 import com.studentunion.content.domain.entertainment.EntertainmentPost;
 import com.studentunion.content.domain.entertainment.EntertainmentPostRepository;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -37,7 +39,7 @@ public class EntertainmentEditor {
         CityCode city = Objects.requireNonNull(context.city(draft.cityCode()));
         EntertainmentPost item = new EntertainmentPost(id, city, draft.category(), draft.article(), draft.featured(),
                 Publication.draft(), draft.media(), draft.externalLinks());
-        return save(id, item, "ENTERTAINMENT_CREATED");
+        return save(id, item, ContentAudit.ENTERTAINMENT_CREATED);
     }
 
     /** 核对原稿所属范围及编辑版本，再替换内容并回到草稿状态。 */
@@ -45,7 +47,7 @@ public class EntertainmentEditor {
         EntertainmentPost item = find(id);
         context.editing(item, item.cityCode(), draft.cityCode(), draft.expectedVersion());
         item.revise(draft.category(), draft.article(), draft.featured(), draft.media(), draft.externalLinks());
-        return save(id, item, "ENTERTAINMENT_UPDATED");
+        return save(id, item, ContentAudit.ENTERTAINMENT_UPDATED);
     }
 
     /**
@@ -56,7 +58,7 @@ public class EntertainmentEditor {
         EntertainmentPost item = find(id);
         AggregateVersions.require(item, version);
         item.feature(featured);
-        return save(id, item, featured ? "ENTERTAINMENT_FEATURED" : "ENTERTAINMENT_UNFEATURED");
+        return save(id, item, featured ? ContentAudit.ENTERTAINMENT_FEATURED : ContentAudit.ENTERTAINMENT_UNFEATURED);
     }
 
     /** 开放当前修订稿，保留发布者和生效版本的审计记录。 */
@@ -64,7 +66,7 @@ public class EntertainmentEditor {
         EntertainmentPost item = find(id);
         context.changing(item, item.cityCode(), cityCode, version);
         item.publish(publishedAt == null ? context.now() : publishedAt);
-        return save(id, item, "ENTERTAINMENT_PUBLISHED");
+        return save(id, item, ContentAudit.ENTERTAINMENT_PUBLISHED);
     }
 
     /** 下架后公众无法读取该条目，编辑可继续查阅旧稿。 */
@@ -72,7 +74,7 @@ public class EntertainmentEditor {
         EntertainmentPost item = find(id);
         context.changing(item, item.cityCode(), cityCode, version);
         item.withdraw();
-        return save(id, item, "ENTERTAINMENT_UNPUBLISHED");
+        return save(id, item, ContentAudit.ENTERTAINMENT_UNPUBLISHED);
     }
 
     /**
@@ -85,14 +87,14 @@ public class EntertainmentEditor {
         AggregateVersions.require(item, version);
         item.requireDeletable();
         items.delete(item);
-        context.recordDeletion(id, item.cityCode(), "ENTERTAINMENT", item.title(), version, reason);
+        context.recordDeletion(id, item.cityCode(), ContentAudit.ENTERTAINMENT_DELETED, item.title(), version, reason);
     }
 
     private EntertainmentPost find(UUID id) {
         return items.findById(id).orElseThrow(() -> new ResourceNotFoundException("娱乐文章不存在"));
     }
 
-    private ContentRevision save(UUID id, EntertainmentPost item, String action) {
-        return context.recorded(id, item.cityCode(), "ENTERTAINMENT", action, items.save(item));
+    private ContentRevision save(UUID id, EntertainmentPost item, AuditAction action) {
+        return context.recorded(id, item.cityCode(), action, items.save(item));
     }
 }

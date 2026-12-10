@@ -1,12 +1,10 @@
 package com.studentunion.report.application;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,13 +12,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.media.ReviewEvidencePort;
 import com.studentunion.report.domain.Report;
 import com.studentunion.report.domain.ReportRepository;
+import com.studentunion.report.domain.review.ReportApprovalDecision;
 import com.studentunion.report.domain.review.ReportReviewEvent;
 import com.studentunion.shared.audit.AdminAuditRecorder;
+import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ConflictException;
-import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.AggregateVersions;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 
 /** 审核写用例。按服务端授权表验证审核角色和城市，再按城市与报告标识查询对象。 */
@@ -36,29 +36,27 @@ public class ReportReviews {
 
     ReportReviews(ReportRepository reports, Clock clock, ReviewCityAuthorizer authorization,
             ReviewEvidencePort evidence, AdminAuditRecorder audit) {
-        this.audit = audit;
-        this.evidence = evidence;
         this.reports = reports;
         this.clock = clock;
         this.authorization = authorization;
+        this.evidence = evidence;
+        this.audit = audit;
     }
 
     /**
      * 对工作台读取的报告版本确认合规，保存审核流水并发布奖励事实。未指定核验时间时取当前 UTC 时间。
      * @throws ConflictException 版本过时、状态不允许通过、合规确认不完整或缺少可核验凭证
      */
-    public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor, boolean complianceVerified,
-            boolean evidenceVerified, boolean authorizedMediaBonus, @Nullable Instant verifiedAt, @Nullable String label,
-            long expectedVersion) {
+    public void approve(UUID reportId, CityCode authorizedCity, CurrentUser actor,
+            ReportApprovalDecision decision, long expectedVersion) {
         Report report = requireReviewable(reportId, authorizedCity, actor, expectedVersion);
-        if (evidenceVerified && evidence.listReportEvidencesForReviewer(reportId, actor, authorizedCity).stream()
-                .noneMatch(item -> item.processingStatus().equals("READY"))) {
+        if (decision.evidenceVerified()
+                && evidence.listReportEvidencesForReviewer(reportId, actor, authorizedCity).stream()
+                        .noneMatch(item -> item.processingStatus().equals("READY"))) {
             throw new ConflictException("没有处理完成且在保留期内的核验凭证");
         }
-        Instant now = clock.instant();
-        ReportReviewEvent event = report.approve(reviewer(actor), complianceVerified, evidenceVerified, authorizedMediaBonus,
-                verifiedAt == null ? now : verifiedAt, label, now);
-        saveDecision(report, actor, event, "REPORT_APPROVED");
+        ReportReviewEvent event = report.approve(reviewer(actor), decision, clock.instant());
+        saveDecision(report, actor, event, ReportAudit.REPORT_APPROVED);
     }
 
     /**
@@ -69,7 +67,7 @@ public class ReportReviews {
     public long reject(UUID reportId, CityCode authorizedCity, CurrentUser actor, String reason, long expectedVersion) {
         Report report = requireReviewable(reportId, authorizedCity, actor, expectedVersion);
         ReportReviewEvent event = report.reject(reviewer(actor), reason, clock.instant());
-        return saveDecision(report, actor, event, "REPORT_REJECTED");
+        return saveDecision(report, actor, event, ReportAudit.REPORT_REJECTED);
     }
 
     /**
@@ -80,7 +78,7 @@ public class ReportReviews {
             long expectedVersion) {
         Report report = requireReviewable(reportId, authorizedCity, actor, expectedVersion);
         ReportReviewEvent event = report.revokeCompliance(reviewer(actor), reason, clock.instant());
-        saveDecision(report, actor, event, "REPORT_COMPLIANCE_REVOKED");
+        saveDecision(report, actor, event, ReportAudit.REPORT_COMPLIANCE_REVOKED);
     }
 
     private Report requireReviewable(UUID reportId, CityCode authorizedCity, CurrentUser actor, long expectedVersion) {
@@ -96,16 +94,17 @@ public class ReportReviews {
     }
 
     /** 审核决策事件由仓储同步发布，使用 eventId 将两本流水关联；任一写入失败会一起回滚。 */
-    private long saveDecision(Report report, CurrentUser actor, ReportReviewEvent event, String action) {
+    private long saveDecision(Report report, CurrentUser actor, ReportReviewEvent event, AuditAction action) {
         Report saved;
         try {
             saved = reports.save(report);
         } catch (OptimisticLockingFailureException conflict) {
             throw new ConflictException("报告已被其他审核员处理，请重新读取");
         }
-        audit.record(actor, "report", action, "REPORT", report.id().toString(), report.cityCode(), event.reason(),
+        audit.record(actor, action, report.id().toString(), report.cityCode(), event.reason(),
                 Map.of("eventId", event.id(), "complianceVerified", event.complianceVerified(),
-                        "evidenceVerified", event.evidenceVerified(), "authorizedMediaBonus", event.authorizedMediaBonus()));
+                        "evidenceVerified", event.evidenceVerified(), "authorizedMediaBonus",
+                        event.authorizedMediaBonus()));
         return Objects.requireNonNull(saved.version());
     }
 }

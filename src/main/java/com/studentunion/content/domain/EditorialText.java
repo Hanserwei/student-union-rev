@@ -43,10 +43,11 @@ public final class EditorialText {
                 case Link link -> new ExternalUrl(link.getDestination());
                 case Image image -> new ExternalUrl(image.getDestination());
                 case LinkReferenceDefinition reference -> new ExternalUrl(reference.getDestination());
-                case HtmlInline _, HtmlBlock _ -> throw new IllegalArgumentException("正文不能包含原生 HTML");
-                default -> { /* 普通排版节点不持有可执行的导航目标。 */ }
+                case HtmlInline _,HtmlBlock _ -> throw new IllegalArgumentException("正文不能包含原生 HTML");
+                default -> {
+                    /* 普通排版节点不持有可执行的导航目标。 */ }
             }
-            for (@Nullable Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+            for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
                 pending.push(child);
             }
         }

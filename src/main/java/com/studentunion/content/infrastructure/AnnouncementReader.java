@@ -22,12 +22,13 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 公告信息流与详情共用城市、发布状态和生效时间条件。 */
 @Repository
 public class AnnouncementReader {
     private static final String CARD = """
-            SELECT id, category, title, summary, thumbnail_url, source_name, source_avatar_url,
+            id, category, title, summary, thumbnail_url, source_name, source_avatar_url,
                    pinned, pin_order, published_at
             """;
     private static final String VISIBLE = """
@@ -43,26 +44,39 @@ public class AnnouncementReader {
     /** 置顶优先级先于发布时间；ID 最终裁决所有并列项，固定同一时刻的分页顺序。 */
     public PageResult<AnnouncementCard> feed(CityCode city, Instant now, PageQuery page) {
         Map<String, Object> scope = Map.of("city", city.value(), "now", Timestamp.from(now));
-        long total = jdbc.sql("SELECT count(*) " + VISIBLE).params(scope).query(Long.class).single();
-        List<AnnouncementCard> cards = jdbc.sql(CARD + VISIBLE + """
-                ORDER BY pinned DESC, pin_order ASC, published_at DESC, id DESC LIMIT :size OFFSET :offset
-                """).params(scope).param("size", page.size()).param("offset", page.offset())
-                .query((rs, row) -> card(rs, now)).list();
-        return new PageResult<>(cards, page, total);
+        JdbcListQuery query = new JdbcListQuery(VISIBLE, "pinned DESC, pin_order ASC, published_at DESC, id DESC",
+                sql -> jdbc.sql(sql).params(scope));
+        return query.readPage(CARD, page, (rs, row) -> card(rs, now));
     }
 
     /** 在公开父记录的快照内读取外链；其他城市、未发布和预约中的条目统一返回未找到。 */
     public AnnouncementDetail detail(CityCode city, Instant now, UUID id) {
-        return jdbc.sql(CARD + ", cover_url, body, topics, referenced_listing_codes " + VISIBLE + " AND id = :id")
+        return jdbc
+                .sql("SELECT " + CARD + ", cover_url, body, topics, referenced_listing_codes " + VISIBLE
+                        + " AND id = :id")
                 .param("city", city.value()).param("now", Timestamp.from(now)).param("id", id)
                 .query((rs, row) -> {
                     AnnouncementCard card = card(rs, now);
-                    return new AnnouncementDetail(id, card.category(), card.title(), card.summary(),
-                            card.thumbnailUrl(), card.sourceName(), card.sourceAvatarUrl(), card.pinned(),
-                            card.pinOrder(), card.publishedAt(), card.isNew(),
-                            PublicMediaUrl.optional(rs.getString("cover_url")), rs.getString("body"),
+                    return new AnnouncementDetail(
+                            id,
+                            card.category(),
+                            card.title(),
+                            card.summary(),
+                            card.thumbnailUrl(),
+
+                            card.sourceName(),
+                            card.sourceAvatarUrl(),
+
+                            card.pinned(),
+                            card.pinOrder(),
+                            card.publishedAt(),
+                            card.isNew(),
+
+                            PublicMediaUrl.optional(rs.getString("cover_url")),
+                            rs.getString("body"),
                             List.of((String[]) rs.getArray("topics").getArray()),
-                            List.of((String[]) rs.getArray("referenced_listing_codes").getArray()), links(id));
+                            List.of((String[]) rs.getArray("referenced_listing_codes").getArray()),
+                            links(id));
                 }).optional().orElseThrow(() -> new ResourceNotFoundException("公告不存在"));
     }
 

@@ -50,8 +50,10 @@ class CatalogPublicWebTests {
     private static final CityCode CD = new CityCode("cd");
     private static final DistrictSummary DISTRICT = new DistrictSummary(UUID.randomUUID(), "jj", "锦江区");
 
-    @Autowired MockMvc mvc;
-    @MockitoBean CatalogQueries catalog;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    CatalogQueries catalog;
 
     @Test
     @DisplayName("行政区、跨组多选、快捷入口、营业状态及排序一起传入查询")
@@ -64,18 +66,24 @@ class CatalogPublicWebTests {
         given(catalog.listings(CD, filter, page)).willReturn(new PageResult<>(List.of(), page, 9));
 
         mvc.perform(get(BASE).param("districtId", DISTRICT.id().toString())
-                        .param("tagIds", first.toString(), second.toString()).param("quickTagCode", "low-price")
-                        .param("availability", "OPEN").param("sort", "PRICE_ASC").param("page", "2").param("size", "5"))
+                .param("tagIds", first.toString(), second.toString()).param("quickTagCode", "low-price")
+                .param("availability", "OPEN").param("sort", "PRICE_ASC").param("page", "2").param("size", "5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.query.page").value(2))
                 .andExpect(jsonPath("$.totalElements").value(9));
     }
 
     @ParameterizedTest
-    @CsvSource({"size,0", "size,101", "page,-1", "page,501"})
+    @CsvSource({
+            "size,0,每页条数必须在 1 至 100 之间",
+            "size,101,每页条数必须在 1 至 100 之间",
+            "page,-1,页码不能小于 0",
+            "page,501,分页偏移量不能超过 10000"
+    })
     @DisplayName("超出分页边界返回统一校验错误")
-    void rejectsPagination(String parameter, String value) throws Exception {
-        expectProblem(mvc, get(BASE).param(parameter, value), HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED);
+    void rejectsPagination(String parameter, String value, String detail) throws Exception {
+        expectProblem(mvc, get(BASE).param(parameter, value), HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED)
+                .andExpect(jsonPath("$.detail").value(detail));
     }
 
     @ParameterizedTest

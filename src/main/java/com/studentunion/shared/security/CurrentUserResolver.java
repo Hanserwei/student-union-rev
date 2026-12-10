@@ -2,7 +2,6 @@ package com.studentunion.shared.security;
 
 import java.util.EnumSet;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.core.Authentication;
@@ -39,7 +38,7 @@ public final class CurrentUserResolver {
      * @throws AccessDeniedException 已认证主体无法映射为有效的领域用户
      */
     public CurrentUser resolve() {
-        @Nullable Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !trustResolver.isAuthenticated(authentication)) {
             return CurrentUser.guest();
         }
@@ -51,7 +50,7 @@ public final class CurrentUserResolver {
                     .ifPresent(roles::add);
         }
 
-        @Nullable String principalId = authentication.getName();
+        String principalId = authentication.getName();
         if (principalId == null || principalId.isBlank() || roles.isEmpty()) {
             throw new AccessDeniedException("Authenticated principal has no valid domain identity or role");
         }

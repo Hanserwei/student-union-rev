@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.studentunion.auction.infrastructure.admin.AdminAuctionReader;
+import com.studentunion.auction.application.AuctionAudit;
+import com.studentunion.auction.infrastructure.AdminAuctionReader;
 import com.studentunion.shared.export.AdminExportResponses;
 
 @RestController
@@ -28,7 +29,7 @@ class QualificationExportController {
     void exportAuctionQualifications(@RequestParam @Nullable UUID userId, @RequestParam @Nullable UUID auctionId,
             @RequestParam @Nullable String qualificationCode, @RequestParam @Nullable String q,
             HttpServletResponse response) throws IOException {
-        exports.send(response, "auction", "auction-qualifications",
+        exports.send(response, AuctionAudit.MODULE, "auction-qualifications",
                 limit -> reads.exportQualifications(userId, auctionId, qualificationCode, q, limit));
     }
 }

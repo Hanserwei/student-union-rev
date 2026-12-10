@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 
-import com.studentunion.auction.application.admin.AuctionConfiguration;
+import com.studentunion.auction.domain.AuctionConfiguration;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.shared.domain.PublicMediaUrl;
@@ -35,8 +35,8 @@ record AuctionCreation(
         @Nullable AuctionRules rules,
         @NotNull Instant startsAt,
         @NotNull Instant scheduledEndsAt,
-        @Schema(implementation = String.class, allowableValues = {"SCHEDULED", "ACTIVE"}, defaultValue = "SCHEDULED")
-        @Nullable AuctionStatus initialStatus,
+        @Schema(implementation = String.class, allowableValues = {
+                "SCHEDULED", "ACTIVE"}, defaultValue = "SCHEDULED") @Nullable AuctionStatus initialStatus,
         @Nullable Long expectedVersion) {
     AuctionConfiguration configuration() {
         return new AuctionConfiguration(title, itemDescription, rulesText, noticeText,

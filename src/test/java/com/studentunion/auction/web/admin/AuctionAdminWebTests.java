@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.studentunion.auction.application.AuctionAdminService;
 import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
 import com.studentunion.auction.domain.AuctionStatus;
-import com.studentunion.auction.infrastructure.admin.AdminAuctionReader;
+import com.studentunion.auction.infrastructure.AdminAuctionReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -53,9 +53,12 @@ class AuctionAdminWebTests {
             """;
     private static final String VERSION = "{\"expectedVersion\":0}";
     private static final String CANCEL = "{\"reason\":\"人工撤场\",\"expectedVersion\":0}";
-    @Autowired MockMvc mvc;
-    @MockitoBean AdminAuctionReader reads;
-    @MockitoBean AuctionAdminService writes;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    AdminAuctionReader reads;
+    @MockitoBean
+    AuctionAdminService writes;
 
     private static Stream<String> routes() {
         return Stream.of("GET ", "GET /stats", "POST ", "GET /{id}", "PUT /{id}", "DELETE /{id}", "POST /{id}/activate",

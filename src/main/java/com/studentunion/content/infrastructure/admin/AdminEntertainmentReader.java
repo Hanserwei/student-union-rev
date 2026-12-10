@@ -54,14 +54,15 @@ public class AdminEntertainmentReader {
                 """)
                 .param("id", id).query((rs, row) -> {
                     AdminEntertainmentCard card = card(rs);
-                    return new AdminEntertainmentDetail(card.id(), card.cityCode(), card.category(), card.title(), card.summary(),
+                    return new AdminEntertainmentDetail(card.id(), card.cityCode(), card.category(), card.title(),
+                            card.summary(),
                             card.coverUrl(), card.featured(), card.publishStatus(), card.publishedAt(), card.version(),
                             rs.getString("body"), media(id), links(id));
                 }).optional().orElseThrow(() -> new ResourceNotFoundException("娱乐文章不存在"));
     }
 
     private static AdminEntertainmentCard card(ResultSet rs) throws SQLException {
-        @Nullable Timestamp published = rs.getTimestamp("published_at");
+        Timestamp published = rs.getTimestamp("published_at");
         return new AdminEntertainmentCard(rs.getObject("id", UUID.class), rs.getString("city_code"),
                 EntertainmentCategory.valueOf(rs.getString("category")), rs.getString("title"), rs.getString("summary"),
                 rs.getString("cover_url"), rs.getBoolean("featured"),
@@ -79,6 +80,7 @@ public class AdminEntertainmentReader {
                 SELECT media_type, url, thumbnail_url FROM entertainment_media WHERE post_id = :id ORDER BY sort_order
                 """).param("id", id)
                 .query((rs, row) -> new MediaView(EntertainmentMediaType.valueOf(rs.getString("media_type")),
-                        rs.getString("url"), rs.getString("thumbnail_url"))).list();
+                        rs.getString("url"), rs.getString("thumbnail_url")))
+                .list();
     }
 }

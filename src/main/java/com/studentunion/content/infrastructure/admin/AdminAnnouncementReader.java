@@ -53,16 +53,33 @@ public class AdminAnnouncementReader {
                 """)
                 .param("id", id).query((rs, row) -> {
                     AdminAnnouncementCard card = card(rs);
-                    return new AdminAnnouncementDetail(card.id(), card.cityCode(), card.category(), card.title(), card.summary(),
-                            card.thumbnailUrl(), card.sourceName(), card.sourceAvatarUrl(), card.pinned(), card.pinOrder(),
-                            card.publishStatus(), card.publishedAt(), card.version(), rs.getString("body"), rs.getString("cover_url"),
+                    return new AdminAnnouncementDetail(
+                            card.id(),
+                            card.cityCode(),
+                            card.category(),
+
+                            card.title(),
+                            card.summary(),
+                            card.thumbnailUrl(),
+                            card.sourceName(),
+                            card.sourceAvatarUrl(),
+
+                            card.pinned(),
+                            card.pinOrder(),
+                            card.publishStatus(),
+                            card.publishedAt(),
+                            card.version(),
+
+                            rs.getString("body"),
+                            rs.getString("cover_url"),
                             List.of((String[]) rs.getArray("topics").getArray()),
-                            List.of((String[]) rs.getArray("referenced_listing_codes").getArray()), links(id));
+                            List.of((String[]) rs.getArray("referenced_listing_codes").getArray()),
+                            links(id));
                 }).optional().orElseThrow(() -> new ResourceNotFoundException("公告不存在"));
     }
 
     private static AdminAnnouncementCard card(ResultSet rs) throws SQLException {
-        @Nullable Timestamp published = rs.getTimestamp("published_at");
+        Timestamp published = rs.getTimestamp("published_at");
         return new AdminAnnouncementCard(rs.getObject("id", UUID.class), rs.getString("city_code"),
                 AnnouncementCategory.valueOf(rs.getString("category")), rs.getString("title"), rs.getString("summary"),
                 rs.getString("thumbnail_url"), rs.getString("source_name"), rs.getString("source_avatar_url"),

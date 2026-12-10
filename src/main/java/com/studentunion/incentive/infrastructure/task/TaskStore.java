@@ -7,7 +7,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -89,7 +88,7 @@ public class TaskStore {
     }
 
     private static TaskView view(ResultSet rs) throws SQLException {
-        @Nullable Timestamp claimed = rs.getTimestamp("claimed_at");
+        Timestamp claimed = rs.getTimestamp("claimed_at");
         return new TaskView(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("title"),
                 rs.getString("description"), rs.getInt("target_value"), rs.getLong("reward_points"),
                 rs.getLong("reward_reputation"), rs.getInt("current_value"), TaskStatus.valueOf(rs.getString("status")),

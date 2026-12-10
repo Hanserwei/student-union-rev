@@ -1,4 +1,4 @@
-package com.studentunion.auction.infrastructure.admin;
+package com.studentunion.auction.infrastructure;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
@@ -68,39 +67,43 @@ public class AdminAuctionReader {
         if (from != null && to != null && !from.isBefore(to)) {
             throw new BusinessException("查询截止时间须晚于起点");
         }
-        String where = " FROM auction_session WHERE true";
+        StringBuilder where = new StringBuilder("FROM auction_session WHERE true");
         Map<String, Object> args = new HashMap<>();
         if (status != null) {
-            where += " AND status=:status";
+            where.append(" AND status = :status");
             args.put("status", status.name());
         }
         if (from != null) {
-            where += " AND created_at>=:start";
+            where.append(" AND created_at >= :start");
             args.put("start", Timestamp.from(from));
         }
         if (to != null) {
-            where += " AND created_at<:end";
+            where.append(" AND created_at < :end");
             args.put("end", Timestamp.from(to));
         }
-        return page("id,title,status,starts_at,scheduled_ends_at,effective_ends_at,highest_bid_amount,bid_count,version,created_at",
-                where, "created_at DESC,id DESC", args, page, (rs, i) -> summary(rs));
+        JdbcListQuery query = new JdbcListQuery(where.toString(), "created_at DESC, id DESC",
+                sql -> jdbc.sql(sql).params(args));
+        return query.readPage("""
+                id, title, status, starts_at, scheduled_ends_at, effective_ends_at,
+                highest_bid_amount, bid_count, version, created_at
+                """, page, (rs, row) -> summary(rs));
     }
 
     /** 返回配置、实际终态和各类持仓汇总，已取消的场次没有中标资格。 */
     public AdminAuctionDetail detail(UUID auctionId) {
         return jdbc.sql("""
-                SELECT s.*, h.held_count,h.held_points_total,h.refunded_count,
-                       q.id AS qualification_id,q.auction_id,q.user_id,q.qualification_code,q.qualification_name,q.granted_at,
-                       m.username,m.display_name
+                SELECT s.*, h.held_count, h.held_points_total, h.refunded_count,
+                       q.id AS qualification_id, q.auction_id, q.user_id, q.qualification_code, q.qualification_name, q.granted_at,
+                       m.username, m.display_name
                 FROM auction_session s
                 CROSS JOIN LATERAL (
-                    SELECT count(*) FILTER (WHERE settlement_state='HELD') AS held_count,
-                           coalesce(sum(frozen_points),0) AS held_points_total,
-                           count(*) FILTER (WHERE settlement_state='REFUNDED') AS refunded_count
-                    FROM auction_participant_hold WHERE auction_id=s.id
-                ) h LEFT JOIN auction_qualification q ON q.auction_id=s.id
-                LEFT JOIN %s m ON m.user_id=q.user_id
-                WHERE s.id=?
+                    SELECT count(*) FILTER (WHERE settlement_state = 'HELD') AS held_count,
+                           coalesce(sum(frozen_points), 0) AS held_points_total,
+                           count(*) FILTER (WHERE settlement_state = 'REFUNDED') AS refunded_count
+                    FROM auction_participant_hold WHERE auction_id = s.id
+                ) h LEFT JOIN auction_qualification q ON q.auction_id = s.id
+                LEFT JOIN %s m ON m.user_id = q.user_id
+                WHERE s.id = ?
                 """.formatted(AdminMemberDirectory.VIEW)).param(auctionId).query((rs, i) -> detailRow(rs)).optional()
                 .orElseThrow(() -> new ResourceNotFoundException("找不到拍卖场次"));
     }
@@ -108,21 +111,27 @@ public class AdminAuctionReader {
     /** 全量出价按金额倒序分页，同一场内金额唯一。公开资料在当前页内批量回填。 */
     public PageResult<AdminAuctionBid> bids(UUID auctionId, PageQuery page) {
         requireSession(auctionId);
-        PageResult<RawBid> rows = page("id,bidder_user_id,bid_amount,incremental_freeze_amount,triggered_extension_seconds,placed_at",
-                " FROM auction_bid WHERE auction_id=:id", "bid_amount DESC", Map.of("id", auctionId), page,
+        JdbcListQuery query = new JdbcListQuery("FROM auction_bid WHERE auction_id = :id", "bid_amount DESC",
+                sql -> jdbc.sql(sql).param("id", auctionId));
+        PageResult<RawBid> rows = query.readPage("""
+                id, bidder_user_id, bid_amount, incremental_freeze_amount, triggered_extension_seconds, placed_at
+                """, page,
                 (rs, i) -> new RawBid(rs.getObject("id", UUID.class), rs.getObject("bidder_user_id", UUID.class),
                         rs.getLong("bid_amount"), rs.getLong("incremental_freeze_amount"),
                         rs.getInt("triggered_extension_seconds"), rs.getTimestamp("placed_at").toInstant()));
-        Map<UUID, PublicAuthorSummary> people = profiles.findPublicAuthors(rows.items().stream().map(RawBid::userId).distinct().toList());
-        List<AdminAuctionBid> items = rows.items().stream().map(bid -> bid.withProfile(people.get(bid.userId()))).toList();
+        Map<UUID, PublicAuthorSummary> people = profiles
+                .findPublicAuthors(rows.items().stream().map(RawBid::userId).distinct().toList());
+        List<AdminAuctionBid> items = rows.items().stream().map(bid -> bid.withProfile(people.get(bid.userId())))
+                .toList();
         return new PageResult<>(items, page, rows.totalElements());
     }
 
     /** 按会员稳定顺序返回当前持仓与关闭时刻，场次不存在返回 404。 */
     public PageResult<AdminAuctionHold> holds(UUID auctionId, PageQuery page) {
         requireSession(auctionId);
-        return page("user_id,highest_bid_amount,frozen_points,settlement_state,settled_at",
-                " FROM auction_participant_hold WHERE auction_id=:id", "user_id", Map.of("id", auctionId), page,
+        JdbcListQuery query = new JdbcListQuery("FROM auction_participant_hold WHERE auction_id = :id", "user_id",
+                sql -> jdbc.sql(sql).param("id", auctionId));
+        return query.readPage("user_id, highest_bid_amount, frozen_points, settlement_state, settled_at", page,
                 (rs, i) -> new AdminAuctionHold(rs.getObject("user_id", UUID.class), rs.getLong("highest_bid_amount"),
                         rs.getLong("frozen_points"), rs.getString("settlement_state"), nullableTime(rs, "settled_at")));
     }
@@ -133,8 +142,8 @@ public class AdminAuctionReader {
         JdbcListQuery query = qualificationQuery(userId, auctionId, qualificationCode, q);
         long total = query.count();
         List<AuctionQualificationEntry> rows = query.page("""
-                aq.id AS qualification_id,aq.auction_id,aq.user_id,aq.qualification_code,aq.qualification_name,
-                aq.granted_at,s.title,m.username,m.display_name
+                aq.id AS qualification_id, aq.auction_id, aq.user_id, aq.qualification_code, aq.qualification_name,
+                aq.granted_at, s.title, m.username, m.display_name
                 """, page).query((rs, i) -> qualification(rs)).list();
         return new PageResult<>(rows, page, total);
     }
@@ -150,45 +159,38 @@ public class AdminAuctionReader {
 
     private JdbcListQuery qualificationQuery(@Nullable UUID userId, @Nullable UUID auctionId,
             @Nullable String qualificationCode, @Nullable String q) {
-        String where = """
-                 FROM auction_qualification aq JOIN auction_session s ON s.id=aq.auction_id
-                 JOIN %s m ON m.user_id=aq.user_id WHERE true
-                """.formatted(AdminMemberDirectory.VIEW);
+        StringBuilder where = new StringBuilder("""
+                 FROM auction_qualification aq JOIN auction_session s ON s.id = aq.auction_id
+                 JOIN %s m ON m.user_id = aq.user_id WHERE true
+                """.formatted(AdminMemberDirectory.VIEW));
         Map<String, Object> args = new HashMap<>();
         if (userId != null) {
-            where += " AND aq.user_id=:user";
+            where.append(" AND aq.user_id = :user");
             args.put("user", userId);
         }
         if (auctionId != null) {
-            where += " AND aq.auction_id=:auction";
+            where.append(" AND aq.auction_id = :auction");
             args.put("auction", auctionId);
         }
         if (qualificationCode != null) {
-            where += " AND qualification_code=:code";
+            where.append(" AND qualification_code = :code");
             args.put("code", qualificationCode);
         }
         if (q != null && !q.isBlank()) {
-            where += """
-                     AND (strpos(lower(m.username),lower(:q))>0 OR strpos(lower(m.display_name),lower(:q))>0
-                          OR strpos(lower(s.title),lower(:q))>0)
-                    """;
+            where.append("""
+                     AND (strpos(lower(m.username), lower(:q)) > 0 OR strpos(lower(m.display_name), lower(:q)) > 0
+                          OR strpos(lower(s.title), lower(:q)) > 0)
+                    """);
             args.put("q", q.strip());
         }
-        return new JdbcListQuery(where, "aq.granted_at DESC,aq.id DESC", sql -> jdbc.sql(sql).params(args));
+        return new JdbcListQuery(where.toString(), "aq.granted_at DESC, aq.id DESC", sql -> jdbc.sql(sql).params(args));
     }
 
     private void requireSession(UUID id) {
-        if (!jdbc.sql("SELECT EXISTS(SELECT 1 FROM auction_session WHERE id=?)").param(id).query(Boolean.class).single()) {
+        if (!jdbc.sql("SELECT EXISTS(SELECT 1 FROM auction_session WHERE id = ?)").param(id).query(Boolean.class)
+                .single()) {
             throw new ResourceNotFoundException("找不到拍卖场次");
         }
-    }
-
-    private <T> PageResult<T> page(String columns, String from, String order, Map<String, ?> args,
-            PageQuery page, RowMapper<T> mapper) {
-        long total = jdbc.sql("SELECT count(*)" + from).params(args).query(Long.class).single();
-        List<T> rows = jdbc.sql("SELECT " + columns + from + " ORDER BY " + order + " LIMIT :size OFFSET :offset")
-                .params(args).param("size", page.size()).param("offset", page.offset()).query(mapper).list();
-        return new PageResult<>(rows, page, total);
     }
 
     private static AdminAuctionSummary summary(ResultSet rs) throws SQLException {
@@ -206,19 +208,45 @@ public class AdminAuctionReader {
                 rs.getInt("max_total_extension_seconds"), rs.getString("reward_qualification_code"),
                 rs.getString("reward_qualification_name"));
         AuctionQualificationEntry granted = rs.getObject("qualification_id") == null ? null : qualification(rs);
-        return new AdminAuctionDetail(summary.auctionId(), summary.title(), rs.getString("item_description"),
-                rs.getString("rules_text"), rs.getString("notice_text"), rs.getString("cover_url"), rules,
-                summary.status(), summary.startsAt(), summary.scheduledEndsAt(), summary.effectiveEndsAt(),
-                rs.getInt("total_extended_seconds"), summary.highestBidAmount(), rs.getObject("highest_bidder_user_id", UUID.class),
-                summary.bidCount(), nullableTime(rs, "settled_at"), summary.version(), summary.createdAt(),
-                rs.getTimestamp("modified_at").toInstant(), rs.getLong("held_count"), rs.getBigDecimal("held_points_total").toBigIntegerExact(),
-                rs.getLong("refunded_count"), rs.getObject("user_id", UUID.class), granted);
+        return new AdminAuctionDetail(
+                summary.auctionId(),
+                summary.title(),
+                rs.getString("item_description"),
+                rs.getString("rules_text"),
+                rs.getString("notice_text"),
+                rs.getString("cover_url"),
+                rules,
+
+                summary.status(),
+                summary.startsAt(),
+                summary.scheduledEndsAt(),
+                summary.effectiveEndsAt(),
+                rs.getInt("total_extended_seconds"),
+
+                summary.highestBidAmount(),
+                rs.getObject("highest_bidder_user_id", UUID.class),
+                summary.bidCount(),
+                nullableTime(rs, "settled_at"),
+
+                summary.version(),
+                summary.createdAt(),
+                rs.getTimestamp("modified_at").toInstant(),
+
+                rs.getLong("held_count"),
+                rs.getBigDecimal("held_points_total").toBigIntegerExact(),
+                rs.getLong("refunded_count"),
+
+                rs.getObject("user_id", UUID.class),
+                granted);
     }
 
     private static AuctionQualificationEntry qualification(ResultSet rs) throws SQLException {
-        return new AuctionQualificationEntry(rs.getObject("qualification_id", UUID.class), rs.getObject("auction_id", UUID.class),
-                rs.getObject("user_id", UUID.class), rs.getString("qualification_code"), rs.getString("qualification_name"),
-                rs.getString("title"), rs.getString("username"), rs.getString("display_name"), rs.getTimestamp("granted_at").toInstant());
+        return new AuctionQualificationEntry(rs.getObject("qualification_id", UUID.class),
+                rs.getObject("auction_id", UUID.class),
+                rs.getObject("user_id", UUID.class), rs.getString("qualification_code"),
+                rs.getString("qualification_name"),
+                rs.getString("title"), rs.getString("username"), rs.getString("display_name"),
+                rs.getTimestamp("granted_at").toInstant());
     }
 
     private static @Nullable Instant nullableTime(ResultSet rs, String column) throws SQLException {

@@ -34,7 +34,7 @@ public class AuctionDetailReader {
 
     /** 按场内唯一出价金额分页，取额外一行判断是否还有下一页。 */
     public BidPage bids(UUID auctionId, @Nullable Long beforeAmount, int limit) {
-        String query = "SELECT bidder_user_id,bid_amount,placed_at FROM auction_bid WHERE auction_id=:auctionId";
+        String query = "SELECT bidder_user_id, bid_amount, placed_at FROM auction_bid WHERE auction_id = :auctionId";
         if (beforeAmount != null) {
             query += " AND bid_amount < :beforeAmount";
         }
@@ -47,8 +47,10 @@ public class AuctionDetailReader {
                 rs.getLong("bid_amount"), rs.getTimestamp("placed_at").toInstant())).list();
         boolean hasNext = rows.size() > limit;
         List<RawBid> page = hasNext ? rows.subList(0, limit) : rows;
-        Map<UUID, PublicAuthorSummary> people = profiles.findPublicAuthors(page.stream().map(RawBid::userId).distinct().toList());
-        List<BidEntry> entries = page.stream().map(b -> new BidEntry(publicBidder(people.get(b.userId())), b.amount(), b.at())).toList();
+        Map<UUID, PublicAuthorSummary> people = profiles
+                .findPublicAuthors(page.stream().map(RawBid::userId).distinct().toList());
+        List<BidEntry> entries = page.stream()
+                .map(b -> new BidEntry(publicBidder(people.get(b.userId())), b.amount(), b.at())).toList();
         return new BidPage(entries, hasNext ? page.getLast().amount() : null);
     }
 
@@ -58,9 +60,10 @@ public class AuctionDetailReader {
             return null;
         }
         Optional<Qualification> qualification = jdbc.sql("""
-                SELECT qualification_code,qualification_name,granted_at FROM auction_qualification WHERE auction_id=? AND user_id=?
+                SELECT qualification_code, qualification_name, granted_at FROM auction_qualification WHERE auction_id = ? AND user_id = ?
                 """).params(auctionId, winnerId).query((rs, row) -> AuctionBrowseReader.qualification(rs)).optional();
-        return qualification.map(q -> new AuctionWinner(publicBidder(profiles.findPublicAuthor(winnerId).orElse(null)), q))
+        return qualification
+                .map(q -> new AuctionWinner(publicBidder(profiles.findPublicAuthor(winnerId).orElse(null)), q))
                 .orElse(null);
     }
 
@@ -69,8 +72,9 @@ public class AuctionDetailReader {
         UUID userId = standing.userId();
         boolean bound = profiles.findPublicAuthor(userId).map(PublicAuthorSummary::telegramBound).orElse(false);
         Optional<MyHold> hold = jdbc.sql("""
-                SELECT highest_bid_amount,frozen_points FROM auction_participant_hold WHERE auction_id=? AND user_id=?
-                """).params(session.id(), userId).query((rs, row) -> new MyHold(rs.getLong(1), rs.getLong(2))).optional();
+                SELECT highest_bid_amount, frozen_points FROM auction_participant_hold WHERE auction_id = ? AND user_id = ?
+                """).params(session.id(), userId).query((rs, row) -> new MyHold(rs.getLong(1), rs.getLong(2)))
+                .optional();
         long frozen = hold.map(MyHold::frozen).orElse(0L);
         Long minimum = session.minNextBidAmount();
         String reason = session.closedReason(now);
@@ -83,10 +87,18 @@ public class AuctionDetailReader {
 
     private static @Nullable String personalRestriction(boolean bound, PointsStanding standing,
             @Nullable Long minimum, long frozen) {
-        if (!bound) { return "参与竞拍需要绑定 Telegram"; }
-        if (standing.reputationScore() <= 0) { return "参与竞拍需要正信誉值"; }
-        if (minimum == null) { return "出价已达到上限"; }
-        if (standing.availablePoints() < minimum - frozen) { return "可用积分不足"; }
+        if (!bound) {
+            return "参与竞拍需要绑定 Telegram";
+        }
+        if (standing.reputationScore() <= 0) {
+            return "参与竞拍需要正信誉值";
+        }
+        if (minimum == null) {
+            return "出价已达到上限";
+        }
+        if (standing.availablePoints() < minimum - frozen) {
+            return "可用积分不足";
+        }
         return null;
     }
 
@@ -94,7 +106,8 @@ public class AuctionDetailReader {
         if (profile == null) {
             return new PublicBidder("会员", null);
         }
-        return new PublicBidder(profile.maskedDisplayName(), profile.avatarUrl() == null ? null : profile.avatarUrl().value());
+        return new PublicBidder(profile.maskedDisplayName(),
+                profile.avatarUrl() == null ? null : profile.avatarUrl().value());
     }
 
     /**

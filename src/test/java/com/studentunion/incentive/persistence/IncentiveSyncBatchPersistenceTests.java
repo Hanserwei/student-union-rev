@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.incentive.application.IncentiveAudit;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,7 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("发言、日结及任务进度的逐项事务")
 class IncentiveSyncBatchPersistenceTests extends IncentiveBatchHttp {
     private static final String SPEECH = ADMIN + "incentives/speech-samples/batch";
-    @Autowired Clock clock;
+    @Autowired
+    Clock clock;
 
     @Test
     @DisplayName("乱序补录保留最新快照，无绑定及停用账号跳过，另一统计日的有效观测仍写入")
@@ -38,7 +41,8 @@ class IncentiveSyncBatchPersistenceTests extends IncentiveBatchHttp {
 
         assertThat(jdbc.sql("SELECT message_count FROM speech_daily_stat WHERE user_id=? ORDER BY stat_date")
                 .param(eligible).query(Integer.class).list()).containsExactly(80, 17);
-        assertThat(jdbc.sql("SELECT count(*) FROM speech_daily_stat WHERE user_id<>?").param(eligible).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM speech_daily_stat WHERE user_id<>?").param(eligible)
+                .query(Integer.class).single()).isZero();
     }
 
     @Test
@@ -52,7 +56,8 @@ class IncentiveSyncBatchPersistenceTests extends IncentiveBatchHttp {
         request.putArray("items").addObject().put("userId", disabled.toString()).put("observedValue", 10);
         request.withArray("items").addObject().put("userId", owner.toString()).put("observedValue", 5);
 
-        write(put(path), request).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].errorCode").value("RESOURCE_NOT_FOUND"))
+        write(put(path), request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].errorCode").value("RESOURCE_NOT_FOUND"))
                 .andExpect(jsonPath("$.items[1].status").value("SUCCEEDED"));
         request.putArray("items").addObject().put("userId", owner.toString()).put("observedValue", 1);
         write(put(path), request).andExpect(status().isOk());
@@ -73,11 +78,14 @@ class IncentiveSyncBatchPersistenceTests extends IncentiveBatchHttp {
 
         batch(path, request).andExpect(status().isOk()).andExpect(jsonPath("$.succeededCount").value(1));
         batch(path, request).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(closed.toString()))
-                .andExpect(jsonPath("$.items[0].status").value("SUCCEEDED")).andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"));
+                .andExpect(jsonPath("$.items[0].status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.items[1].errorCode").value("CONFLICT"));
 
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action='RANKING_SETTLED' AND target_id=?")
-                .param(closed.toString()).query(Integer.class).single()).isOne();
-        assertThat(jdbc.sql("SELECT count(*) FROM speech_settlement_day WHERE stat_date=?").param(today).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action=? AND target_id=?")
+                .params(IncentiveAudit.RANKING_SETTLED.code(), closed.toString()).query(Integer.class).single())
+                .isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM speech_settlement_day WHERE stat_date=?").param(today)
+                .query(Integer.class).single()).isZero();
     }
 
     private UUID bind(long telegramId, boolean active) {
@@ -90,7 +98,8 @@ class IncentiveSyncBatchPersistenceTests extends IncentiveBatchHttp {
     }
 
     private ObjectNode sample(long telegramId, String date, int count, String time) {
-        return json.createObjectNode().put("telegramUserId", telegramId).put("statDate", date).put("messageCount", count)
+        return json.createObjectNode().put("telegramUserId", telegramId).put("statDate", date)
+                .put("messageCount", count)
                 .put("sampledAt", date + "T" + time + "Z");
     }
 }

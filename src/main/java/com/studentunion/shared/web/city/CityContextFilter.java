@@ -25,10 +25,10 @@ final class CityContextFilter extends OncePerRequestFilter {
 
     private static final PathPatternRequestMatcher ADMIN = PathPatternRequestMatcher.pathPattern("/api/v1/admin/**");
 
-    private static final PathPatternRequestMatcher REVIEW_CITIES =
-            PathPatternRequestMatcher.pathPattern("/api/v1/review/cities/**");
-    private static final PathPatternRequestMatcher PUBLIC_MEDIA =
-            PathPatternRequestMatcher.pathPattern(PublicMediaUrl.LOCAL_ROUTE);
+    private static final PathPatternRequestMatcher REVIEW_CITIES = PathPatternRequestMatcher
+            .pathPattern("/api/v1/review/cities/**");
+    private static final PathPatternRequestMatcher PUBLIC_MEDIA = PathPatternRequestMatcher
+            .pathPattern(PublicMediaUrl.LOCAL_ROUTE);
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -58,7 +58,7 @@ final class CityContextFilter extends OncePerRequestFilter {
             city = resolver.resolve(request);
         } catch (IllegalArgumentException exception) {
             problems.write(response, problems.create(request, HttpStatus.BAD_REQUEST, ErrorCode.INVALID_CITY_CODE,
-                    "X-City-Code must contain 1 to 16 lowercase ASCII letters or digits."));
+                    "X-City-Code 必须由 1 至 16 个小写 ASCII 字母或数字组成"));
             return;
         }
         CityContextHolder.set(city);

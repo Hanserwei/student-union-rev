@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.media.application.MediaAudit;
 import com.studentunion.media.application.admin.view.MediaJobStatus;
 import com.studentunion.media.application.admin.view.MediaJobSummary;
 import com.studentunion.media.infrastructure.MediaProcessingQueue;
@@ -42,11 +43,12 @@ public class MediaJobRetryService {
     public MediaJobSummary retry(UUID jobId, String reason, CurrentUser actor) {
         MediaJobSummary job = reader.lockJob(jobId);
         Instant now = clock.instant();
-        if (job.status() != MediaJobStatus.FAILED || job.purgedAt() != null || !now.isBefore(job.retentionExpiresAt())) {
+        if (job.status() != MediaJobStatus.FAILED || job.purgedAt() != null
+                || !now.isBefore(job.retentionExpiresAt())) {
             throw new ConflictException("仅可重试仍在保留期内且尚未销毁的失败任务");
         }
         queue.requeue(job.jobId(), job.assetId(), now);
-        audit.record(actor, "media", "MEDIA_JOB_RETRIED", "MEDIA_PROCESSING_JOB", jobId.toString(),
+        audit.record(actor, MediaAudit.MEDIA_JOB_RETRIED, jobId.toString(),
                 new CityCode(job.cityCode()), reason, Map.of("jobId", jobId, "jobStatus", MediaJobStatus.PENDING));
         return reader.job(jobId);
     }

@@ -27,6 +27,7 @@ import com.studentunion.report.application.view.ReviewQueueItem;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.jdbc.JdbcListQuery;
 
 /** 审核与运营工作台投影；报告、总数与档案标识从同一快照读取。 */
 @Repository
@@ -66,13 +67,13 @@ public class ReviewQueueReader {
             scope.append(" AND (evidence_count > 0) = :hasEvidence");
             params.put("hasEvidence", filter.hasEvidence());
         }
-        long total = jdbc.sql("SELECT count(*)" + scope).params(params).query(Long.class).single();
-        List<ReportWorkbenchRow> rows = jdbc.sql("""
-                SELECT id AS report_id, listing_id, left(experience_text, 120) AS excerpt, evidence_count,
-                       created_at, published_at, review_status, compliance_status, pinned, version, anonymous,
-                       author_user_id IS NULL AS guest_submission
-                """ + scope + " ORDER BY " + order + " LIMIT :size OFFSET :offset")
-                .params(params).param("size", page.size()).param("offset", page.offset()).query(ReportWorkbenchRow.class).list();
+        JdbcListQuery query = new JdbcListQuery(scope.toString(), order, sql -> jdbc.sql(sql).params(params));
+        long total = query.count();
+        List<ReportWorkbenchRow> rows = query.page("""
+                id AS report_id, listing_id, left(experience_text, 120) AS excerpt, evidence_count,
+                created_at, published_at, review_status, compliance_status, pinned, version, anonymous,
+                author_user_id IS NULL AS guest_submission
+                """, page).query(ReportWorkbenchRow.class).list();
         Map<UUID, ListingIdentitySummary> identities = listings.findIdentities(
                 rows.stream().map(ReportWorkbenchRow::listingId).distinct().toList());
         List<T> items = rows.stream().map(row -> project.apply(row,
@@ -91,15 +92,15 @@ public class ReviewQueueReader {
     public AdminReportStats stats(@Nullable CityCode city) {
         Instant start = clock.instant().truncatedTo(ChronoUnit.DAYS);
         return jdbc.sql("""
-                SELECT count(*) FILTER (WHERE review_status='PENDING_REVIEW') AS pending_count,
-                       count(*) FILTER (WHERE review_status='PENDING_REVIEW' AND evidence_count > 0) AS pending_with_evidence_count,
-                       count(*) FILTER (WHERE review_status='APPROVED') AS approved_count,
-                       (SELECT count(*) FROM report_review_event e JOIN report r ON r.id=e.report_id
-                         WHERE (CAST(:city AS text) IS NULL OR r.city_code=:city) AND e.decision='APPROVE'
-                           AND e.occurred_at>=:start AND e.occurred_at<:end) AS approved_today_count,
-                       count(*) FILTER (WHERE review_status='REJECTED') AS rejected_count,
-                       count(*) FILTER (WHERE compliance_status='REVOKED') AS revoked_count
-                  FROM report WHERE CAST(:city AS text) IS NULL OR city_code=:city
+                SELECT count(*) FILTER (WHERE review_status = 'PENDING_REVIEW') AS pending_count,
+                       count(*) FILTER (WHERE review_status = 'PENDING_REVIEW' AND evidence_count > 0) AS pending_with_evidence_count,
+                       count(*) FILTER (WHERE review_status = 'APPROVED') AS approved_count,
+                       (SELECT count(*) FROM report_review_event e JOIN report r ON r.id = e.report_id
+                         WHERE (CAST(:city AS text) IS NULL OR r.city_code = :city) AND e.decision = 'APPROVE'
+                           AND e.occurred_at >= :start AND e.occurred_at < :end) AS approved_today_count,
+                       count(*) FILTER (WHERE review_status = 'REJECTED') AS rejected_count,
+                       count(*) FILTER (WHERE compliance_status = 'REVOKED') AS revoked_count
+                  FROM report WHERE CAST(:city AS text) IS NULL OR city_code = :city
                 """).param("city", city == null ? null : city.value()).param("start", Timestamp.from(start))
                 .param("end", Timestamp.from(start.plus(1, ChronoUnit.DAYS))).query(AdminReportStats.class).single();
     }
@@ -109,8 +110,8 @@ public class ReviewQueueReader {
         return jdbc.sql("""
                 SELECT e.id AS event_id, e.reviewer_user_id, e.decision, e.compliance_verified, e.evidence_verified,
                        e.authorized_media_bonus, e.reason, e.occurred_at
-                  FROM report_review_event e JOIN report r ON r.id=e.report_id
-                 WHERE r.city_code=:city AND r.id=:id ORDER BY e.occurred_at, e.id
+                  FROM report_review_event e JOIN report r ON r.id = e.report_id
+                 WHERE r.city_code = :city AND r.id = :id ORDER BY e.occurred_at, e.id
                 """).param("city", city.value()).param("id", id).query(ReviewEventView.class).list();
     }
 }

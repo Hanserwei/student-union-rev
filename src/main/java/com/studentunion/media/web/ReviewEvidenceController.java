@@ -27,9 +27,9 @@ class ReviewEvidenceController {
     private final MediaProperties limits;
 
     ReviewEvidenceController(ReviewEvidenceUploads uploads, CurrentUserResolver actors, MediaProperties limits) {
-        this.limits = limits;
         this.uploads = uploads;
         this.actors = actors;
+        this.limits = limits;
     }
 
     @PostMapping(value = "/api/v1/public/media/review-evidences", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

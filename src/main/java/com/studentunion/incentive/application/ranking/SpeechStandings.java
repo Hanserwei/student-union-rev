@@ -39,17 +39,18 @@ class SpeechStandings {
      */
     LiveRankSelection select(LocalDate date, int limit, @Nullable UUID member) {
         List<RankedSpeaker> leaders = new ArrayList<>();
-        @Nullable RankedSpeaker mine = null;
-        @Nullable SpeechCount cursor = null;
+        RankedSpeaker mine = null;
+        SpeechCount cursor = null;
         int eligible = 0;
         while (leaders.size() < limit || (member != null && mine == null)) {
             List<SpeechCount> batch = store.candidates(date, cursor, PROFILE_BATCH);
             if (batch.isEmpty()) {
                 break;
             }
-            Map<UUID, PublicAuthorSummary> authors = profiles.findPublicAuthors(batch.stream().map(SpeechCount::userId).toList());
+            Map<UUID, PublicAuthorSummary> authors = profiles
+                    .findPublicAuthors(batch.stream().map(SpeechCount::userId).toList());
             for (SpeechCount count : batch) {
-                @Nullable PublicAuthorSummary author = authors.get(count.userId());
+                PublicAuthorSummary author = authors.get(count.userId());
                 if (author != null && author.telegramBound()) {
                     var speaker = new RankedSpeaker(author, ++eligible, count.messageCount());
                     if (leaders.size() < limit) {
@@ -70,7 +71,8 @@ class SpeechStandings {
 
     /** 历史榜固定结算名次；停用或解绑后的账号不再公开展示，也不会触发重新排位。 */
     List<RankedSpeaker> visibleFinalists(List<SpeechRank> finalists) {
-        Map<UUID, PublicAuthorSummary> authors = profiles.findPublicAuthors(finalists.stream().map(SpeechRank::userId).toList());
+        Map<UUID, PublicAuthorSummary> authors = profiles
+                .findPublicAuthors(finalists.stream().map(SpeechRank::userId).toList());
         List<RankedSpeaker> visible = new ArrayList<>();
         for (SpeechRank rank : finalists) {
             PublicAuthorSummary author = authors.get(rank.userId());

@@ -40,10 +40,12 @@ public record PersonalReportRow(
         Instant created,
         @Nullable Instant published) {
     static PersonalReportRow read(ResultSet rs) throws SQLException {
-        @Nullable Timestamp published = rs.getTimestamp("published_at");
+        Timestamp published = rs.getTimestamp("published_at");
         return new PersonalReportRow(rs.getObject("id", UUID.class), rs.getObject("listing_id", UUID.class),
-                rs.getInt("value_rating"), rs.getInt("recommendation_rating"), rs.getString("excerpt"), rs.getBoolean("anonymous"),
-                rs.getInt("evidence_count"), ReviewStatus.valueOf(rs.getString("review_status")), rs.getString("feedback"),
+                rs.getInt("value_rating"), rs.getInt("recommendation_rating"), rs.getString("excerpt"),
+                rs.getBoolean("anonymous"),
+                rs.getInt("evidence_count"), ReviewStatus.valueOf(rs.getString("review_status")),
+                rs.getString("feedback"),
                 rs.getTimestamp("created_at").toInstant(), published == null ? null : published.toInstant());
     }
 

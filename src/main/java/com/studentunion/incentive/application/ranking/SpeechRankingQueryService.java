@@ -10,7 +10,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +32,8 @@ public class SpeechRankingQueryService {
     private final UserProfileLookup profiles;
     private final Clock clock;
 
-    SpeechRankingQueryService(SpeechRankingStore store, SpeechStandings standings, UserProfileLookup profiles, Clock clock) {
+    SpeechRankingQueryService(SpeechRankingStore store, SpeechStandings standings, UserProfileLookup profiles,
+            Clock clock) {
         this.store = store;
         this.standings = standings;
         this.profiles = profiles;
@@ -45,8 +45,9 @@ public class SpeechRankingQueryService {
         LocalDate today = LocalDate.now(clock);
         Map<LocalDate, SpeechRank> history = store.history(userId, today.minusDays(6), today).stream()
                 .collect(Collectors.toMap(SpeechRank::statDate, Function.identity()));
-        @Nullable RankedSpeaker current = store.hasStat(today, userId) && bound(userId)
-                ? standings.select(today, 0, userId).member() : null;
+        RankedSpeaker current = store.hasStat(today, userId) && bound(userId)
+                ? standings.select(today, 0, userId).member()
+                : null;
         List<DailyRankingView> week = new ArrayList<>();
         week.add(new DailyRankingView(today, current == null ? null : current.rankPosition(),
                 current == null ? 0 : current.messageCount(), 0, "UNSETTLED"));
@@ -72,12 +73,14 @@ public class SpeechRankingQueryService {
         boolean bound = bound(userId);
         if (store.isClosed(date)) {
             List<RankedSpeaker> top = standings.visibleFinalists(store.topTen(date));
-            @Nullable Integer rank = bound ? store.history(userId, date, date.plusDays(1)).stream()
-                    .findFirst().map(SpeechRank::rankPosition).orElse(null) : null;
+            Integer rank = bound
+                    ? store.history(userId, date, date.plusDays(1)).stream()
+                            .findFirst().map(SpeechRank::rankPosition).orElse(null)
+                    : null;
             return new LeaderboardView(date, top.stream().map(RankedSpeaker::display).toList(), bound, rank, FREQUENCY);
         }
 
-        @Nullable UUID participatingMember = bound && store.hasStat(date, userId) ? userId : null;
+        UUID participatingMember = bound && store.hasStat(date, userId) ? userId : null;
         LiveRankSelection ranks = standings.select(date, 10, participatingMember);
         return new LeaderboardView(date, ranks.leaders().stream().map(RankedSpeaker::display).toList(),
                 bound, ranks.member() == null ? null : ranks.member().rankPosition(), FREQUENCY);

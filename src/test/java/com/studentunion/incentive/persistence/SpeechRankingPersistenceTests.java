@@ -28,17 +28,18 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.incentive.PointsAccountPort;
+import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.application.IncentiveSyncService;
-import com.studentunion.incentive.application.ranking.view.DailyRankingView;
-import com.studentunion.incentive.application.ranking.view.LeaderboardView;
+import com.studentunion.incentive.application.ranking.RankingAdminService;
 import com.studentunion.incentive.application.ranking.SpeechRankingQueryService;
 import com.studentunion.incentive.application.ranking.SpeechRankingService;
-import com.studentunion.incentive.application.ranking.RankingAdminService;
 import com.studentunion.incentive.application.ranking.view.AdminRankingDay;
+import com.studentunion.incentive.application.ranking.view.DailyRankingView;
+import com.studentunion.incentive.application.ranking.view.LeaderboardView;
 import com.studentunion.incentive.application.ranking.view.RankingSettlement;
 import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ConflictException;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,17 +53,25 @@ import static org.mockito.Mockito.when;
 @DisplayName("发言统计、榜单及积分流水的一致性")
 class SpeechRankingPersistenceTests {
 
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
     private static final Instant NOW = Instant.parse("2026-01-10T10:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2026, 1, 10);
-    @Autowired RankingAdminService admin;
-    @Autowired SpeechRankingService ranking;
-    @Autowired IncentiveSyncService sync;
-    @Autowired SpeechRankingQueryService queries;
-    @Autowired PointsAccountPort accounts;
-    @Autowired JdbcClient jdbc;
-    @MockitoBean Clock clock;
+    @Autowired
+    RankingAdminService admin;
+    @Autowired
+    SpeechRankingService ranking;
+    @Autowired
+    IncentiveSyncService sync;
+    @Autowired
+    SpeechRankingQueryService queries;
+    @Autowired
+    PointsAccountPort accounts;
+    @Autowired
+    JdbcClient jdbc;
+    @MockitoBean
+    Clock clock;
 
     @BeforeEach
     void resetCalendar() {
@@ -232,10 +241,11 @@ class SpeechRankingPersistenceTests {
         assertThat(replay.settledAt()).isEqualTo(first.settledAt());
         assertThat(replay.settledCount()).isOne();
         assertThat(closed.settled()).isTrue();
-        assertThat(closed.rankings().items()).singleElement().satisfies(row -> assertThat(row.rewardPoints()).isEqualTo(100));
+        assertThat(closed.rankings().items()).singleElement()
+                .satisfies(row -> assertThat(row.rewardPoints()).isEqualTo(100));
         assertThat(accounts.getStanding(speaker).availablePoints()).isEqualTo(100);
-        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action='RANKING_SETTLED' AND target_id=?")
-                .param(date.toString()).query(Integer.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action=? AND target_id=?")
+                .params(IncentiveAudit.RANKING_SETTLED.code(), date.toString()).query(Integer.class).single()).isOne();
     }
 
     @Test
@@ -247,13 +257,15 @@ class SpeechRankingPersistenceTests {
     private UUID member(boolean bound) {
         UUID id = UUID.randomUUID();
         String identifier = id.toString().replace("-", "");
-        jdbc.sql("INSERT INTO user_account(id, username, display_name, invite_code, status) VALUES (?, ?, '🌲会员', ?, 'ACTIVE')")
+        jdbc.sql(
+                "INSERT INTO user_account(id, username, display_name, invite_code, status) VALUES (?, ?, '🌲会员', ?, 'ACTIVE')")
                 .params(id, identifier, identifier.toUpperCase(Locale.ROOT)).update();
         if (bound) {
             jdbc.sql("""
                     INSERT INTO external_identity(id,user_id,provider,external_user_id,external_display_name,verified_at)
                     VALUES (?, ?, 'TELEGRAM', ?, '虚构昵称', now())
-                    """).params(UUID.randomUUID(), id, Long.toString(1 + (id.getMostSignificantBits() & Long.MAX_VALUE) / 2)).update();
+                    """).params(UUID.randomUUID(), id,
+                    Long.toString(1 + (id.getMostSignificantBits() & Long.MAX_VALUE) / 2)).update();
         }
         return id;
     }
