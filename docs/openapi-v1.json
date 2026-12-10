@@ -11734,11 +11734,30 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -11746,7 +11765,7 @@
                 }
               }
             },
-            "description": "带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。",
+            "description": "默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -12980,11 +12999,30 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -12992,7 +13030,7 @@
                 }
               }
             },
-            "description": "带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。",
+            "description": "默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -20549,11 +20587,30 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -20561,7 +20618,7 @@
                 }
               }
             },
-            "description": "带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。",
+            "description": "默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -22639,11 +22696,30 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -22651,7 +22727,7 @@
                 }
               }
             },
-            "description": "带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。",
+            "description": "默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -24642,11 +24718,30 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -24654,7 +24749,7 @@
                 }
               }
             },
-            "description": "带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。",
+            "description": "默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -25542,11 +25637,30 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -25554,7 +25668,7 @@
                 }
               }
             },
-            "description": "带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。",
+            "description": "默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -29715,11 +29829,30 @@
                 "null"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
             "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
               "text/csv": {
                 "schema": {
                   "format": "binary",
@@ -29727,7 +29860,7 @@
                 }
               }
             },
-            "description": "带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。",
+            "description": "默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。",
             "headers": {
               "Cache-Control": {
                 "schema": {

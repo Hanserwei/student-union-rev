@@ -27,14 +27,16 @@ class AdminAuditExportController {
         this.exports = exports;
     }
 
-    @GetMapping(value = "/api/v1/admin/audit-logs/export", produces = AdminExportResponses.CSV)
+    @GetMapping(value = "/api/v1/admin/audit-logs/export", produces = {AdminExportResponses.CSV,
+            AdminExportResponses.XLSX})
     @Operation(summary = "导出操作审计台账")
     void exportAdminAuditLogs(@RequestParam @Nullable UUID actorUserId, @RequestParam @Nullable String module,
             @RequestParam @Nullable String action, @RequestParam @Nullable String targetType,
             @RequestParam @Nullable String targetId, @RequestParam @Nullable String cityCode,
-            @RequestParam @Nullable Instant from, @RequestParam @Nullable Instant to, HttpServletResponse response)
+            @RequestParam @Nullable Instant from, @RequestParam @Nullable Instant to,
+            @RequestParam(defaultValue = "csv") String format, HttpServletResponse response)
             throws IOException {
         var filter = new AdminAuditFilter(actorUserId, module, action, targetType, targetId, cityCode, from, to);
-        exports.send(response, AUDIT_MODULE, "audit-logs", limit -> reads.export(filter, limit));
+        exports.send(response, AUDIT_MODULE, "audit-logs", format, limit -> reads.export(filter, limit));
     }
 }

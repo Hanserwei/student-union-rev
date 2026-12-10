@@ -85,18 +85,19 @@ class AdminCsvExportPersistenceTests extends AdminWriteHttp {
         assertThat(csv).doesNotContain("non-exportable", "9381514567", "INV1", "fixture-reviewer",
                 "a".repeat(64), "b".repeat(64));
         assertThat(jdbc.sql("""
-                SELECT detail_json FROM admin_audit_log WHERE trace_id=? AND target_id=? AND action=?
+                SELECT detail_json = '{"format":"csv","exportedCount":1}'::jsonb
+                FROM admin_audit_log WHERE trace_id=? AND target_id=? AND action=? AND target_type='CSV_EXPORT'
                   AND actor_user_id='00000000-0000-0000-0000-000000000001'
                 """)
                 .params(response.getHeader(REQUEST_ID_HEADER), dataset, AdminExportResponses.AUDIT_ACTION)
-                .query(String.class).list())
-                .containsExactly("{\"exportedCount\": 1}");
+                .query(Boolean.class).list()).containsExactly(true);
     }
 
     @Test
     @DisplayName("没有匹配记录时只下载表头，并记录零条")
     void emptySnapshot() throws Exception {
-        MockHttpServletResponse response = mvc.perform(get(ADMIN + "users/export").param("q", "无人匹配"))
+        MockHttpServletResponse response = mvc
+                .perform(get(ADMIN + "users/export").param("format", "csv").param("q", "无人匹配"))
                 .andExpect(status().isOk()).andReturn().getResponse();
 
         assertThat(response.getContentAsString(StandardCharsets.UTF_8).lines()).hasSize(1);
@@ -124,7 +125,8 @@ class AdminCsvExportPersistenceTests extends AdminWriteHttp {
                 .andExpect(jsonPath("$.code").value("BUSINESS_ERROR"))
                 .andExpect(header().doesNotExist(HttpHeaders.CONTENT_DISPOSITION)).andReturn().getResponse();
 
-        assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("缩小筛选范围").doesNotContain("\uFEFF");
+        assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("10,000", "缩小筛选范围", "异步导出任务")
+                .doesNotContain("\uFEFF");
         assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE trace_id=?")
                 .param(response.getHeader(REQUEST_ID_HEADER)).query(Long.class).single()).isZero();
     }

@@ -123,6 +123,7 @@ public class AdminAuditRecorder {
                         "OPEN", "RESTING", "UNKNOWN");
             case "accountStatus" -> named(name, "ACTIVE", "SUSPENDED");
             case "provider" -> named(name, "TELEGRAM");
+            case "format" -> named(value, "csv", "xlsx");
             case "adjustmentKind" -> named(name, "POINTS", "REPUTATION");
             case "direction" -> named(name, "CREDIT", "DEBIT");
             case "amount" -> value instanceof Long amount && amount > 0;

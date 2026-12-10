@@ -28,22 +28,24 @@ class IdentityExportController {
         this.exports = exports;
     }
 
-    @GetMapping(value = "/api/v1/admin/users/export", produces = AdminExportResponses.CSV)
+    @GetMapping(value = "/api/v1/admin/users/export", produces = {AdminExportResponses.CSV, AdminExportResponses.XLSX})
     @Operation(summary = "导出会员治理摘要")
     void exportAdminUsers(@RequestParam @Nullable String q, @RequestParam @Nullable AccountStatus status,
             @RequestParam @Nullable ActorRole role, @RequestParam @Nullable Boolean telegramBound,
-            @RequestParam @Nullable String reviewCityCode, HttpServletResponse response) throws IOException {
+            @RequestParam @Nullable String reviewCityCode, @RequestParam(defaultValue = "csv") String format,
+            HttpServletResponse response) throws IOException {
         CityCode city = reviewCityCode == null ? null : new CityCode(reviewCityCode);
-        exports.send(response, IdentityAudit.MODULE, "users",
+        exports.send(response, IdentityAudit.MODULE, "users", format,
                 limit -> reads.exportUsers(q, status, role, telegramBound, city, limit));
     }
 
-    @GetMapping(value = "/api/v1/admin/referrals/export", produces = AdminExportResponses.CSV)
+    @GetMapping(value = "/api/v1/admin/referrals/export", produces = {AdminExportResponses.CSV,
+            AdminExportResponses.XLSX})
     @Operation(summary = "导出邀请台账")
     void exportAdminReferrals(@RequestParam @Nullable UUID inviterUserId, @RequestParam @Nullable UUID inviteeUserId,
             @RequestParam @Nullable ReferralStatus status, @RequestParam @Nullable String q,
-            HttpServletResponse response) throws IOException {
-        exports.send(response, IdentityAudit.MODULE, "referrals",
+            @RequestParam(defaultValue = "csv") String format, HttpServletResponse response) throws IOException {
+        exports.send(response, IdentityAudit.MODULE, "referrals", format,
                 limit -> reads.exportReferrals(inviterUserId, inviteeUserId, status, q, limit));
     }
 }

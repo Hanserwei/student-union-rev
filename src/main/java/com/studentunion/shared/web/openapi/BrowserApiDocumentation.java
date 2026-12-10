@@ -1,5 +1,6 @@
 package com.studentunion.shared.web.openapi;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -22,6 +23,7 @@ import io.swagger.v3.oas.models.servers.Server;
 import org.springframework.http.HttpStatus;
 
 import com.studentunion.shared.export.AdminExportResponses;
+import com.studentunion.shared.export.ExportFormat;
 
 /** 公开读、登录读、带 CSRF 的写操作各有独立的客户端认证要求。 */
 final class BrowserApiDocumentation {
@@ -29,7 +31,8 @@ final class BrowserApiDocumentation {
     private static final String CSRF = "SpaCsrf";
     private static final Set<String> PROFILE_WRITES = Set.of(
             "/api/v1/me/display-name", "/api/v1/me/avatar", "/api/v1/me/avatar/telegram");
-    private static final Set<HttpMethod> WRITES = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
+    private static final Set<HttpMethod> WRITES = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH,
+            HttpMethod.DELETE);
 
     private BrowserApiDocumentation() {}
 
@@ -63,10 +66,11 @@ final class BrowserApiDocumentation {
             }
         });
         if (method == HttpMethod.GET && path.startsWith("/api/v1/admin/") && path.endsWith("/export")) {
-            documentCsvDownload(operation);
+            documentExportDownload(operation);
         }
         if (method == HttpMethod.GET && path.startsWith("/api/v1/review/")
-                && (path.endsWith("/real-shots/{mediaId}/{variant}") || path.endsWith("/evidences/{assetId}/content"))) {
+                && (path.endsWith("/real-shots/{mediaId}/{variant}")
+                        || path.endsWith("/evidences/{assetId}/content"))) {
             documentFileRead(operation, "no-store", "已授权的文件片段");
         }
         if (method == HttpMethod.GET && "getLocalPublicMedia".equals(operation.getOperationId())) {
@@ -101,12 +105,15 @@ final class BrowserApiDocumentation {
 
         problem(operation, HttpStatus.BAD_REQUEST);
         problem(operation, HttpStatus.INTERNAL_SERVER_ERROR);
-        if (member || path.endsWith("/login")) problem(operation, HttpStatus.UNAUTHORIZED);
+        if (member || path.endsWith("/login"))
+            problem(operation, HttpStatus.UNAUTHORIZED);
         if (write || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")) {
             problem(operation, HttpStatus.FORBIDDEN);
         }
-        if (documentBatchResult(operation)) return;
-        if (path.contains("{") || (method == HttpMethod.PATCH && (path.endsWith("/order") || path.endsWith("/pin-order")))
+        if (documentBatchResult(operation))
+            return;
+        if (path.contains("{")
+                || (method == HttpMethod.PATCH && (path.endsWith("/order") || path.endsWith("/pin-order")))
                 || path.startsWith("/api/v1/public/regions")
                 || path.startsWith("/api/v1/public/collections") || path.startsWith("/api/v1/public/listings")) {
             problem(operation, HttpStatus.NOT_FOUND);
@@ -141,21 +148,29 @@ final class BrowserApiDocumentation {
     /** 逐项提交的接口通过 200 明细表达对象缺失和版本冲突，整批预检和授权仍使用请求级错误。 */
     private static boolean documentBatchResult(Operation operation) {
         ApiResponse ok = operation.getResponses().get("200");
-        if (ok == null || ok.getContent() == null) return false;
+        if (ok == null || ok.getContent() == null)
+            return false;
         MediaType json = ok.getContent().get("application/json");
         if (json == null || json.getSchema() == null
-                || !"#/components/schemas/BatchOperationResult".equals(json.getSchema().get$ref())) return false;
+                || !"#/components/schemas/BatchOperationResult".equals(json.getSchema().get$ref()))
+            return false;
         String order = "batchSettleAdminRankings".equals(operation.getOperationId()) ? "UTC 日期升序" : "请求顺序";
         ok.setDescription("按" + order + "返回每项目标的提交结果，含失败项时仍返回 200。");
         return true;
     }
 
-    /** CSV 由 Servlet 流直接写出，显式描述附件媒体类型及成功响应头。 */
-    private static void documentCsvDownload(Operation operation) {
+    /** 附件由 Servlet 流直接写出，显式描述查询参数可选值及两种成功媒体类型。 */
+    private static void documentExportDownload(Operation operation) {
+        var formats = new StringSchema();
+        formats.setEnum(Arrays.stream(ExportFormat.values()).map(ExportFormat::extension).toList());
+        formats.setDefault(ExportFormat.CSV.extension());
+        operation.getParameters().stream().filter(parameter -> parameter.getName().equals("format"))
+                .findFirst().orElseThrow().setSchema(formats);
+        var binary = new MediaType().schema(new StringSchema().format("binary"));
         operation.getResponses().addApiResponse("200", new ApiResponse()
-                .description("带 UTF-8 BOM 的 CSV 附件。最多 10,000 条数据；超限返回 400 BUSINESS_ERROR。")
-                .content(new Content().addMediaType(AdminExportResponses.CSV,
-                        new MediaType().schema(new StringSchema().format("binary"))))
+                .description("默认下载带 UTF-8 BOM 的 CSV，format=xlsx 下载工作簿。同步上限默认 10,000 条，超限返回 400 BUSINESS_ERROR。")
+                .content(new Content().addMediaType(AdminExportResponses.CSV, binary)
+                        .addMediaType(AdminExportResponses.XLSX, binary))
                 .addHeaderObject("Content-Disposition", new Header().description("附件及台账文件名").schema(new StringSchema()))
                 .addHeaderObject("Cache-Control", new Header().schema(new StringSchema().example("no-store")))
                 .addHeaderObject("X-Content-Type-Options", new Header().schema(new StringSchema().example("nosniff"))));

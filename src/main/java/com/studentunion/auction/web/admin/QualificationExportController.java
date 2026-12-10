@@ -24,12 +24,13 @@ class QualificationExportController {
         this.exports = exports;
     }
 
-    @GetMapping(value = "/api/v1/admin/auctions/qualifications/export", produces = AdminExportResponses.CSV)
+    @GetMapping(value = "/api/v1/admin/auctions/qualifications/export", produces = {AdminExportResponses.CSV,
+            AdminExportResponses.XLSX})
     @Operation(summary = "导出中标资格台账")
     void exportAuctionQualifications(@RequestParam @Nullable UUID userId, @RequestParam @Nullable UUID auctionId,
             @RequestParam @Nullable String qualificationCode, @RequestParam @Nullable String q,
-            HttpServletResponse response) throws IOException {
-        exports.send(response, AuctionAudit.MODULE, "auction-qualifications",
+            @RequestParam(defaultValue = "csv") String format, HttpServletResponse response) throws IOException {
+        exports.send(response, AuctionAudit.MODULE, "auction-qualifications", format,
                 limit -> reads.exportQualifications(userId, auctionId, qualificationCode, q, limit));
     }
 }

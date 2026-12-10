@@ -25,11 +25,12 @@ class RankingExportController {
         this.exports = exports;
     }
 
-    @GetMapping(value = "/api/v1/admin/incentives/rankings/{statDate}/export", produces = AdminExportResponses.CSV)
+    @GetMapping(value = "/api/v1/admin/incentives/rankings/{statDate}/export", produces = {AdminExportResponses.CSV,
+            AdminExportResponses.XLSX})
     @Operation(summary = "导出 UTC 统计日的发言排名")
     void exportAdminRanking(@PathVariable LocalDate statDate, @RequestParam @Nullable String q,
-            HttpServletResponse response) throws IOException {
-        exports.send(response, IncentiveAudit.MODULE, "rankings-" + statDate,
+            @RequestParam(defaultValue = "csv") String format, HttpServletResponse response) throws IOException {
+        exports.send(response, IncentiveAudit.MODULE, "rankings-" + statDate, format,
                 limit -> reads.export(statDate, q, limit));
     }
 }

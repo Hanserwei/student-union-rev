@@ -28,15 +28,18 @@ class EvidenceAccessExportController {
         this.exports = exports;
     }
 
-    @GetMapping(value = "/api/v1/admin/media/audit-logs/export", produces = AdminExportResponses.CSV)
+    @GetMapping(value = "/api/v1/admin/media/audit-logs/export", produces = {AdminExportResponses.CSV,
+            AdminExportResponses.XLSX})
     @Operation(summary = "导出私有凭证访问审计台账")
     void exportMediaAuditLogs(@RequestParam @Nullable UUID assetId, @RequestParam @Nullable UUID reportId,
             @RequestParam @Nullable UUID actorUserId, @RequestParam @Nullable String cityCode,
             @RequestParam @Nullable EvidenceAccessAction action, @RequestParam @Nullable Boolean granted,
-            @RequestParam @Nullable Instant from, @RequestParam @Nullable Instant to, HttpServletResponse response)
+            @RequestParam @Nullable Instant from, @RequestParam @Nullable Instant to,
+            @RequestParam(defaultValue = "csv") String format, HttpServletResponse response)
             throws IOException {
         CityCode city = cityCode == null ? null : new CityCode(cityCode);
         var filter = new EvidenceAccessFilter(assetId, reportId, actorUserId, city, action, granted, from, to);
-        exports.send(response, MediaAudit.MODULE, "media-audit-logs", limit -> reads.exportAccess(filter, limit));
+        exports.send(response, MediaAudit.MODULE, "media-audit-logs", format,
+                limit -> reads.exportAccess(filter, limit));
     }
 }

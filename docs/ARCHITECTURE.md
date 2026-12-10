@@ -473,9 +473,9 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 
 `shared.batch` 按提交顺序逐项调用已有的单条服务。任务状态、保留期和销毁标记在原有的资产锁与任务锁下复核。事件单项沿用框架短事务认领，在调用监听器前释放行锁。已完结、PROCESSING、RESUBMITTED 或载荷不可解码的发布得到单项 `CONFLICT`，缺失目标得到 `RESOURCE_NOT_FOUND`。其他勾选项继续执行。批次返回 HTTP 200 和 `BatchOperationResult`，各项的 `version` 为空。成功项分别沿用 `MEDIA_JOB_RETRIED` 或 `MODULITH_EVENT_RESUBMITTED` 审计，操作者、原因及请求号可用于核对本次操作。
 
-### 管理台账 CSV 下载
+### 管理台账同步下载
 
-下表路径均相对 `/api/v1/admin`，使用 GET 和 ADMIN 会话。筛选条件与对应 JSON 列表相同，CSV 按列表的稳定顺序导出全部匹配项。时间范围沿用左闭右开区间，日榜保留全榜名次。
+下表路径均相对 `/api/v1/admin`，使用 GET 和 ADMIN 会话。可选查询参数 `format` 接受 `csv`（默认）或 `xlsx`。两种附件沿用对应 JSON 列表的筛选条件和稳定排序。时间范围沿用左闭右开区间，日榜保留全榜名次。
 
 | 路径 | 筛选条件 | 导出内容 |
 | --- | --- | --- |
@@ -487,11 +487,13 @@ SCHEDULED 场次允许检查和修订，会员大厅、详情和出价历史在�
 | `/users/export` | q、status、role、telegramBound、reviewCityCode | 站内账号标识、用户名、昵称、治理状态、角色、绑定标志、版本及注册时刻 |
 | `/listings/export` | cityCode、districtId、publishStatus、complianceStatus、availabilityStatus、q | 档案标识、城市、行政区、编号、花名、营业和核验发布状态、版本及修改时刻 |
 
-各模块用参数化 SQL 与列表共享筛选和排序，单独列出下载字段。审计自由文本和详情、会话与认领令牌、密码摘要、私有对象键和联系渠道均排除在导出投影外。查询条件可能包含外部账号标识等敏感值，导出审计仅记录服务端台账标识与非负整数 `exportedCount`。
+各模块在参数化 SQL 中单独列出下载字段。审计自由文本和详情、会话与认领令牌、密码摘要、私有对象键和联系渠道均排除在导出投影外。表头来自投影列名，两种格式共用单元格类型白名单。以 `=`、`+`、`-`、`@`、制表、回车或换行开头的文本加单引号。时间戳列后缀为 `_utc`，使用 ISO-8601 的 UTC `Z` 格式，统计日使用 UTC 日期 `YYYY-MM-DD`。
 
-`shared.export` 在可重复读快照中通过 JDBC 游标逐行编码，SQL 最多取 10,001 条。遇到第 10,001 行时，在发送附件头之前返回 HTTP 400 `BUSINESS_ERROR` 并提示缩小筛选范围。文件使用 UTF-8 BOM、逗号、双引号转义和 CRLF 行尾。以公式符号或制表、回车、换行开头的文本加单引号，数值列保持可计算。时间戳列后缀为 `_utc`，使用 ISO-8601 的 UTC `Z` 格式，统计日使用 UTC 日期 `YYYY-MM-DD`。
+`shared.export` 在可重复读事务内逐行读取 JDBC 游标。`app.export.sync-max-rows` 默认允许 10,000 条数据，SQL 最多多取一行。超过配额时，服务端在发送附件头前返回 HTTP 400 `BUSINESS_ERROR`，提示缩小筛选范围或改用异步导出任务。
 
-服务端将白名单数据流式写入随请求关闭并删除的临时文件。生成完成后，短事务写入一条 `ADMIN_CSV_EXPORTED` 审计，再将文件流式写入 HTTP 响应。审计含义为服务端已生成并放行该份附件。空结果包含表头并记零行。响应使用 `text/csv; charset=UTF-8`、带文件名的 `Content-Disposition: attachment`、`Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。下载传输期间数据库连接已释放。
+CSV 响应使用 `text/csv; charset=UTF-8`，保留 UTF-8 BOM、逗号、双引号转义和 CRLF 行尾。XLSX 响应使用 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。Apache Fesod 每批最多追加 1,000 条数据。`app.export.max-rows-per-sheet` 控制每张表的物理行数，默认 500,000，允许范围为 2 至 1,048,576。每张表含一行表头，达到容量后下一条数据从 `Sheet2`、`Sheet3` 等新表继续。空结果也可下载表头。
+
+服务端将附件流式写入随请求关闭并删除的临时文件。文件生成后，短事务记录审计，再将文件发送至客户端。两种格式沿用审计动作 `ADMIN_CSV_EXPORTED` 和目标类型 `CSV_EXPORT`，以便按历史条件查询。目标标识为服务端台账名，详情只含小写 `format` 和实际数据行数 `exportedCount`，空结果记零行。响应均带 `Content-Disposition: attachment`、`Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。下载传输期间数据库连接已释放。
 
 ### 工作台统计与索引
 

@@ -21,10 +21,18 @@
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <springdoc.version>3.2.1</springdoc.version>
         <aws-sdk.version>2.60.0</aws-sdk.version>
+        <fesod.version>2.1.0-incubating</fesod.version>
+        <commons-io.version>2.21.0</commons-io.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- Fesod 的 CSV 与 POI 路径请求不同版本，统一到 POI 5.5.1 编译使用的 Commons IO。 -->
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>${commons-io.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.modulith</groupId>
                 <artifactId>spring-modulith-bom</artifactId>
@@ -125,6 +133,18 @@
             <artifactId>imageio-webp</artifactId>
             <version>${twelvemonkeys.version}</version>
             <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.fesod</groupId>
+            <artifactId>fesod-sheet</artifactId>
+            <version>${fesod.version}</version>
+            <exclusions>
+                <!-- Ehcache 供读取大型共享字符串表使用；流式导出无需向应用引入 JCache 提供者。 -->
+                <exclusion>
+                    <groupId>org.ehcache</groupId>
+                    <artifactId>ehcache</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.commonmark</groupId>
