@@ -8,10 +8,15 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import re
+import selectors
 import stat
 import subprocess
 import tempfile
 import time
+import sys
+from contextlib import ExitStack
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import build_opener, ProxyHandler
 
@@ -29,12 +34,104 @@ def process_stat(pid):
     return int(fields[11]) + int(fields[12]), int(fields[21]) * PAGE_SIZE, int(fields[19])
 
 
-def metric(port, name, *tags):
+def metric_data(port, name, *tags):
     query = urlencode([("tag", tag) for tag in tags])
     url = f"http://127.0.0.1:{port}/actuator/metrics/{name}?{query}"
     with LOCAL_HTTP.open(url, timeout=4) as response:
-        values = json.load(response)["measurements"]
-    return int(next(item["value"] for item in values if item["statistic"] == "VALUE"))
+        return json.load(response)
+
+
+def metric(port, name, *tags, statistic="VALUE", optional=False):
+    try:
+        data = metric_data(port, name, *tags)
+    except HTTPError as error:
+        if optional and error.code == 404:
+            return None
+        raise
+    value = next((item["value"] for item in data["measurements"]
+                  if item["statistic"] == statistic), None)
+    if value is None and not optional:
+        raise ValueError(f"{name} 缺少 {statistic}")
+    return value
+
+
+def old_gen_pool(data):
+    pools = next((tag["values"] for tag in data.get("availableTags", []) if tag["tag"] == "id"), [])
+    old = [pool for pool in pools if re.search(r"old|tenured", pool, re.IGNORECASE)]
+    return old[0] if len(old) == 1 else None
+
+
+def cgroup_cpu_file(pid):
+    if not pid:
+        return None
+    try:
+        cgroup = next(line.split(":", 2)[2] for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines()
+                      if line.startswith("0::"))
+        for line in Path("/proc/self/mountinfo").read_text().splitlines():
+            before, after = line.split(" - ", 1)
+            fields = before.split()
+            if after.split()[0] == "cgroup2":
+                root, mount = (re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), p)
+                               for p in (fields[3], fields[4]))
+                if cgroup == root or cgroup.startswith(root.rstrip("/") + "/"):
+                    return Path(mount) / cgroup[len(root):].lstrip("/") / "cpu.stat"
+    except (OSError, StopIteration, ValueError):
+        pass
+    return None
+
+
+def cgroup_cpu_seconds(path):
+    try:
+        return int(dict(line.split() for line in path.read_text().splitlines())["usage_usec"]) / 1_000_000
+    except (OSError, AttributeError, KeyError, ValueError):
+        return None
+
+def pg_cpu_seconds(path, pid, boot):
+    if boot is None:
+        return None
+    try:
+        if process_stat(pid)[2] == boot:
+            return cgroup_cpu_seconds(path)
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+class AllocationCounter:
+    def __init__(self, java, pid):
+        self.process = subprocess.Popen([str(java), "--add-modules", "jdk.attach",
+                                         str(Path(__file__).with_name("AllocationCounter.java")), str(pid)],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.selector = selectors.DefaultSelector()
+        self.selector.register(self.process.stdout, selectors.EVENT_READ)
+        try:
+            if self.readline() != "READY":
+                raise RuntimeError("本机 JMX 分配量读取器启动失败")
+        except Exception:
+            self.close()
+            raise
+
+    def readline(self):
+        if not self.selector.select(15):
+            raise TimeoutError("本机 JMX 分配量读取超时")
+        return self.process.stdout.readline().strip()
+
+    def value(self):
+        self.process.stdin.write("sample\n")
+        self.process.stdin.flush()
+        result = int(self.readline())
+        return result if result >= 0 else None
+
+    def close(self):
+        self.selector.close()
+        self.process.terminate()
+        try:
+            self.process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        self.process.stdin.close()
+        self.process.stdout.close()
 
 
 def virtual_threads(jcmd, pid, dump):
@@ -76,10 +173,17 @@ def collect(args):
         raise RuntimeError("目标进程与实验目录不匹配")
     password = os.environ["PERF_DB_PASSWORD"]
     jcmd = Path(f"/proc/{pid}/exe").resolve().with_name("jcmd")
+    pool = old_gen_pool(metric_data(http, "jvm.memory.used", "area:heap"))
+    print(f"老年代内存池: {pool or '不可用（未识别或存在多个候选）'}", file=sys.stderr)
+    pg_pid = run.get("pg_container_pid")
+    pg_cpu = cgroup_cpu_file(pg_pid)
+    try:
+        pg_boot = process_stat(pg_pid)[2] if pg_pid else None
+    except (OSError, ValueError, IndexError):
+        pg_boot = None
+    if pg_cpu_seconds(pg_cpu, pg_pid, pg_boot) is None:
+        print("PG 容器 cgroup CPU 累计值不可用", file=sys.stderr)
     start_wal = pg_stats(run["db_port"], password)["wal_position"]
-    previous_ticks, _, boot = process_stat(pid)
-    started = previous = time.monotonic()
-    deadline = started + 1
     peaks = {}
     stopping = False
 
@@ -89,7 +193,18 @@ def collect(args):
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    with tempfile.TemporaryDirectory(prefix="su-perf-threads-", dir="/tmp") as scratch, args.output.open("x", newline="") as out:
+    with ExitStack() as stack:
+        scratch = stack.enter_context(tempfile.TemporaryDirectory(prefix="su-perf-threads-", dir="/tmp"))
+        out = stack.enter_context(args.output.open("x", newline=""))
+        counter = None
+        try:
+            counter = AllocationCounter(jcmd.with_name("java"), pid)
+            stack.callback(counter.close)
+        except (OSError, RuntimeError, TimeoutError) as error:
+            print(f"JVM 累计分配量不可用: {error}", file=sys.stderr)
+        previous_ticks, _, boot = process_stat(pid)
+        started = previous = time.monotonic()
+        deadline = started + 1
         writer = None
         count = 0
         while not stopping and (args.samples is None or count < args.samples):
@@ -106,10 +221,28 @@ def collect(args):
                 "process_cpu_pct": round(100 * (ticks - previous_ticks) / TICKS / (now - previous), 2),
                 "process_rss_bytes": rss,
                 "heap_used_bytes": metric(http, "jvm.memory.used", "area:heap"),
-                "old_gen_used_bytes": metric(http, "jvm.memory.used", "id:G1 Old Gen"),
+                "old_gen_used_bytes": metric(http, "jvm.memory.used", f"id:{pool}") if pool else None,
                 "platform_live_threads": metric(http, "jvm.threads.live"),
                 "virtual_live_threads": virtual_threads(jcmd, pid, Path(scratch) / "threads.json"),
+                "process_cpu_seconds_total": ticks / TICKS,
+                "pg_container_cpu_seconds_total": pg_cpu_seconds(pg_cpu, pg_pid, pg_boot),
+                "hikari_active": metric(http, "hikaricp.connections.active", optional=True),
+                "hikari_pending": metric(http, "hikaricp.connections.pending", optional=True),
             }
+            try:
+                usage = metric_data(http, "hikaricp.connections.usage")
+                usage = {item["statistic"]: item["value"] for item in usage["measurements"]}
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                usage = {}
+            row["hikari_usage_count"] = usage.get("COUNT")
+            row["hikari_usage_total_seconds"] = usage.get("TOTAL_TIME")
+            try:
+                row["jvm_allocated_bytes_total"] = counter.value() if counter else None
+            except (OSError, ValueError, TimeoutError) as error:
+                print(f"JVM 累计分配量不可用: {error}", file=sys.stderr)
+                counter = None
             previous_ticks, previous = ticks, now
             for name, size in (("tmp_fs", shutil.disk_usage("/tmp").used),
                                ("jvm_tmp", allocated(Path(run["jvm_tmp"]))),

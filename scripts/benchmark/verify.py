@@ -75,11 +75,23 @@ def check_metrics(path):
         rows = list(csv.DictReader(source))
     require(len(rows) >= 2, "缺少完整采样周期")
     elapsed = wal = 0
+    optional = {"old_gen_used_bytes", "pg_container_cpu_seconds_total", "jvm_allocated_bytes_total",
+                "hikari_active", "hikari_pending", "hikari_usage_count", "hikari_usage_total_seconds"}
+    cumulative = ("process_cpu_seconds_total", "pg_container_cpu_seconds_total", "jvm_allocated_bytes_total",
+                  "hikari_usage_count", "hikari_usage_total_seconds")
+    previous_counters = {}
     peaks = {"tmp_fs": 0, "jvm_tmp": 0, "work": 0}
     for row in rows:
         datetime.fromisoformat(row.pop("utc"))
-        values = {k: float(v) for k, v in row.items()}
+        values = {k: float(v) for k, v in row.items() if v != "" or k not in optional}
         require(all(math.isfinite(v) and v >= 0 for v in values.values()), "指标出现缺失值或无效值")
+        for name in cumulative:
+            if name in values:
+                require(values[name] >= previous_counters.get(name, 0), f"{name} 累计值回退")
+                previous_counters[name] = values[name]
+        for name in ("hikari_active", "hikari_pending", "hikari_usage_count"):
+            if name in values:
+                require(values[name].is_integer(), f"{name} 不是整数")
         require(values["elapsed_s"] > elapsed and values["wal_bytes_since_start"] >= wal, "采样时钟或 WAL 回退")
         elapsed, wal = values["elapsed_s"], values["wal_bytes_since_start"]
         for name, previous in peaks.items():

@@ -29,7 +29,7 @@ export PERF_ADMIN_PASSWORD="Bench9$(python3 -c 'import secrets; print(secrets.to
 export PERF_HTTP_PORT PERF_DB_PORT
 export PERF_SHEET_ROWS=${PERF_SHEET_ROWS:-50001}
 cd "$REPO_DIR"
-./mvnw -q -DskipTests package
+if [[ -z ${PERF_BENCHMARK_JAR:-} ]]; then ./mvnw -q -DskipTests package; fi
 "$BENCH_DIR/generate.sh" "$out/samples" 100000 100000 200
 "$BENCH_DIR/db.sh" up
 database_up=true
@@ -105,6 +105,6 @@ printf 'written_rows=%s\n' "$written" > "$out/import-db.txt"
 kill -TERM "$app_pid"
 wait "$app_pid" || [[ $? == 143 ]]
 app_pid=''
-jfr summary "$out/run/profile.jfr" > "$out/run/jfr-summary.txt"
+recording_summary "$out/run/profile.jfr" "$out/run/jfr-summary.txt"
 "$BENCH_DIR/verify.py" "$out"
 echo "十万行验收通过，产物位于 $out"

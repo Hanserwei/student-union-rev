@@ -28,6 +28,7 @@ final class SpeechSamples {
         int rows = Integer.parseInt(args[1]);
         int members = Integer.parseInt(args[2]);
         long dirtyRows = (long) rows * Integer.parseInt(args[3]) / 10_000;
+        LocalDate firstDay = FIRST_DAY.plusDays(args.length > 4 ? Integer.parseInt(args[4]) : 0);
 
         try (ExcelWriter csv = writer(directory, ExcelTypeEnum.CSV);
                 ExcelWriter xlsx = writer(directory, ExcelTypeEnum.XLSX)) {
@@ -44,7 +45,7 @@ final class SpeechSamples {
             for (int i = 1; i <= rows; i++) {
                 // 此素数大于最大文件行数，与任一行数互质。置换可均匀打散拒绝行且精确命中配额。
                 long slot = ((i - 1L) * 2_147_483_647 + 7919) % rows;
-                batch.add(sample(i, members, slot < dirtyRows ? (int) (slot % 3) + 1 : 0));
+                batch.add(sample(i, members, firstDay, slot < dirtyRows ? (int) (slot % 3) + 1 : 0));
                 if (batch.size() == BUFFER_ROWS || i == rows) {
                     csv.write(batch, csvSheet);
                     xlsx.write(batch, xlsxSheet);
@@ -60,9 +61,9 @@ final class SpeechSamples {
                 .inMemory(false).head(HEAD).build();
     }
 
-    private static List<String> sample(int i, int members, int errorKind) {
+    private static List<String> sample(int i, int members, LocalDate firstDay, int errorKind) {
         long telegram = 7_000_000_001L + (i - 1) % members;
-        String date = FIRST_DAY.plusDays((i - 1) / members % 28).toString();
+        String date = firstDay.plusDays((i - 1) / members % 28).toString();
         String sampledAt = date + "T12:00:00Z";
         int count = i * 37 % 2001;
 

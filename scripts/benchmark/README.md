@@ -44,6 +44,8 @@ done
 
 有效 Telegram ID 从 7000000001 起连续取值。每轮遍历全部会员后推进一个统计日，28 日后循环。脏行数精确等于 `floor(行数 × 基点 / 10000)`。0 和 10000 分别表示全净和全脏。确定性置换将拒绝行分散到文件中，非法日期、负数、未绑定 ID 三类数量各相差至多一条。CSV 为 UTF-8，XLSX 的 ZIP 时间和工作簿创建时间固定，可在相同工具链下按散列复核。
 
+`generate.sh` 的第五个参数是相对 2024-01-01 的起始日偏移，默认 0。混合实验的两个 50 万行文件分别传入 0、7，使用相同会员和拒绝行配额，写入不同统计日。
+
 ## 单独启动、采样与重置
 
 ```bash
@@ -81,6 +83,8 @@ jfr summary var/benchmark/run-01/profile.jfr
 | 环境变量 | 默认值 | 含义 |
 | --- | --- | --- |
 | `PERF_DB_PORT` / `PERF_HTTP_PORT` | 55432 / 18080 | 本机 PostgreSQL / HTTP 端口 |
+| `PERF_GC` | G1 | `G1`、`PARALLEL`、`ZGC`、`GEN_SHENANDOAH`。后两档分别使用 JDK 25 分代 ZGC 与分代 Shenandoah。`run.json` 和 `environment.txt` 保存实际传给 JVM 的 GC 参数 |
+| `PERF_BENCHMARK_JAR` | `target/` 中的应用 JAR | 可指定实测归档里的 JAR。相对路径从仓库根目录解析，所有条件和环境快照共用同一文件 |
 | `DB_POOL_MAX_SIZE` | 20 | Hikari 最大连接数，游标独占连接时需为进度事务留余量 |
 | `PERF_READ_STRATEGY` / `PERF_FETCH_SIZE` | KEYSET / 2000 | CURSOR 预取或 KEYSET 页长 |
 | `PERF_SHEET_ROWS` | 500000 | 每张表含表头的总行数，范围 2–1048576 |
@@ -92,7 +96,35 @@ jfr summary var/benchmark/run-01/profile.jfr
 ## 指标口径
 
 - `process_cpu_pct` 取 Linux 进程相邻两次采样的用户态与内核态 CPU 时间差，单核跑满为 100%。RSS 来自同一 PID 的驻留页数。所有 `*_bytes` 列以字节为单位。
-- 堆占用由 Actuator 的 `jvm.memory.used` 按 heap 聚合，老年代按标准启动器的 G1 Old Gen 取值。平台线程来自 `jvm.threads.live`。虚拟线程从 JDK 25 的 `jcmd Thread.dump_to_file -format=json` 快照计数，包含已卸载的等待线程。采样会产生线程快照开销，各组实验应使用同一采样方法。原始栈在计数后删除。[JDK 25 虚拟线程观测](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html)
+- 堆占用取 Actuator `jvm.memory.used` 的 heap 聚合。采样开始时读取 heap 的 `availableTags` 并选择名称明确表示 old 或 tenured 的内存池。可识别的池名称见采样日志，缺少独立老年代读数时 CSV 留空。平台线程来自 `jvm.threads.live`，虚拟线程来自 JDK 25 的 `jcmd Thread.dump_to_file -format=json` 快照，包括已卸载的等待线程。各组均承担相同的快照开销，计数后删除原始线程栈。[JDK 25 虚拟线程观测](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html)
 - `tmp_fs` 是承载 `/tmp` 的文件系统已用空间，含同卷其他进程。`jvm_tmp` 是本轮 JVM 在 `/tmp` 下私有子目录的已分配空间。`work` 是传输工作目录的已分配空间，包含任务内 POI scratch、上传原件和附件。三者分别记录当前值及截至该秒的观测峰值。短于采样间隔的尖峰可能落在两次读数之间。
 - PostgreSQL 采样连接使用 `postgres` 库，按压测库过滤活跃、空闲和事务中空闲的客户端连接。`pg_xact_*`、`pg_temp_files` 和 `pg_temp_bytes` 为压测库累计计数，各阶段可取首尾差。`wal_bytes_since_start` 按隔离实例的 WAL 插入 LSN 相对采样开始时求字节差。
+- `hikari_active`、`hikari_pending` 记录连接池借出和排队的瞬时数量。`hikari_usage_count` 与 `hikari_usage_total_seconds` 是已归还连接的累计借用次数和持有时间。PG CPU 来自隔离容器 cgroup v2 的 `usage_usec`，整个容器使用一颗逻辑 CPU 为 100%。
+- `jvm_allocated_bytes_total` 来自应用 JVM 的本地 JMX `ThreadMXBean.TotalThreadAllocatedBytes`。相邻实测累计值和实际经过时间给出窗口分配速率，JDK 可能延迟记账。采样器在日志中标明缺失的观测源。
 - CSV 按单调时钟对齐整秒并逐行刷新，保留实际 UTC 和经过秒数。采集失败会报错退出。JFR 基于 `profile` 预设抓取分配样本、GC 停顿，并将 `jdk.VirtualThreadPinned` 阈值设为 0 ms。可用 `jfr print --events jdk.VirtualThreadPinned run/profile.jfr` 检查具体事件。
+
+## 复跑节点 5 的矩阵
+
+从仓库根目录运行下列命令。每个条件都使用全新的工作目录与 PostgreSQL 数据卷。已存在的条件目录会阻止覆盖。全量复跑将保留下载的附件、GC 日志和完整 JFR，磁盘需求可用已归档目录的 `du -sh` 复核。
+
+```bash
+dest=var/benchmark/node5-replay
+export PERF_BENCHMARK_JAR="$PWD/docs/benchmarks/fesod-import-export/runtime/student-union-backend-0.0.1-SNAPSHOT.jar"
+python3 scripts/benchmark/matrix.py "$dest" --list
+scripts/benchmark/smoke.sh "$dest/raw/smoke-g1"
+PERF_GC=ZGC scripts/benchmark/smoke.sh "$dest/raw/smoke-zgc"
+python3 scripts/benchmark/matrix.py "$dest"
+# 图像重建使用 Python Matplotlib，每个点都来自原始采样或已记录的请求。
+python3 scripts/benchmark/plot.py "$dest"
+python3 scripts/benchmark/report.py "$dest"
+```
+
+在目标目录参数后追加一个或多个实验 ID 可单独复跑。矩阵按需调用 `generate.sh` 生成样本，复用时校验其 SHA-256。每个条件记录全部旋钮、造数结果、正常管理 API 返回的任务状态、服务端时间和下载校验。脚本为每次矩阵调用生成临时凭据，JFR 禁用初始环境变量和同机进程命令行事件。
+
+`workload.py` 将提交前与最后任务终态轮询后的 UTC 时刻写入 `window.json`。下载及逐行核对在窗口外进行。`summarize.py 实验目录` 可从保留的 JFR、GC 日志、CSV 和任务 JSON 重建单次汇总，`report.py 归档根目录` 从各次汇总重建对照表。同一个 case 的 `jobs/` 保留导出成品或原始错误回执，`verification.json` 记录字节数、SHA-256 以及实际核对的行数。传统全量对照的 SQL、List 和非流式 `XSSFWorkbook` 在 `LegacyAuditExcel.java` 中，可用 `legacy-heap.sh --self-test` 单独验证编码入口。
+
+A 组下载使用 curl 的 `time_starttransfer` 记录首字节时间，`verification.json` 保存原始 `--write-out` 输出。E 和 F3 以 30 RPS 开环运行，按计划到达时间区分预热请求和业务窗口，保留 HTTP 响应延迟、客户端排队时间及从计划到达至完成的延迟。
+
+C 组在任务放行前与最后终态后分别记录 PostgreSQL 插入 LSN、对应字节位置及数据库 UTC，见 `wal-before.json` 和 `wal-after.json`。其他组的 WAL 取完整包围任务窗口的两次真实采样之差。采样速率的分母为相应两行时间戳之差。
+
+归档中旧驱动的 `verification.json` 如果没有 `ttfb_source`，其中的 `ttfb_seconds` 记录客户端读完 HTTP 响应头的时刻。A 的正式对照只使用带 `curl time_starttransfer` 标记的下载记录。`jfr-pinned.txt` 涵盖整个 JVM 生命周期，`summary.json` 中的固定次数、累计时长与热点按 `window.json` 的业务窗口筛选。
