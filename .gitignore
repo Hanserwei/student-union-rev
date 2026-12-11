@@ -6,7 +6,13 @@
 /var/benchmark/
 /.idea/
 /.vscode/
+/.classpath
+/.factorypath
+/.project
+/.settings/
 *.iml
+__pycache__/
+*.py[cod]
 .env
 .env.*
 !.env.example
