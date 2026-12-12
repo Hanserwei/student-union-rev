@@ -18,6 +18,7 @@ import com.studentunion.telegrambot.state.BotConversationStore;
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.ADMIN;
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.command;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
+import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -45,7 +46,7 @@ final class CatalogCommandFixture {
     CatalogCommandFixture(String consoleUrl) {
         var links = new ConsoleLinkBuilder(properties(Map.of("app.telegram-bot.console-base-url", consoleUrl)));
         var replies = new CatalogReplies(chat.callbacks());
-        handler = new CatalogCommandHandler(chat.api(), conversations,
+        handler = new CatalogCommandHandler(textCards(chat.api(), chat.callbacks()), conversations,
                 new ListingCommandService(catalog, replies, links), new CollectionCommandService(catalog, replies));
     }
 

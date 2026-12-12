@@ -27,6 +27,24 @@ public interface TelegramApiClient {
     TelegramMessage editMessageText(TelegramMessage original, TelegramText content);
 
     /**
+     * 发送运营头图，返回可编辑的照片消息。
+     * @throws TelegramApiException 上传或发送失败
+     */
+    TelegramMessage sendPhoto(long chatId, TelegramPhoto content);
+
+    /**
+     * 原地替换照片、配文与键盘，内容相同时返回原消息。
+     * @throws TelegramApiException 消息不可编辑或上传失败
+     */
+    TelegramMessage editMessageMedia(TelegramMessage original, TelegramPhoto content);
+
+    /**
+     * 保留照片，仅更新配文与键盘，内容相同时返回原消息。
+     * @throws TelegramApiException 消息不可编辑或请求失败
+     */
+    TelegramMessage editMessageCaption(TelegramMessage original, TelegramText content);
+
+    /**
      * 结束按钮等待状态。提示为空时仅确认点击。
      * @throws TelegramApiException 查询已过期或请求失败
      */

@@ -1,10 +1,12 @@
 package com.studentunion.telegrambot.handler.incentive;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -18,7 +20,11 @@ import com.studentunion.incentive.api.ManualAdjustmentSnapshot;
 import com.studentunion.incentive.api.PointsLedgerSummary;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
+import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
+import com.studentunion.telegrambot.client.TelegramMessage;
+import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
@@ -27,13 +33,14 @@ import com.studentunion.telegrambot.handler.identity.MemberAdminChat;
 import com.studentunion.telegrambot.handler.identity.MemberTarget;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 import static com.studentunion.telegrambot.handler.identity.MemberAdminChat.requireAdmin;
 
 /** 管理员核账、调账和日榜指令。只有确认按钮能够调用记账和日结端口。 */
 @Component
 final class IncentiveCommandHandler implements BotCommandHandler {
-    private static final String REASON = "incentive.adjust.reason";
+    static final String REASON = "incentive.adjust.reason";
     private static final String CONFIRM = "incentive.adjust.confirm";
 
     private final IdentityOpsPort identity;
@@ -41,6 +48,7 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     private final MemberAdminChat chat;
     private final ConsoleLinkBuilder links;
     private final RankingCommand ranking;
+    private final AdjustmentSteps steps;
 
     IncentiveCommandHandler(IdentityOpsPort identity, IncentiveOpsPort incentives, MemberAdminChat chat,
             ConsoleLinkBuilder links, RankingCommand ranking) {
@@ -49,6 +57,7 @@ final class IncentiveCommandHandler implements BotCommandHandler {
         this.chat = chat;
         this.links = links;
         this.ranking = ranking;
+        this.steps = new AdjustmentSteps(chat);
     }
 
     /** {@inheritDoc} */
@@ -60,13 +69,14 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     /** {@inheritDoc} */
     @Override
     public Set<String> callbackActions() {
-        return Set.of(CONFIRM, RankingCommand.REVIEW, RankingCommand.SETTLE);
+        return Set.of(CONFIRM, MemberAdminChat.ADJUST, AdjustmentSteps.KIND, AdjustmentSteps.DIRECTION,
+                BotNavigation.LEDGER, BotNavigation.RANKING, RankingCommand.REVIEW, RankingCommand.SETTLE);
     }
 
     /** {@inheritDoc} */
     @Override
     public Set<String> conversationSteps() {
-        return Set.of(REASON, RankingCommand.REASON);
+        return Set.of(AdjustmentSteps.AMOUNT, REASON, RankingCommand.REASON);
     }
 
     /** 只有核账和调账接受明确的站内会员目标，日榜查询不附加任何账号筛选。 */
@@ -74,7 +84,8 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     public void handleCommand(BotCommandContext context) {
         requireAdmin(context.operator());
         switch (context.command()) {
-            case "account" -> showAccount(context);
+            case "account" ->
+                showAccount(context.operator(), null, MemberTarget.resolve(identity, context.arguments()));
             case "rank" -> ranking.show(context);
             case "adjust" -> startAdjustment(context);
             default -> throw new BusinessException("无效的激励指令。");
@@ -86,6 +97,10 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     public void handleConversation(BotConversationContext context) {
         TelegramOperator operator = context.operator();
         requireAdmin(operator);
+        if (AdjustmentSteps.AMOUNT.equals(context.conversation().stepType())) {
+            steps.amount(context);
+            return;
+        }
         if (RankingCommand.REASON.equals(context.conversation().stepType())) {
             ranking.confirm(context);
             return;
@@ -95,7 +110,7 @@ final class IncentiveCommandHandler implements BotCommandHandler {
         AdjustmentDraft draft = AdjustmentDraft.from(data);
         String key = adjustmentKey(operator, data.required("commandMessageId").longValue());
         var action = new BotCallbackAction(CONFIRM, draft.payload().put("reason", reason), null, key);
-        chat.confirmReason(operator, action, "请确认人工调账\n" + draft.summary() + "\n理由 " + reason);
+        chat.confirmReason(context, action, "请确认人工调账\n" + draft.summary());
     }
 
     /** {@inheritDoc} */
@@ -103,6 +118,11 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     public void handleCallback(BotCallbackContext context) {
         requireAdmin(context.operator());
         switch (context.action().actionType()) {
+            case MemberAdminChat.ADJUST, AdjustmentSteps.KIND -> steps.choose(context);
+            case AdjustmentSteps.DIRECTION -> steps.requestAmount(context);
+            case BotNavigation.LEDGER ->
+                showAccount(context.operator(), context.message(), MemberTarget.from(context.action().payload()));
+            case BotNavigation.RANKING -> ranking.page(context);
             case CONFIRM -> adjust(context);
             case RankingCommand.REVIEW -> ranking.review(context);
             case RankingCommand.SETTLE -> ranking.settle(context);
@@ -110,10 +130,9 @@ final class IncentiveCommandHandler implements BotCommandHandler {
         }
     }
 
-    private void showAccount(BotCommandContext context) {
-        MemberTarget member = MemberTarget.resolve(identity, context.arguments());
+    private void showAccount(TelegramOperator operator, @Nullable TelegramMessage original, MemberTarget member) {
         IncentiveAccountSnapshot account = incentives.accountSnapshot(member.userId());
-        StringBuilder text = new StringBuilder("会员账户 ").append(member.label())
+        StringBuilder text = new StringBuilder("会员账户\n").append(member.label())
                 .append("\n可用积分 ").append(account.availablePoints())
                 .append(" · 冻结积分 ").append(account.frozenPoints())
                 .append(" · 信誉余额 ").append(account.reputationScore())
@@ -125,17 +144,17 @@ final class IncentiveCommandHandler implements BotCommandHandler {
             text.append("\n%s %s · 可用 %+d · 冻结 %+d".formatted(
                     entry.occurredAt(), entry.entryType(), entry.availableDelta(), entry.frozenDelta()));
         }
-        List<List<InlineKeyboardButton>> rows = links
-                .link("admin", "incentives", "accounts", member.userId().toString())
-                .map(url -> List.of(List.of(new InlineKeyboardButton("在管理台核账", null, url))))
-                .orElseGet(List::of);
-        chat.send(context.operator(), text.toString(), rows);
+        var rows = new ArrayList<List<InlineKeyboardButton>>();
+        rows.add(List.of(chat.button(operator, "← 返回会员卡", BotNavigation.to(BotNavigation.MEMBER, member.payload()))));
+        links.link("admin", "incentives", "accounts", member.userId().toString())
+                .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url))));
+        chat.show(operator, original, new TelegramText(text.toString(), null, new InlineKeyboardMarkup(rows)), null);
     }
 
     private void startAdjustment(BotCommandContext context) {
         AdjustmentDraft draft = AdjustmentDraft.parse(identity, context.arguments());
         ObjectNode data = draft.payload().put("commandMessageId", context.message().messageId());
-        chat.requestReason(context.operator(), new BotConversation(REASON, data), "人工调账\n" + draft.summary());
+        chat.requestReason(context.operator(), null, new BotConversation(REASON, data), "人工调账\n" + draft.summary());
     }
 
     /** 只从已认领的动作还原业务键。即使同一动作重试，激励账本也会按原键返回同一笔分录。 */
@@ -144,8 +163,11 @@ final class IncentiveCommandHandler implements BotCommandHandler {
         AccountAdjustmentCommand command = draft.command(context.action());
         ManualAdjustmentSnapshot result = incentives.adjustAccount(draft.member().userId(), command,
                 context.operator().actor());
-        chat.finish(context, "调账已入账\n" + draft.summary() + "\n余额 " + result.balanceBefore() + " → "
-                + result.balanceAfter() + "\n分录 " + result.ledgerEntryId());
+        String receipt = "调账已入账\n" + draft.summary() + "\n余额 " + result.balanceBefore() + " → "
+                + result.balanceAfter() + "\n分录 " + result.ledgerEntryId();
+        UUID id = draft.member().userId();
+        chat.finishMember(context, draft.member(), receipt,
+                () -> MemberAdminChat.banner(identity.userDetail(id), incentives.accountSnapshot(id)));
     }
 
     /**

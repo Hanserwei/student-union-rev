@@ -21,6 +21,7 @@ import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
 import com.studentunion.telegrambot.state.BotInteraction;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 共享的更新入口。群聊与私聊在读取任何管理状态前隔离，处理器注册表在构造完成后只读。 */
 @Component
@@ -79,15 +80,17 @@ public final class TelegramUpdateDispatcher {
         }
     }
 
-    /** 取消始终优先，活跃步骤可接收普通斜线文本，只有空闲时才查命令表。 */
+    /** 回首页和取消始终优先，其他输入仍由活跃步骤校验。 */
     private @Nullable String routeInput(TelegramOperator operator, TelegramMessage message) {
         Matcher matcher = COMMAND.matcher(message.text() == null ? "" : message.text().strip());
         String name = matcher.matches() ? matcher.group(1).toLowerCase(Locale.ROOT) : "";
-        if (CANCEL.equals(name)) {
+        if ("start".equals(name)) {
+            conversations.clear(operator);
+        } else if (CANCEL.equals(name)) {
             conversations.clear(operator);
             return "已取消当前对话。";
         }
-        Optional<BotConversation> active = conversations.findActive(operator);
+        Optional<BotConversation> active = "start".equals(name) ? Optional.empty() : conversations.findActive(operator);
         if (active.isPresent()) {
             BotConversation conversation = active.orElseThrow();
             BotCommandHandler handler = steps.get(conversation.stepType());
@@ -109,7 +112,7 @@ public final class TelegramUpdateDispatcher {
         return null;
     }
 
-    /** 只接受本人私聊按钮。先核验最新权限，再用归属、时效和消费状态一次性认领。 */
+    /** 只接受本人私聊按钮。每次都核验最新权限、令牌归属、时效和消费状态。 */
     private void dispatchCallback(TelegramUpdate update, TelegramCallbackQuery query) {
         TelegramMessage message = query.message();
         if (message == null || !message.chat().privateWith(query.from())) {
@@ -129,7 +132,12 @@ public final class TelegramUpdateDispatcher {
             if (handler == null) {
                 return INVALID_BUTTON;
             }
-            handler.handleCallback(new BotCallbackContext(operator, query, message, action.orElseThrow()));
+            BotCallbackAction selected = action.orElseThrow();
+            // 确认动作仍须匹配原步骤。仅有效、归属于当前操作者的导航可以主动退出输入态。
+            if (BotNavigation.reusable(selected)) {
+                conversations.clear(operator);
+            }
+            handler.handleCallback(new BotCallbackContext(operator, query, message, selected));
             return null;
         }));
     }

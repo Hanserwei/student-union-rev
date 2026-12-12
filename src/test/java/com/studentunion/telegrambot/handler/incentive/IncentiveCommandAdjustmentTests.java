@@ -51,7 +51,8 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
         when(identity.searchUsers(new IdentityUserFilter("autumn", null, null), page))
                 .thenReturn(new PageResult<>(List.of(brief(MEMBER, "autumn")), page, 1));
         handler.handleCommand(command("adjust", "autumn " + input + " 25"));
-        verifyNoInteractions(callbacks, incentives);
+        verifyNoInteractions(incentives);
+        assertThat(buttons()).extracting(button -> button.text()).containsExactly("← 返回首页");
         BotConversationContext inputStep = reply(REASON);
         assertThat(handler.conversationSteps()).contains(inputStep.conversation().stepType());
 
@@ -62,7 +63,8 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
         BotCallbackAction action = action("确认执行");
         assertThat(handler.callbackActions()).contains(action.actionType());
         assertThat(action.idempotencyKey()).isNotBlank().hasSizeLessThanOrEqualTo(80);
-        assertThat(card().text()).contains("确认", MEMBER.toString(), "autumn", ledger, signedAmount, REASON)
+        assertThat(card().text()).contains("确认", MEMBER.toString(), "autumn", ledger, signedAmount)
+                .doesNotContain(REASON)
                 .doesNotContain(action.idempotencyKey());
         assertThat(buttons().getFirst().callbackData()).startsWith("cb:").doesNotContain(REASON,
                 action.idempotencyKey());
@@ -140,7 +142,8 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
         BotConversationContext step = reply(reason);
 
         assertThatThrownBy(() -> handler.handleConversation(step)).isInstanceOf(BusinessException.class);
-        verifyNoInteractions(callbacks, incentives);
+        verifyNoInteractions(incentives);
+        assertThat(buttons()).extracting(button -> button.text()).containsExactly("← 返回首页");
         verify(conversations, never()).clear(any());
     }
 

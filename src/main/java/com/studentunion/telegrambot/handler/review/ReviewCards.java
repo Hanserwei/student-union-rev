@@ -14,6 +14,8 @@ import com.studentunion.telegrambot.handler.review.query.ReviewListing;
 import com.studentunion.telegrambot.handler.review.query.ReviewReport;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 
+import static com.studentunion.telegrambot.handler.BotTextFormatter.code;
+import static com.studentunion.telegrambot.handler.BotTextFormatter.escapeHtml;
 import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.target;
 
 /** 只选择审核所需的纯文字字段。动态文本不能让 Telegram 自动识别出联系方式或生成外链预览。 */
@@ -39,7 +41,7 @@ final class ReviewCards {
         ReviewKeyboard keyboard = keyboard(operator);
         boolean pending = "PENDING_REVIEW".equals(item.reviewStatus());
         console.link("review", "reports", id.toString())
-                .ifPresent(url -> keyboard.link(pending ? "去 Web 后台看图审核通过" : "去 Web 后台查看报告", url));
+                .ifPresent(url -> keyboard.link(pending ? "🌐 去后台看图审核" : "🌐 打开审核台", url));
         if (pending) {
             keyboard.add("驳回报告", ReviewAction.REJECT, target(city, id), item.version());
         } else if (report.isCompliant()) {
@@ -51,18 +53,19 @@ final class ReviewCards {
             case "APPROVED" -> report.isCompliant() ? "已通过" : "合规已失效";
             default -> "请在 Web 后台核对";
         };
+        keyboard.back(city);
         // 提交时间和版本均取自同一次授权详情查询。
-        return keyboard.message("""
-                报告 · %s · %s
+        return keyboard.html("""
+                <b>报告 · %s · %s</b>
                 %s
                 关联档案 %s
-                性价比和推荐评分请在 Web 后台查看
                 正文摘录 %s
                 可审阅凭证 %d 份
                 版本 %d
-                提交时间 %s""".formatted(city.value(), status, id, name(item.displayCode(), item.stageName()),
-                OperatorText.summary(item.excerpt(), 120), item.evidenceCount(), item.version(),
-                item.createdAt()));
+                提交时间 %s""".formatted(escapeHtml(city.value()), status, code(id.toString()),
+                htmlName(item.displayCode(), item.stageName()),
+                escapeHtml(OperatorText.summary(item.excerpt(), 64)), item.evidenceCount(), item.version(),
+                code(item.createdAt().toString())));
     }
 
     /** 仅已核验档案开放紧急撤销；公开引用须先补齐版本才能产生确认按钮。 */
@@ -72,7 +75,7 @@ final class ReviewCards {
         String status = switch (item.complianceStatus()) {
             case "PENDING" -> {
                 console.link("review", "listings", id.toString())
-                        .ifPresent(url -> keyboard.link("去 Web 后台核验通过", url));
+                        .ifPresent(url -> keyboard.link("🌐 去后台看图审核", url));
                 yield "待核验，请在 Web 后台核验";
             }
             case "VERIFIED" -> {
@@ -84,23 +87,29 @@ final class ReviewCards {
             }
             default -> "核验已失效";
         };
+        keyboard.back(item.city());
         String version = item.version() == null ? "请在 Web 后台核对版本" : "版本 " + item.version();
-        return keyboard.message("档案 · " + item.city().value() + " · " + status + "\n" + id
-                + "\n" + name(item.displayCode(), item.stageName()) + "\n" + version);
+        return keyboard
+                .html("<b>档案 · " + escapeHtml(item.city().value()) + " · " + status + "</b>\n" + code(id.toString())
+                        + "\n" + htmlName(item.displayCode(), item.stageName()) + "\n" + version);
     }
 
     /** 无法确认归属时，不回显目标、状态或任何城市，仅给出通用审核入口。 */
     TelegramText unavailableListing(TelegramOperator operator) {
         ReviewKeyboard keyboard = keyboard(operator);
-        console.link("review", "listings").ifPresent(url -> keyboard.link("去 Web 后台查询档案", url));
+        console.link("review", "listings").ifPresent(url -> keyboard.link("🌐 打开审核台", url));
         return keyboard.message("当前审核范围内未找到可查看的档案。已核验但未公开的档案请在 Web 后台处理。");
     }
 
     TelegramText versionPrompt(TelegramOperator operator, CityCode city, UUID id) {
         ReviewKeyboard keyboard = keyboard(operator);
-        console.link("review", "listings", id.toString()).ifPresent(url -> keyboard.link("去 Web 后台核对版本", url));
+        console.link("review", "listings", id.toString()).ifPresent(url -> keyboard.link("🌐 打开审核台", url));
         return keyboard.message("撤销核验 · " + city.value() + "\n" + id
                 + "\n请回复 Web 后台该档案的当前版本号，再填写撤销理由。发送 /cancel 可取消。");
+    }
+
+    private static String htmlName(String displayCode, String stageName) {
+        return code(OperatorText.summary(displayCode, 20)) + " · " + escapeHtml(OperatorText.summary(stageName, 22));
     }
 
     static String name(String code, String stageName) {

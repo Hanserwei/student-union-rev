@@ -153,7 +153,8 @@ class IncentiveCommandPersistenceTests {
             sent.countDown();
             resume.await(5, TimeUnit.SECONDS);
             return null;
-        }).when(api).sendMessage(eq(SENDER.id()), contains("请回复"));
+        }).when(api).sendMessage(eq(SENDER.id()),
+                org.mockito.ArgumentMatchers.<TelegramText>argThat(text -> text.text().contains("请回复")));
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<?> task = executor.submit(() -> dispatcher.dispatch(message(45, "/adjust autumn points + 25")));
             assertThat(sent.await(5, TimeUnit.SECONDS)).isTrue();
@@ -182,7 +183,7 @@ class IncentiveCommandPersistenceTests {
 
     private String confirmationData() {
         ArgumentCaptor<TelegramText> content = ArgumentCaptor.forClass(TelegramText.class);
-        verify(api).sendMessage(eq(SENDER.id()), content.capture());
+        verify(api, org.mockito.Mockito.times(2)).sendMessage(eq(SENDER.id()), content.capture());
         String data = Objects.requireNonNull(content.getValue().replyMarkup())
                 .inlineKeyboard().getFirst().getFirst().callbackData();
         return Objects.requireNonNull(data);

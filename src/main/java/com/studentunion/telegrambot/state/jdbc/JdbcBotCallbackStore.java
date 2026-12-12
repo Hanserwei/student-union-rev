@@ -17,6 +17,7 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 短令牌不编码用户、版本或业务标识。JSON 信封将版本与处理器自定义字段隔离。 */
 @Repository
@@ -49,7 +50,7 @@ class JdbcBotCallbackStore implements BotCallbackStore {
                      expires_at, created_at)
                 VALUES (:token, :telegram, :operator, :action,
                         jsonb_build_object('data', CAST(:payload AS jsonb),
-                                           'expectedVersion', CAST(:version AS bigint)),
+                                           'expectedVersion', CAST(:version AS bigint), 'navigation', :navigation),
                         :key, :expires, :now)
                 ON CONFLICT (idempotency_key) DO NOTHING
                 """)
@@ -59,6 +60,7 @@ class JdbcBotCallbackStore implements BotCallbackStore {
                 .param("action", action.actionType())
                 .param("payload", json.writeValueAsString(action.payload()))
                 .param("version", action.expectedVersion())
+                .param("navigation", BotNavigation.reusable(action))
                 .param("key", action.idempotencyKey())
                 .param("expires", Timestamp.from(now.plus(ttl)))
                 .param("now", Timestamp.from(now)).update();
@@ -68,11 +70,12 @@ class JdbcBotCallbackStore implements BotCallbackStore {
         return PREFIX + token;
     }
 
-    /** 同一条更新完成鉴权、过期检查及消费，重复或并发点击至多取得一次动作。 */
+    /** 同一条更新核验双重身份与有效期。仅服务端标记的导航保留可用状态，旧令牌及写入动作均只能认领一次。 */
     @Override
     public Optional<BotCallbackAction> consume(TelegramOperator operator, String tokenId) {
         return jdbc.sql("""
-                UPDATE telegram_bot_callback_action SET consumed_at = :now
+                UPDATE telegram_bot_callback_action SET consumed_at =
+                    CASE WHEN payload_json ->> 'navigation' = 'true' THEN NULL ELSE CAST(:now AS timestamptz) END
                 WHERE token_id = :token AND telegram_user_id = :telegram AND operator_id = :operator
                     AND consumed_at IS NULL AND expires_at > :now
                 RETURNING action_type, payload_json -> 'data' AS payload,

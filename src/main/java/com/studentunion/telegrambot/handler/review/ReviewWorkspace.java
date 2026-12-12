@@ -2,6 +2,7 @@ package com.studentunion.telegrambot.handler.review;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -13,7 +14,11 @@ import com.studentunion.report.api.ReportQueueBrief;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.telegrambot.banner.BannerSpec;
+import com.studentunion.telegrambot.banner.ReviewMetrics;
+import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 
@@ -24,27 +29,26 @@ import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.target;
 @Component
 final class ReviewWorkspace {
     private static final int PAGE_SIZE = 5;
-    private static final int CITIES_PER_PAGE = 12;
+    private static final int CITIES_PER_PAGE = 8;
 
     private final ReviewQueryService queries;
     private final ReportOpsPort reports;
     private final CatalogOpsPort catalog;
     private final BotCallbackStore callbacks;
+    private final BotCardPresenter presenter;
 
     ReviewWorkspace(ReviewQueryService queries, ReportOpsPort reports,
-            CatalogOpsPort catalog, BotCallbackStore callbacks) {
+            CatalogOpsPort catalog, BotCallbackStore callbacks, BotCardPresenter presenter) {
         this.queries = queries;
         this.reports = reports;
         this.catalog = catalog;
         this.callbacks = callbacks;
+        this.presenter = presenter;
     }
 
     /** 分城授权可能在两次翻页之间缩小，重新计算末页，避免在空页上失去选择入口。 */
     TelegramText choose(TelegramOperator operator, int page) {
         List<CityCode> granted = queries.cities(operator.actor());
-        if (granted.size() == 1) {
-            return home(operator, granted.getFirst());
-        }
         var keyboard = new ReviewKeyboard(callbacks, operator);
         int current = Math.min(page, (granted.size() - 1) / CITIES_PER_PAGE);
         int start = current * CITIES_PER_PAGE;
@@ -63,22 +67,35 @@ final class ReviewWorkspace {
         return keyboard.message("请选择审核城市");
     }
 
-    TelegramText home(TelegramOperator operator, CityCode code) {
+    /** 先复核目标城市，进入中心时默认显示首个授权城市的待审报告。 */
+    void show(TelegramOperator operator, @Nullable TelegramMessage original, @Nullable CityCode requested,
+            ReviewAction action, int index) {
+        List<CityCode> granted = queries.cities(operator.actor());
+        CityCode code = requested == null ? granted.getFirst() : requested;
         queries.requireCity(operator.actor(), code);
-        long reportCount = reports.reviewStats(operator.actor(), code).pendingCount();
-        long listingCount = catalog.reviewStats(operator.actor(), code).pendingCount();
+        ReviewMetrics counts = ReviewMetrics.from(reports.reviewStats(operator.actor(), code),
+                catalog.reviewStats(operator.actor(), code));
         var keyboard = new ReviewKeyboard(callbacks, operator);
-        keyboard.add("待审报告列表", ReviewAction.REPORTS, city(code).put("page", 0), null);
-        keyboard.add("待核验档案列表", ReviewAction.LISTINGS, city(code).put("page", 0), null);
-        keyboard.add("刷新工作台", ReviewAction.HOME, city(code), null);
-        return keyboard
-                .message("审核工作台 · " + code.value() + "\n待审报告 " + reportCount + " 份\n待核验档案 " + listingCount + " 份");
+        keyboard.tabs(code, counts, action);
+        if (granted.size() > 1) {
+            keyboard.add("切换城市 · " + code.value(), ReviewAction.CITIES,
+                    JsonNodeFactory.instance.objectNode().put("page", 0), null);
+        }
+        TelegramText card = queue(operator, code, action, index, keyboard);
+        presenter.show(operator, original, card, () -> counts.banner("审核中心", code.value()));
     }
 
-    /** 行按钮仅保留定位信息，打开时重新取版本，防止用旧队列中的版本撤销新结论。 */
-    TelegramText queue(TelegramOperator operator, CityCode code, ReviewAction action, int index) {
+    /** 审核提交后重新按原城市授权读取计数，不把决定或理由交给渲染器。 */
+    BannerSpec banner(TelegramOperator operator, CityCode code) {
         queries.requireCity(operator.actor(), code);
-        var keyboard = new ReviewKeyboard(callbacks, operator);
+        return ReviewMetrics
+                .from(reports.reviewStats(operator.actor(), code), catalog.reviewStats(operator.actor(), code))
+                .banner("审核中心", code.value());
+    }
+
+    /** 每页最多五个脱敏目标，点选时重新读取详情版本。 */
+    private TelegramText queue(TelegramOperator operator, CityCode code, ReviewAction action, int index,
+            ReviewKeyboard keyboard) {
         PageQuery query = PageQuery.of(index, PAGE_SIZE);
         PageResult<?> page;
         String title;
@@ -109,9 +126,10 @@ final class ReviewWorkspace {
         if (page.hasNext() && query.offset() + query.size() <= PageQuery.MAX_OFFSET) {
             keyboard.add("下一页", action, city(code).put("page", index + 1), null);
         }
-        keyboard.add("返回工作台", ReviewAction.HOME, city(code), null);
+        keyboard.add(BotCardPresenter.REFRESH, action, city(code).put("page", index), null);
         return keyboard
-                .message(code.value() + " · " + title + " " + page.totalElements() + " 份\n第 " + (index + 1) + " 页"
+                .message("审核中心 · " + code.value() + "\n" + title + " " + page.totalElements() + " 份\n第 " + (index + 1)
+                        + " 页"
                         + (page.isEmpty() ? "，本页暂无待办" : "，点击查看摘要"));
     }
 }

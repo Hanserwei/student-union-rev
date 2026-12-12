@@ -52,7 +52,7 @@ class OpsCommandHandlerTests {
     private static final String SINGLE = "单条重投 1";
     private static final String ALL = "重投全部失败事件";
     private static final String RETRY = "重试该失败任务 1";
-    private static final String PURGE = "执行过期/孤立凭证分批清理";
+    private static final String PURGE = "执行分批清理";
     private static final String REASON = "队列恢复，按工单复核后执行";
 
     private final ModulithEventOpsService events = mock();
@@ -227,7 +227,7 @@ class OpsCommandHandlerTests {
                         FAILED.publicationDate(), NOW, 2);
             });
 
-            assertThat(chat.send(reason)).contains(reason);
+            assertThat(chat.send(reason)).contains("原因已收录").doesNotContain(reason);
             verify(events, never()).resubmit(any(), anyString());
             assertThat(chat.click("确认执行")).contains(FAILED.id().toString(), "RESUBMITTED");
             verify(events).resubmit(FAILED.id(), reason);
@@ -244,7 +244,7 @@ class OpsCommandHandlerTests {
             when(events.resubmitFailed(0, REASON)).thenReturn(new FailedResubmissionResult(100, 100, true),
                     new FailedResubmissionResult(3, 2, false));
 
-            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.send(REASON)).contains("原因已收录").doesNotContain(REASON);
             assertThat(chat.click("确认执行")).contains("选中 103 条", "实际受理重投 102 条");
         }
 
@@ -255,7 +255,7 @@ class OpsCommandHandlerTests {
             chat.click(ALL);
             when(events.resubmitFailed(0, REASON)).thenReturn(new FailedResubmissionResult(100, 0, true));
 
-            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.send(REASON)).contains("原因已收录").doesNotContain(REASON);
             assertThat(chat.click("确认执行")).contains("实际受理重投 0 条", "刷新");
             verify(events).resubmitFailed(0, REASON);
         }
@@ -268,7 +268,7 @@ class OpsCommandHandlerTests {
             when(events.stats()).thenReturn(new PublicationStats(101, 101, 0, 0, 0));
             when(events.resubmitFailed(0, REASON)).thenReturn(new FailedResubmissionResult(100, 100, true));
 
-            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.send(REASON)).contains("原因已收录").doesNotContain(REASON);
             assertThat(chat.click("确认执行")).contains("实际受理重投 100 条", "刷新");
             verify(events).resubmitFailed(0, REASON);
         }
@@ -298,7 +298,7 @@ class OpsCommandHandlerTests {
             assertThat(chat.send("  ")).contains("操作原因");
             when(media.retryJob(JOB, REASON, chat.actor())).thenReturn(job("PENDING"));
 
-            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.send(REASON)).contains("原因已收录").doesNotContain(REASON);
             assertThat(chat.click("确认执行")).contains(JOB.toString(), "PENDING").doesNotContain("private/key");
             verify(media).retryJob(JOB, REASON, chat.actor());
         }
@@ -312,7 +312,7 @@ class OpsCommandHandlerTests {
             when(media.purgeExpired(50, true, REASON, chat.actor()))
                     .thenReturn(new MediaPurgeSnapshot(15, 8, false, true));
 
-            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.send(REASON)).contains("原因已收录").doesNotContain(REASON);
             verify(media, never()).purgeExpired(anyInt(), anyBoolean(), any(), any());
             assertThat(chat.click("确认执行")).contains("过期凭证 15 份", "孤立凭证 8 份", "仍有待清理");
             verify(media).purgeExpired(50, true, REASON, chat.actor());
@@ -326,11 +326,26 @@ class OpsCommandHandlerTests {
             chat.click(RETRY);
             when(media.retryJob(JOB, REASON, chat.actor())).thenThrow(new ConflictException("凭证已过期"));
 
-            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.send(REASON)).contains("原因已收录").doesNotContain(REASON);
             assertThat(chat.click("确认执行")).contains("409", "刷新");
             assertThat(chat.send(REASON)).contains("无法识别");
             verify(media).retryJob(JOB, REASON, chat.actor());
         }
+    }
+
+    @Test
+    @DisplayName("健康面板不提供批量重投和凭证清理，仍可切页和刷新")
+    void hidesEmptyMaintenance() {
+        when(events.stats()).thenReturn(new PublicationStats(0, 0, 0, 0, 17));
+        when(media.stats(null)).thenReturn(new MediaStatsSnapshot(0, 0, 0, 0, 0, 0));
+
+        chat.send("/ops");
+
+        assertThat(chat.buttons()).extracting(InlineKeyboardButton::text)
+                .contains("● 事件健康", "↻ 刷新", "← 返回首页").doesNotContain(ALL);
+        chat.click("媒体运维");
+        assertThat(chat.buttons()).extracting(InlineKeyboardButton::text)
+                .contains("● 媒体运维", "↻ 刷新", "← 返回首页").doesNotContain(PURGE);
     }
 
     private void showEvents() {

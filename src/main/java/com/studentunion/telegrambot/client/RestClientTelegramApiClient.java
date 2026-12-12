@@ -10,7 +10,10 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -22,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.studentunion.telegrambot.config.PollingProperties;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 
-/** Bot API 的 JSON 适配器，统一检查 HTTP 状态与 Telegram 响应信封。 */
+/** Bot API 的 JSON 与图片表单适配器，统一检查 HTTP 状态与 Telegram 响应信封。 */
 public final class RestClientTelegramApiClient implements TelegramApiClient {
     private final RestClient client;
     private final RestClient pollingClient;
@@ -41,18 +44,58 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         this.properties = properties;
     }
 
+    /** {@inheritDoc} */
     @Override
     public TelegramMessage sendMessage(long chatId, TelegramText content) {
         return call("sendMessage", messageBody(chatId, content), json.readerFor(TelegramMessage.class));
     }
 
+    /** {@inheritDoc} */
     @Override
     public TelegramMessage editMessageText(TelegramMessage original, TelegramText content) {
         Map<String, Object> body = messageBody(original.chat().id(), content);
         body.put("message_id", original.messageId());
-        return call("editMessageText", body, json.readerFor(TelegramMessage.class));
+        return call("editMessageText", body, json.readerFor(TelegramMessage.class), original);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public TelegramMessage sendPhoto(long chatId, TelegramPhoto content) {
+        MultiValueMap<String, Object> form = photoForm(chatId, content, "photo");
+        form.add("caption", content.caption());
+        if (content.parseMode() != null) {
+            form.add("parse_mode", content.parseMode());
+        }
+        return call("sendPhoto", form, json.readerFor(TelegramMessage.class));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public TelegramMessage editMessageMedia(TelegramMessage original, TelegramPhoto content) {
+        MultiValueMap<String, Object> form = photoForm(original.chat().id(), content, "banner");
+        form.add("message_id", Long.toString(original.messageId()));
+        Map<String, String> media = new HashMap<>();
+        media.put("type", "photo");
+        media.put("media", "attach://banner");
+        media.put("caption", content.caption());
+        if (content.parseMode() != null) {
+            media.put("parse_mode", content.parseMode());
+        }
+        form.add("media", json.writeValueAsString(media));
+        return call("editMessageMedia", form, json.readerFor(TelegramMessage.class), original);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public TelegramMessage editMessageCaption(TelegramMessage original, TelegramText content) {
+        Map<String, Object> body = messageBody(original.chat().id(), content);
+        body.put("message_id", original.messageId());
+        body.remove("text");
+        body.put("caption", TelegramPhoto.limit(content.text(), content.parseMode()));
+        return call("editMessageCaption", body, json.readerFor(TelegramMessage.class), original);
+    }
+
+    /** {@inheritDoc} */
     @Override
     public void answerCallbackQuery(TelegramCallbackQuery query, @Nullable String notice) {
         Map<String, Object> body = new HashMap<>();
@@ -65,12 +108,29 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         }
     }
 
+    /** {@inheritDoc} */
     @Override
     public List<TelegramUpdate> getUpdates(long offset) {
         PollingProperties polling = properties.polling();
         return call("getUpdates", Map.of("offset", offset, "limit", polling.limit(),
                 "timeout", polling.timeout().toSeconds(), "allowed_updates", List.of("message", "callback_query")),
                 json.readerForListOf(TelegramUpdate.class));
+    }
+
+    /** 表单只上传内存中的新 PNG。Telegram 按文件名区分文件和普通字段。 */
+    private MultiValueMap<String, Object> photoForm(long chatId, TelegramPhoto content, String part) {
+        var form = new LinkedMultiValueMap<String, Object>();
+        form.add("chat_id", Long.toString(chatId));
+        form.add(part, new ByteArrayResource(content.pngBytes()) {
+            @Override
+            public String getFilename() {
+                return content.filename();
+            }
+        });
+        if (content.replyMarkup() != null) {
+            form.add("reply_markup", json.writeValueAsString(keyboard(content.replyMarkup())));
+        }
+        return form;
     }
 
     private static Map<String, Object> messageBody(long chatId, TelegramText content) {
@@ -82,12 +142,15 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         }
         InlineKeyboardMarkup markup = content.replyMarkup();
         if (markup != null) {
-            var rows = markup.inlineKeyboard().stream()
-                    .map(row -> row.stream().map(RestClientTelegramApiClient::buttonBody).toList())
-                    .toList();
-            body.put("reply_markup", Map.of("inline_keyboard", rows));
+            body.put("reply_markup", keyboard(markup));
         }
         return body;
+    }
+
+    private static Map<String, Object> keyboard(InlineKeyboardMarkup markup) {
+        return Map.of("inline_keyboard", markup.inlineKeyboard().stream()
+                .map(row -> row.stream().map(RestClientTelegramApiClient::buttonBody).toList())
+                .toList());
     }
 
     /** Telegram 要求省略未使用的动作字段，回调按钮携带空 URL 会被拒绝。 */
@@ -99,8 +162,12 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         return Map.of("text", button.text(), "url", Objects.requireNonNull(button.url()));
     }
 
-    /** 只允许固定方法名。用字节传输避免 HTTP 客户端在调试级别输出交互内容。 */
-    private <T> T call(String method, Map<String, Object> body, ObjectReader reader) {
+    private <T> T call(String method, Object body, ObjectReader reader) {
+        return call(method, body, reader, null);
+    }
+
+    /** 仅编辑请求提供原消息。重复编辑视为已达目标，其余错误仍服从统一脱敏与限流策略。 */
+    private <T> T call(String method, Object body, ObjectReader reader, @Nullable T original) {
         if (!properties.enabled() || properties.botToken().isBlank()) {
             throw new TelegramApiException(method);
         }
@@ -110,13 +177,17 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         }
         RestClient endpoint = "getUpdates".equals(method) ? pollingClient : client;
         try {
+            boolean multipart = body instanceof MultiValueMap<?, ?>;
             byte[] response = endpoint.post()
                     .uri(builder -> builder.pathSegment("bot" + properties.botToken(), method).build())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(json.writeValueAsBytes(body)).retrieve().body(byte[].class);
+                    .contentType(multipart ? MediaType.MULTIPART_FORM_DATA : MediaType.APPLICATION_JSON)
+                    .body(multipart ? body : json.writeValueAsBytes(body)).retrieve().body(byte[].class);
             JsonNode envelope = response == null ? null : json.readTree(response);
             if (envelope == null || !envelope.path("ok").booleanValueOpt().orElse(false)
                     || !envelope.hasNonNull("result")) {
+                if (original != null && unchanged(0, envelope)) {
+                    return original;
+                }
                 throw failure(method, 0, envelope);
             }
             return reader.readValue(envelope.get("result"));
@@ -127,11 +198,20 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
             } catch (JacksonException ignored) {
                 details = null;
             }
-            throw failure(method, rejected.getStatusCode().value(), details);
+            int status = rejected.getStatusCode().value();
+            if (original != null && unchanged(status, details)) {
+                return original;
+            }
+            throw failure(method, status, details);
         } catch (RestClientException | JacksonException | IllegalArgumentException failure) {
             // 原始异常可能携带含密钥的 URL，不能作为 cause 进入全局日志。
             throw new TelegramApiException(method);
         }
+    }
+
+    private static boolean unchanged(int status, @Nullable JsonNode envelope) {
+        return envelope != null && (status == 0 ? envelope.path("error_code").intValue(0) : status) == 400
+                && envelope.path("description").stringValue("").contains("message is not modified");
     }
 
     /** 丢弃正文和 URL。所有并发调用共享限流截止点，后到的短等待不能缩短已知窗口。 */

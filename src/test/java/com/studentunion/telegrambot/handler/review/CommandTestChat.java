@@ -123,7 +123,7 @@ public abstract class CommandTestChat {
     }
 
     private TelegramMessage capture(TelegramText text) {
-        assertThat(text.parseMode()).isNull();
+        assertThat(text.parseMode()).isEqualTo("HTML");
         assertThat(text.text()).hasSizeLessThanOrEqualTo(4096);
         response = text;
         return message(text.text());

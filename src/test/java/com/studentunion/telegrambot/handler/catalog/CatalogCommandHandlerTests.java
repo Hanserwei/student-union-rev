@@ -58,7 +58,8 @@ class CatalogCommandHandlerTests {
             fixture.handler.handleCommand(command(REVIEWER, line));
 
             assertThat(chat.last().text()).contains("无权限", "管理员");
-            verifyNoInteractions(fixture.catalog, fixture.conversations, chat.callbacks());
+            verifyNoInteractions(fixture.catalog, fixture.conversations);
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("← 返回首页");
         }
 
         @Test
@@ -83,7 +84,8 @@ class CatalogCommandHandlerTests {
             fixture.handler.handleCommand(command(ADMIN, line));
 
             assertThat(chat.last().text()).contains("用法");
-            verifyNoInteractions(fixture.catalog, chat.callbacks());
+            verifyNoInteractions(fixture.catalog);
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("← 返回首页");
         }
 
         @Test
@@ -95,7 +97,7 @@ class CatalogCommandHandlerTests {
             fixture.handler.handleCommand(command(ADMIN, "listing 无匹配"));
 
             assertThat(chat.last().text()).contains("未找到");
-            verifyNoInteractions(chat.callbacks());
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).doesNotContain("发布", "下架");
         }
 
         @Test
@@ -113,13 +115,14 @@ class CatalogCommandHandlerTests {
 
             fixture.handler.handleCommand(command(ADMIN, "listing 花名 关键词"));
 
-            assertThat(chat.last().text()).contains("25 条", "前 5 条", "花名5");
-            assertThat(chat.buttons()).hasSize(5).allSatisfy(button -> {
-                assertThat(button.text()).contains("查看详情");
-                assertThat(button.callbackData()).matches("cb:[0-9]+");
-            });
-            assertThat(chat.action("查看详情 4").expectedVersion()).isNull();
-            fixture.click("查看详情 4");
+            assertThat(chat.last().text()).contains("25 条", "前 5 条");
+            assertThat(chat.buttons()).filteredOn(button -> button.text().contains("花名")).hasSize(5)
+                    .allSatisfy(button -> {
+                        assertThat(button.text()).contains("cd / A0");
+                        assertThat(button.callbackData()).matches("cb:[0-9]+");
+                    });
+            assertThat(chat.action("cd / A04 · 花名4").expectedVersion()).isNull();
+            fixture.click("cd / A04 · 花名4");
             assertThat(chat.last().text()).contains("A04", "花名4", "版本号：2");
             verify(fixture.catalog).listingDetail(selected, CITY);
         }
@@ -129,14 +132,14 @@ class CatalogCommandHandlerTests {
         void directDetail() {
             fixture.open(PUBLISHED);
 
-            assertThat(chat.last().text()).contains("编号：A01", "花名：小雨", "城市：cd", "营业状态：OPEN",
+            assertThat(chat.last().text()).contains("编号：<code>A01</code>", "花名：小雨", "城市：cd", "营业状态：OPEN",
                     "发布状态：PUBLISHED", "核验状态：VERIFIED", "版本号：7");
             assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).doesNotContain("发布");
-            for (String label : List.of("OPEN", "RESTING", "UNKNOWN", "下架")) {
+            for (String label : List.of("🟢 营业", "🟡 休息", "⚪ 未知", "下架")) {
                 assertThat(chat.action(label).expectedVersion()).isEqualTo(7L);
                 assertThat(fixture.handler.callbackActions()).contains(chat.action(label).actionType());
             }
-            assertThat(chat.button("在管理台编辑").url()).isEqualTo("https://console.example.org/admin/listings/" + ID);
+            assertThat(chat.button("🌐 打开管理台").url()).isEqualTo("https://console.example.org/admin/listings/" + ID);
         }
 
         @ParameterizedTest
@@ -148,7 +151,7 @@ class CatalogCommandHandlerTests {
                     status, compliance, 0, null, 2));
 
             assertThat(withoutLinks.chat.buttons()).extracting(InlineKeyboardButton::text)
-                    .containsExactly("OPEN", "RESTING", "UNKNOWN");
+                    .containsExactly("🟢 营业", "🟡 休息", "⚪ 未知", "↻ 刷新", "← 返回档案管理", "← 返回首页");
         }
     }
 
@@ -179,8 +182,8 @@ class CatalogCommandHandlerTests {
             fixture.click("发布");
 
             assertThat(chat.last().text()).contains("409", "已被他人修改");
-            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("刷新详情");
-            fixture.click("刷新详情");
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("↻ 刷新", "← 返回首页");
+            fixture.click("↻ 刷新");
             assertThat(chat.last().text()).contains("A02", "新花名");
             assertThat(chat.action("下架").expectedVersion()).isEqualTo(9);
             verify(fixture.catalog).publishListing(ID, 7, CITY, ADMIN.actor());

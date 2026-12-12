@@ -16,7 +16,18 @@ public final class OperatorText {
                     + "https?:|www\\.|[@/\\\\]|[a-z0-9-]+\\.[a-z]{2,}|(?:\\p{Nd}[- +()]*){7}");
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
 
-    private OperatorText() {
+    private OperatorText() {}
+
+    /**
+     * 引导搜索只接受单行关键词，防止把误发的快捷命令传入检索端口。
+     * @throws BusinessException 关键词过长、空白或含有控制字符
+     */
+    public static String keyword(@Nullable String text) {
+        if (text == null || text.isBlank() || text.stripLeading().startsWith("/") || CONTROL.matcher(text).find()
+                || text.codePointCount(0, text.length()) > 100) {
+            throw new BusinessException("请发送 1–100 字的单行关键词，或返回首页。");
+        }
+        return text.strip();
     }
 
     /**

@@ -3,24 +3,28 @@ package com.studentunion.telegrambot.handler.ops;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.media.api.MediaJobBrief;
 import com.studentunion.media.api.MediaOpsPort;
 import com.studentunion.media.api.MediaPurgeSnapshot;
+import com.studentunion.media.api.MediaStatsSnapshot;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.system.ModulithEventOpsService;
 import com.studentunion.shared.system.PublicationMetadata;
+import com.studentunion.shared.system.PublicationStats;
 import com.studentunion.shared.system.resubmission.FailedResubmissionResult;
-import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.client.TelegramMessage;
+import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
-import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCommitActions;
@@ -35,15 +39,15 @@ final class OpsCommandHandler implements BotCommandHandler {
     private final MediaOpsPort media;
     private final OpsPanels panels;
     private final OpsReasonStep reasons;
-    private final TelegramApiClient api;
+    private final BotCardPresenter presenter;
 
     OpsCommandHandler(ModulithEventOpsService events, MediaOpsPort media, OpsPanels panels,
-            OpsReasonStep reasons, TelegramApiClient api) {
+            OpsReasonStep reasons, BotCardPresenter presenter) {
         this.events = events;
         this.media = media;
         this.panels = panels;
         this.reasons = reasons;
-        this.api = api;
+        this.presenter = presenter;
     }
 
     /** {@inheritDoc} */
@@ -69,7 +73,7 @@ final class OpsCommandHandler implements BotCommandHandler {
     @Override
     public void handleCommand(BotCommandContext context) {
         TelegramOperator operator = requireAdmin(context.operator());
-        BotReplies.send(api, operator.telegramUserId(), panels.events(operator));
+        showEvents(operator, null);
     }
 
     /** 只在最终确认时执行写入，原面板上的操作按钮只能发起理由输入。 */
@@ -78,10 +82,14 @@ final class OpsCommandHandler implements BotCommandHandler {
         TelegramOperator operator = requireAdmin(context.operator());
         BotCallbackAction action = context.action();
         switch (action.actionType()) {
-            case OpsPanels.EVENTS -> BotReplies.edit(api, context.message(), panels.events(operator));
-            case OpsPanels.MEDIA -> BotReplies.edit(api, context.message(), panels.media(operator));
-            case OpsReasonStep.CONFIRM -> BotCommitActions.independent(() -> execute(operator, action));
-            default -> reasons.begin(operator, action, prompt(action) + "\n" + REASON_HINT);
+            case OpsPanels.EVENTS -> showEvents(operator, context.message());
+            case OpsPanels.MEDIA -> {
+                MediaStatsSnapshot stats = media.stats(null);
+                presenter.show(operator, context.message(), panels.media(operator, stats),
+                        () -> panels.banner(events.stats(), stats));
+            }
+            case OpsReasonStep.CONFIRM -> BotCommitActions.independent(() -> execute(context));
+            default -> reasons.begin(context, prompt(action) + "\n" + REASON_HINT);
         }
     }
 
@@ -94,16 +102,24 @@ final class OpsCommandHandler implements BotCommandHandler {
         TelegramOperator operator = requireAdmin(context.operator());
         String reason = context.message().text();
         if (reason == null || OperatorText.invalidReason(reason)) {
-            BotReplies.send(api, operator.telegramUserId(), REASON_HINT);
+            presenter.show(operator, context.panel(), REASON_HINT);
             return;
         }
 
         BotCallbackAction action = reasons.claim(operator, context.conversation());
-        reasons.confirm(operator, action, reason.strip(), prompt(action));
+        reasons.confirm(context, action, reason.strip(), prompt(action));
+    }
+
+    private void showEvents(TelegramOperator operator, @Nullable TelegramMessage original) {
+        PublicationStats stats = events.stats();
+        presenter.show(operator, original, panels.events(operator, stats),
+                () -> panels.banner(stats, media.stats(null)));
     }
 
     /** 先校验已认领确认卡的理由和动作，避免运维任务执行后才因审计失败报错。 */
-    private void execute(TelegramOperator operator, BotCallbackAction confirmation) {
+    private void execute(BotCallbackContext context) {
+        TelegramOperator operator = context.operator();
+        BotCallbackAction confirmation = context.action();
         String reason = OperatorText.requireReason(confirmation.payload().path("reason").stringValue(null));
         var action = new BotCallbackAction(confirmation.payload().required("operation").asString(),
                 confirmation.payload().required("target"), null, null);
@@ -125,7 +141,8 @@ final class OpsCommandHandler implements BotCommandHandler {
             }
             default -> throw new ConflictException("运维请求已失效");
         };
-        BotReplies.send(api, operator.telegramUserId(), receipt);
+        presenter.show(operator, context.message(), new TelegramText(receipt, null, null),
+                context.message().hasPhoto() ? () -> panels.banner(events.stats(), media.stats(null)) : null);
     }
 
     /**

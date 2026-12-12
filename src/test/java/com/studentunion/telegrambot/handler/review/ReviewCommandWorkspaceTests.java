@@ -30,16 +30,17 @@ import static org.mockito.Mockito.when;
 class ReviewCommandWorkspaceTests extends ReviewCommandFixture {
 
     @Test
-    @DisplayName("多城只显示已授权的城市，选定前不读取任何统计")
+    @DisplayName("多城默认进入首个授权城市，可切换至其他授权城市")
     void selectsFromCurrentGrants() {
         when(authorization.grantedCities(operator.actor())).thenReturn(Set.of(CQ, CD));
         stats();
 
         command("/review");
 
-        assertThat(buttons()).extracting(InlineKeyboardButton::text).containsExactly("cd", "cq");
-        verifyNoInteractions(reports, catalog);
-        assertThat(click("cd").text()).contains("待审报告 7 份", "待核验档案 3 份");
+        click("切换城市 · cd");
+        assertThat(buttons()).extracting(InlineKeyboardButton::text).containsExactly("cd", "cq", "← 返回首页");
+        click("cd");
+        assertThat(buttons()).extracting(InlineKeyboardButton::text).contains("● 待审报告 (7)", "待核验档案 (3)");
     }
 
     @Test
@@ -67,8 +68,9 @@ class ReviewCommandWorkspaceTests extends ReviewCommandFixture {
         command("/review");
         doThrow(new ForbiddenException("授权已撤回")).when(authorization).requireReview(operator.actor(), CD);
 
-        assertThatThrownBy(() -> click("待审报告列表")).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> click("● 待审报告 (7)")).isInstanceOf(ForbiddenException.class);
         verify(reports).reviewStats(operator.actor(), CD);
+        verify(reports).pendingQueue(operator.actor(), CD, PageQuery.of(0, 5));
         verifyNoMoreInteractions(reports);
     }
 
@@ -94,12 +96,12 @@ class ReviewCommandWorkspaceTests extends ReviewCommandFixture {
                 .thenReturn(new PageResult<>(List.of(queueItem()), PageQuery.of(1, 5), 6));
 
         command("/review");
-        click("待审报告列表");
+        click("● 待审报告 (7)");
         TelegramText page = click("下一页");
 
         assertThat(page.text()).contains("第 2 页");
         assertThat(buttons()).extracting(InlineKeyboardButton::text).contains("上一页").doesNotContain("下一页");
-        assertThat(click(buttons().getFirst().text()).text()).contains(SUBMITTED.toString(), "环境舒适", "版本 9");
+        assertThat(click(buttons().get(2).text()).text()).contains(SUBMITTED.toString(), "环境舒适", "版本 9");
         assertThat(action("驳回报告").expectedVersion()).isEqualTo(9);
     }
 
@@ -111,10 +113,10 @@ class ReviewCommandWorkspaceTests extends ReviewCommandFixture {
         when(catalog.reviewQueue(operator.actor(), CD, query)).thenReturn(pendingListings(query));
 
         command("/review cd");
-        click("待核验档案列表");
+        click("待核验档案 (3)");
 
-        assertThat(buttons()).extracting(InlineKeyboardButton::text).contains("A12 · 小雪", "返回工作台");
-        assertThat(click("返回工作台").text()).contains("审核工作台");
+        assertThat(buttons()).extracting(InlineKeyboardButton::text).contains("A12 · 小雪", "● 待核验档案 (3)");
+        assertThat(click("待审报告 (7)").text()).contains("审核中心");
     }
 
     @ParameterizedTest
@@ -126,6 +128,8 @@ class ReviewCommandWorkspaceTests extends ReviewCommandFixture {
     }
 
     private void stats() {
+        PageQuery page = PageQuery.of(0, 5);
+        when(reports.pendingQueue(operator.actor(), CD, page)).thenReturn(new PageResult<>(List.of(), page, 0));
         when(reports.reviewStats(operator.actor(), CD)).thenReturn(new ReportReviewStatsSnapshot(7, 1, 2, 0));
         when(catalog.reviewStats(operator.actor(), CD)).thenReturn(new CatalogReviewStatsSnapshot(3, 0, 0));
     }

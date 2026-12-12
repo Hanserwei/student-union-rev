@@ -50,7 +50,11 @@ class CatalogCommandAvailabilityTests {
         when(fixture.catalog.changeAvailability(ID, 7, status, CITY, ADMIN.actor()))
                 .thenReturn(new CatalogListingChange(ID, 8, "PUBLISHED", "VERIFIED"));
 
-        fixture.click(status.name());
+        fixture.click(switch (status) {
+            case OPEN -> "🟢 营业";
+            case RESTING -> "🟡 休息";
+            case UNKNOWN -> "⚪ 未知";
+        });
 
         verify(fixture.catalog).changeAvailability(ID, 7, status, CITY, ADMIN.actor());
         assertThat(chat.last().text()).contains(status.name(), "版本号：8");
@@ -108,9 +112,9 @@ class CatalogCommandAvailabilityTests {
         fixture.handler.handleCommand(command(ADMIN, "avail cd A01 resting"));
 
         assertThat(chat.last().text()).contains("409", "已被他人修改");
-        assertThat(chat.action("刷新详情").expectedVersion()).isNull();
-        fixture.click("刷新详情");
-        assertThat(chat.action("RESTING").expectedVersion()).isEqualTo(7);
+        assertThat(chat.action("↻ 刷新").expectedVersion()).isNull();
+        fixture.click("↻ 刷新");
+        assertThat(chat.action("🟡 休息").expectedVersion()).isEqualTo(7);
         verify(fixture.catalog).changeAvailability(ID, 6, AvailabilityStatus.RESTING, CITY, ADMIN.actor());
     }
 
@@ -121,9 +125,9 @@ class CatalogCommandAvailabilityTests {
         when(fixture.catalog.changeAvailability(ID, 7, AvailabilityStatus.UNKNOWN, CITY, ADMIN.actor()))
                 .thenThrow(new OptimisticLockingFailureException("不应回显"));
 
-        fixture.click("UNKNOWN");
+        fixture.click("⚪ 未知");
 
         assertThat(chat.last().text()).contains("已被他人修改").doesNotContain("不应回显");
-        assertThat(chat.action("刷新详情").expectedVersion()).isNull();
+        assertThat(chat.action("↻ 刷新").expectedVersion()).isNull();
     }
 }

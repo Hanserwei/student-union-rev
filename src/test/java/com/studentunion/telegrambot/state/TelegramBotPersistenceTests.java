@@ -97,6 +97,21 @@ class TelegramBotPersistenceTests {
     }
 
     @Test
+    @DisplayName("导航令牌在有效期内可重读，换绑、改用他人身份或过期均不能使用")
+    void reusesNavigation() {
+        TelegramOperator owner = operator(52);
+        BotCallbackAction navigation = BotNavigation.to(BotNavigation.HOME);
+        String key = callbacks.issue(owner, navigation).substring(BotCallbackStore.PREFIX.length());
+
+        assertThat(callbacks.consume(owner, key)).contains(navigation);
+        assertThat(callbacks.consume(operator(52), key)).isEmpty();
+        assertThat(callbacks.consume(operator(53), key)).isEmpty();
+        assertThat(callbacks.consume(owner, key)).contains(navigation);
+        when(clock.instant()).thenReturn(MIDNIGHT.plusSeconds(900));
+        assertThat(callbacks.consume(owner, key)).isEmpty();
+    }
+
+    @Test
     @DisplayName("同一调账业务键并发签发仅一方成功，消费后仍不能重复签发")
     void claimsAdjustmentKey() throws Exception {
         TelegramOperator owner = operator(51);

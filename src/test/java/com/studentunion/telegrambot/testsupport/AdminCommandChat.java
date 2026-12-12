@@ -19,12 +19,17 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.identity.TelegramOperatorLookup;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.telegrambot.banner.BannerCardRenderer;
+import com.studentunion.telegrambot.banner.BannerFontLoader;
+import com.studentunion.telegrambot.banner.BannerProperties;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramApiException;
 import com.studentunion.telegrambot.client.TelegramCallbackQuery;
 import com.studentunion.telegrambot.client.TelegramChat;
 import com.studentunion.telegrambot.client.TelegramMessage;
+import com.studentunion.telegrambot.client.TelegramPhoto;
+import com.studentunion.telegrambot.client.TelegramPhotoSize;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
@@ -36,6 +41,7 @@ import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
 import com.studentunion.telegrambot.state.BotInteraction;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
@@ -73,6 +79,8 @@ public final class AdminCommandChat {
     private @Nullable BotConversation active;
     private @Nullable TelegramText response;
     private long sequence;
+    private boolean photo;
+    private String method = "";
 
     /** 使用独立的 Bean 工厂扫描真实组件。传入空类型时装配全部处理器和群监听器。 */
     public AdminCommandChat(@Nullable Class<? extends BotCommandHandler> handler, Object... ports) {
@@ -81,6 +89,10 @@ public final class AdminCommandChat {
         stubReplies();
 
         var beans = new DefaultListableBeanFactory();
+        var settings = new BannerProperties(handler == null, null);
+        beans.registerSingleton("bannerProperties", settings);
+        beans.registerSingleton("renderer",
+                new BannerCardRenderer(new BannerFontLoader(settings), Clock.fixed(NOW, ZoneOffset.UTC)));
         beans.registerSingleton("operators", lookup);
         beans.registerSingleton("interaction", (BotInteraction) (_, _, action) -> action.get());
         beans.registerSingleton("security", new BotSecurityContextRunner());
@@ -110,6 +122,16 @@ public final class AdminCommandChat {
         dispatcher = beans.getBean(TelegramUpdateDispatcher.class);
     }
 
+    /** 返回最近一次实际调用的 Bot API 消息方法。 */
+    public String method() {
+        return method;
+    }
+
+    /** 返回最近一次发送的键盘，保留分组布局。 */
+    public List<List<InlineKeyboardButton>> rows() {
+        return Objects.requireNonNull(Objects.requireNonNull(response).replyMarkup()).inlineKeyboard();
+    }
+
     /** 模拟同一绑定账号刚失去 ADMIN，保留 REVIEWER 使更新仍能到达处理器。 */
     public void revokeAdmin() {
         current = reviewer;
@@ -122,8 +144,7 @@ public final class AdminCommandChat {
 
     /** 仅让下一条纯文本提示发送失败，回调提示仍由真实的分发器处理。 */
     public void failNextPrompt() {
-        doThrow(mock(TelegramApiException.class)).doCallRealMethod()
-                .when(api).sendMessage(eq(USER.id()), anyString());
+        doThrow(mock(TelegramApiException.class)).when(api).editMessageText(any(), any());
     }
 
     /** 发送私聊指令或步骤输入，空值模拟非文本消息。 */
@@ -141,7 +162,8 @@ public final class AdminCommandChat {
 
     /** 可重放同一个真实按钮，核对一次性认领和权限变化。 */
     public String clickToken(String token) {
-        var original = new TelegramMessage(sequence, PRIVATE, null, NOW.getEpochSecond(), null);
+        var original = new TelegramMessage(sequence, PRIVATE, null, NOW.getEpochSecond(), null,
+                photo ? List.of(new TelegramPhotoSize(1200, 460)) : null);
         var query = new TelegramCallbackQuery("query", USER, original, token);
         return dispatch(new TelegramUpdate(++sequence, null, query));
     }
@@ -191,18 +213,36 @@ public final class AdminCommandChat {
             return BotCallbackStore.PREFIX + token;
         });
         when(callbacks.consume(any(), anyString()))
-                .thenAnswer(call -> Optional.ofNullable(actions.remove(call.getArgument(1))));
+                .thenAnswer(call -> {
+                    String key = call.getArgument(1);
+                    BotCallbackAction action = actions.get(key);
+                    if (action != null && !BotNavigation.reusable(action)) {
+                        actions.remove(key);
+                    }
+                    return Optional.ofNullable(action);
+                });
         when(conversations.findActive(any())).thenAnswer(_ -> Optional.ofNullable(active));
         doAnswer(call -> active = call.getArgument(1)).when(conversations).save(any(), any());
         doAnswer(_ -> active = null).when(conversations).clear(any());
     }
 
     private void stubReplies() {
+        when(api.sendPhoto(eq(USER.id()), any())).thenAnswer(call -> capturePhoto("sendPhoto", call.getArgument(1)));
+        when(api.editMessageMedia(any(), any()))
+                .thenAnswer(call -> capturePhoto("editMessageMedia", call.getArgument(1)));
+        when(api.editMessageCaption(any(), any())).thenAnswer(call -> {
+            method = "editMessageCaption";
+            response = call.getArgument(1);
+            return null;
+        });
         when(api.sendMessage(eq(USER.id()), any(TelegramText.class))).thenAnswer(call -> {
+            photo = false;
+            method = "sendMessage";
             response = call.getArgument(1);
             return null;
         });
         when(api.editMessageText(any(), any())).thenAnswer(call -> {
+            method = "editMessageText";
             response = call.getArgument(1);
             return null;
         });
@@ -210,5 +250,12 @@ public final class AdminCommandChat {
             response = new TelegramText(call.getArgument(1), null, null);
             return null;
         }).when(api).answerCallbackQuery(any(), notNull());
+    }
+
+    private @Nullable TelegramMessage capturePhoto(String operation, TelegramPhoto content) {
+        method = operation;
+        photo = true;
+        response = new TelegramText(content.caption(), content.parseMode(), content.replyMarkup());
+        return null;
     }
 }

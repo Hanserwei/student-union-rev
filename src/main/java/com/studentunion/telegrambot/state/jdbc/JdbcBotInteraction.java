@@ -77,7 +77,12 @@ class JdbcBotInteraction implements BotInteraction {
         } catch (ServiceUnavailableException transientFailure) {
             throw transientFailure;
         } catch (DomainException | OptimisticLockingFailureException | AccessDeniedException rejected) {
-            reject(operator, update, pending);
+            boolean claimed = reject(operator, update, pending);
+            if (claimed
+                    && (rejected instanceof ConflictException || rejected instanceof OptimisticLockingFailureException)
+                    && pending.replyToConflict()) {
+                return null;
+            }
             throw rejected;
         }
         if (pending.hasBatch()) {
@@ -138,10 +143,10 @@ class JdbcBotInteraction implements BotInteraction {
     }
 
     /** 确定的业务拒绝不再重放。瞬时数据库异常直接回滚，交给传输层使用原更新重试。 */
-    private void reject(TelegramOperator operator, TelegramUpdate update, BotCommitActions pending) {
-        writes.executeWithoutResult(_ -> {
+    private boolean reject(TelegramOperator operator, TelegramUpdate update, BotCommitActions pending) {
+        return Boolean.TRUE.equals(writes.execute(_ -> {
             if (!claim(operator, update, "REJECTED")) {
-                return;
+                return false;
             }
             if (pending.removedStep() != null) {
                 jdbc.sql("""
@@ -153,7 +158,8 @@ class JdbcBotInteraction implements BotInteraction {
             if (data != null && data.startsWith(BotCallbackStore.PREFIX)) {
                 callbacks.consume(operator, data.substring(BotCallbackStore.PREFIX.length()));
             }
-        });
+            return true;
+        }));
     }
 
     /** 重投和物理删除自身分批提交，崩溃时保留执行中收据，禁止再次自动启动整批。 */

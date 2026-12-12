@@ -88,8 +88,10 @@ class IdentityCommandTests extends MemberCommandFixture {
         assertThat(card().text()).contains("autumn", "小秋", MEMBER.toString(), "ACTIVE", "版本 7",
                 "MEMBER", "REVIEWER", "cd、cq", "Telegram 已绑定", "可用积分 110", "冻结积分 45", "信誉 9");
         assertThat(buttons()).extracting(InlineKeyboardButton::text)
-                .containsExactly("停用账号", "吊销全部会话", "风控解绑 Telegram", "在管理台查看会员");
-        assertThat(buttons().getLast().url()).isEqualTo(CONSOLE + "/admin/users/" + MEMBER);
+                .containsExactly("📜 最近流水", "💰 积分/信誉调账", "🚫 停用", "🔑 踢出全部会话", "🔗 解绑 Telegram", "↻ 刷新", "🔍 查找会员",
+                        "🌐 打开管理台", "← 返回首页");
+        assertThat(buttons().stream().map(InlineKeyboardButton::url).filter(java.util.Objects::nonNull).findFirst()
+                .orElseThrow()).isEqualTo(CONSOLE + "/admin/users/" + MEMBER);
         verify(identity, never()).searchUsers(any(), any());
     }
 
@@ -120,12 +122,14 @@ class IdentityCommandTests extends MemberCommandFixture {
 
         verify(identity, never()).userDetail(any());
         verifyNoInteractions(incentives);
-        assertThat(buttons()).hasSize(2);
+        assertThat(buttons()).hasSize(3);
         BotCallbackAction selected = action("autumn · 小秋");
         assertThat(handler.callbackActions()).contains(selected.actionType());
         handler.handleCallback(click(selected));
 
-        assertThat(card().text()).contains("autumn", MEMBER.toString());
+        var detail = org.mockito.ArgumentCaptor.forClass(com.studentunion.telegrambot.client.TelegramText.class);
+        verify(api).editMessageText(any(), detail.capture());
+        assertThat(detail.getValue().text()).contains("autumn", MEMBER.toString());
     }
 
     @Test
@@ -136,8 +140,8 @@ class IdentityCommandTests extends MemberCommandFixture {
         handler.handleCommand(command("user", ADMIN.userId().toString()));
 
         assertThat(card().text()).contains("你的账号");
-        assertThat(buttons()).singleElement().satisfies(button -> assertThat(button.callbackData()).isNull());
-        verifyNoInteractions(callbacks);
+        assertThat(buttons()).extracting(InlineKeyboardButton::text).doesNotContain(
+                "🚫 停用", "✅ 恢复", "🔑 踢出全部会话", "🔗 解绑 Telegram");
     }
 
     private void stubDetail(UUID id) {

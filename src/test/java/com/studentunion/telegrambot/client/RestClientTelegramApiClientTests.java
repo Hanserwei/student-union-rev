@@ -1,5 +1,6 @@
 package com.studentunion.telegrambot.client;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -7,9 +8,12 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.response.MockRestResponseCreators;
@@ -35,6 +39,17 @@ class RestClientTelegramApiClientTests {
     private static final String MESSAGE = """
             {"ok":true,"result":{"message_id":2,"chat":{"id":7,"type":"private"},"date":123,"text":"确认"}}
             """;
+    private static final String PHOTO = """
+            {"ok":true,"result":{"message_id":2,"chat":{"id":7,"type":"private"},"date":123,
+            "photo":[{"file_id":"ignored","width":1200,"height":460}],"caption":"工作台"}}
+            """;
+    private static final byte[] PNG = {(byte) 0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10};
+    private static final InlineKeyboardMarkup KEYBOARD = new InlineKeyboardMarkup(
+            List.of(List.of(new InlineKeyboardButton("刷新", "cb:abc", null))));
+    private static final TelegramPhoto CARD = new TelegramPhoto(PNG, "banner.png", "<b>工作台</b>", "HTML", KEYBOARD);
+    private static final TelegramMessage ORIGINAL = new TelegramMessage(2, new TelegramChat(7, "private"), null,
+            123, null, List.of(new TelegramPhotoSize(1200, 460)));
+
     private final TelegramBotProperties config = properties(Map.of(
             "app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", TOKEN));
     private final RestClient.Builder builder = RestClient.builder().baseUrl(ORIGIN);
@@ -42,6 +57,106 @@ class RestClientTelegramApiClientTests {
     private final TelegramApiClient api = new RestClientTelegramApiClient(builder.build(), builder.build(),
             Clock.systemUTC(),
             JsonMapper.builder().build(), config);
+
+    @Test
+    @DisplayName("图片表单含原始 PNG 文件、UTF-8 配文和 JSON 键盘，解析时仅保留照片尺寸")
+    void sendsPng() {
+        server.expect(requestTo(PATH + "sendPhoto")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(request -> {
+                    String form = multipart((MockClientHttpRequest) request);
+                    assertThat(form).contains("name=\"photo\"; filename=\"banner.png\"", "name=\"caption\"",
+                            "<b>工作台</b>", "name=\"parse_mode\"", "HTML").doesNotContain("message_id");
+                }).andRespond(withSuccess(PHOTO, MediaType.APPLICATION_JSON));
+
+        TelegramMessage response = api.sendPhoto(7, CARD);
+
+        assertThat(response.hasPhoto()).isTrue();
+        assertThat(response.photo()).containsExactly(new TelegramPhotoSize(1200, 460));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("换图时媒体 JSON 引用同表单的 banner 附件，沿用原消息编号")
+    void replacesMedia() {
+        server.expect(requestTo(PATH + "editMessageMedia"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(request -> {
+                    String form = multipart((MockClientHttpRequest) request);
+                    assertThat(form).contains("name=\"banner\"; filename=\"banner.png\"", "name=\"message_id\"",
+                            "\r\n\r\n2\r\n", "name=\"media\"", "\"media\":\"attach://banner\"", "\"type\":\"photo\"",
+                            "\"caption\":\"<b>工作台</b>\"", "\"parse_mode\":\"HTML\"");
+                }).andRespond(withSuccess(PHOTO, MediaType.APPLICATION_JSON));
+
+        assertThat(api.editMessageMedia(ORIGINAL, CARD).hasPhoto()).isTrue();
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("配文更新仅发送 JSON，不重复上传同一张图")
+    void editsPhotoCaption() {
+        server.expect(requestTo(PATH + "editMessageCaption")).andExpect(content().json("""
+                {"chat_id":7,"message_id":2,"caption":"翻页","parse_mode":"HTML","reply_markup":
+                {"inline_keyboard":[[{"text":"刷新","callback_data":"cb:abc"}]]}}
+                """, JsonCompareMode.STRICT)).andRespond(withSuccess(PHOTO, MediaType.APPLICATION_JSON));
+
+        api.editMessageCaption(ORIGINAL, new TelegramText("翻页", "HTML", KEYBOARD));
+
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"editMessageText", "editMessageMedia", "editMessageCaption"})
+    @DisplayName("重复编辑的 400 回执返回原消息")
+    void acceptsIdenticalEdits(String method) {
+        server.expect(requestTo(PATH + method)).andRespond(MockRestResponseCreators.withStatus(HttpStatus.BAD_REQUEST)
+                .body("""
+                        {"ok":false,"error_code":400,"description":"Bad Request: message is not modified: identical"}
+                        """));
+        var text = new TelegramText("工作台", null, null);
+        TelegramMessage original = "editMessageText".equals(method)
+                ? new TelegramMessage(2, ORIGINAL.chat(), null, 123, "工作台")
+                : ORIGINAL;
+
+        TelegramMessage result = switch (method) {
+            case "editMessageText" -> api.editMessageText(original, text);
+            case "editMessageMedia" -> api.editMessageMedia(original, CARD);
+            default -> api.editMessageCaption(original, text);
+        };
+
+        assertThat(result).isSameAs(original);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("其他 400 错误仍然抛出脱敏异常")
+    void rejectsOtherErrors() {
+        server.expect(requestTo(PATH + "editMessageMedia"))
+                .andRespond(MockRestResponseCreators.withStatus(HttpStatus.BAD_REQUEST)
+                        .body("{\"ok\":false,\"description\":\"Bad Request: private\"}"));
+
+        assertThatThrownBy(() -> api.editMessageMedia(ORIGINAL, CARD))
+                .isInstanceOf(TelegramApiException.class).hasMessageContaining("400")
+                .hasMessageNotContaining("private");
+    }
+
+    @Test
+    @DisplayName("超长配文不会切断表情、标签或转义实体")
+    void limitsCaption() {
+        String text = "<b>" + "😀".repeat(1022) + "&amp;工作台</b>";
+        var photo = new TelegramPhoto(PNG, "banner.png", text, "HTML", null);
+
+        assertThat(photo.caption()).isEqualTo("😀".repeat(1022) + "…");
+        assertThat(new TelegramPhoto(PNG, "banner.png", "卡".repeat(1025), null, null).caption()).hasSize(1024);
+    }
+
+    private static String multipart(MockClientHttpRequest request) {
+        assertThat(request.getBodyAsBytes()).containsSubsequence(PNG);
+        String body = new String(request.getBodyAsBytes(), StandardCharsets.UTF_8);
+        assertThat(body).contains("name=\"chat_id\"", "\r\n\r\n7\r\n", "image/png", "name=\"reply_markup\"",
+                "\"inline_keyboard\"", "\"callback_data\":\"cb:abc\"").doesNotContain("\"url\":null");
+        return body;
+    }
 
     @Test
     @DisplayName("发送内联键盘时每个按钮只携带对应的动作字段")

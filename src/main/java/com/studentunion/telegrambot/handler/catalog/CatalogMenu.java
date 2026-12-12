@@ -17,7 +17,7 @@ public final class CatalogMenu {
 
     private CatalogMenu() {}
 
-    /** 返回全站专区首页的服务端动作，调用方须为当前操作者签发一次性按钮。 */
+    /** 返回全站专区首页的服务端动作，调用方须将导航令牌绑定到当前操作者。 */
     public static BotCallbackAction collections() {
         return new CollectionPage(null, 0).open();
     }

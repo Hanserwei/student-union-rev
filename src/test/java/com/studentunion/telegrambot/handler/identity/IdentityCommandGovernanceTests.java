@@ -44,7 +44,7 @@ class IdentityCommandGovernanceTests extends MemberCommandFixture {
         verify(conversations).clear(ADMIN);
         verify(identity).userDetail(MEMBER);
         verifyNoMoreInteractions(identity);
-        assertThat(card().text()).contains("确认", operation.label(), "autumn", MEMBER.toString(), REASON);
+        assertThat(card().text()).contains("确认", operation.label(), "autumn", MEMBER.toString()).doesNotContain(REASON);
         BotCallbackAction confirmed = action("确认执行");
         assertThat(handler.callbackActions()).contains(confirmed.actionType());
         assertThat(confirmed.expectedVersion()).isEqualTo(start.expectedVersion());

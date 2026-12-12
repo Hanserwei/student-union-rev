@@ -6,7 +6,7 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 
 /**
- * 一次性按钮已通过操作者和过期检查，处理器只信任服务端保存的参数。
+ * 按钮已通过操作者和有效期检查。只读导航可重复访问，写入仅接受服务端已认领的参数。
  * @param operator 实际点击者对应的站内操作员
  * @param query 原始点击事件，确认由分发器负责
  * @param message 已核验为本人私聊的原消息，可用于编辑按钮

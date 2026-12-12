@@ -9,13 +9,13 @@ import com.studentunion.shared.error.ConflictException;
 /** Bot 允许的账号治理动作。卡片和执行入口共用本人保护条件，避免锁死管理员的登录入口。 */
 enum GovernanceOperation {
     /** 停用与吊销有效会话由身份模块在同一事务提交。 */
-    SUSPEND("停用账号", "同时吊销该账号的全部有效会话。"),
+    SUSPEND("🚫 停用", "同时吊销该账号的全部有效会话。"),
     /** 恢复不会重新启用旧会话。 */
-    ACTIVATE("恢复账号", "账号恢复后，原设备仍需重新登录。"),
+    ACTIVATE("✅ 恢复", "账号恢复后，原设备仍需重新登录。"),
     /** 以执行时有效的设备为准，不受账号版本约束。 */
-    REVOKE_SESSIONS("吊销全部会话", "该账号的所有设备都需重新登录。"),
+    REVOKE_SESSIONS("🔑 踢出全部会话", "该账号的所有设备都需重新登录。"),
     /** 解除绑定后，该会员将无法通过原 Telegram 身份操作 Bot。 */
-    UNBIND_TELEGRAM("风控解绑 Telegram", "将解除该账号的 Telegram 绑定。");
+    UNBIND_TELEGRAM("🔗 解绑 Telegram", "将解除该账号的 Telegram 绑定。");
 
     private final String label;
     private final String impact;
@@ -50,6 +50,6 @@ enum GovernanceOperation {
     }
 
     private boolean blocksSelf(UUID userId, TelegramOperator operator) {
-        return this != ACTIVATE && operator.userId().equals(userId);
+        return operator.userId().equals(userId);
     }
 }

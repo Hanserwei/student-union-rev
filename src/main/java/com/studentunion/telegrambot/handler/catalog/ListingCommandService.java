@@ -6,10 +6,13 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 import com.studentunion.catalog.AvailabilityStatus;
+import com.studentunion.catalog.api.CatalogAdminStatsSnapshot;
 import com.studentunion.catalog.api.CatalogListingBrief;
 import com.studentunion.catalog.api.CatalogListingChange;
 import com.studentunion.catalog.api.CatalogListingSnapshot;
@@ -19,13 +22,19 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.telegrambot.banner.BannerMetric;
+import com.studentunion.telegrambot.banner.BannerSpec;
+import com.studentunion.telegrambot.banner.BannerTone;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
+import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCommitActions;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 档案选择与状态变更。模糊搜索只供浏览，写入须锁定所属城市、稳定标识与操作者看到的版本。 */
 @Component
@@ -52,40 +61,78 @@ final class ListingCommandService {
             return CatalogReplies.text("用法：" + CatalogMenu.LISTING_USAGE);
         }
         PageResult<CatalogListingBrief> matches = catalog.searchListings(null, query, PageQuery.of(0, SEARCH_LIMIT));
-        if (matches.isEmpty()) {
-            return CatalogReplies.text("未找到匹配档案，请核对编号或关键词。");
-        }
         if (matches.totalElements() == 1) {
             return detail(operator, ListingTarget.of(matches.items().getFirst()));
         }
+        return choices(operator, matches, false);
+    }
 
+    TelegramText candidates(TelegramOperator operator, String query) {
+        return choices(operator, catalog.searchListings(null, query, PageQuery.of(0, SEARCH_LIMIT)), false);
+    }
+
+    TelegramText latest(TelegramOperator operator, int page) {
+        return choices(operator, catalog.searchListings(null, null, PageQuery.of(page, SEARCH_LIMIT)), true);
+    }
+
+    BannerSpec banner(@Nullable CityCode city) {
+        CatalogAdminStatsSnapshot stats = catalog.adminStats(city);
+        return new BannerSpec("档案与专区", city == null ? "全站" : city.value(), "管理员 · 档案发布与营业状态",
+                BannerTone.GOOD, List.of(new BannerMetric("档案总数", stats.totalListings(), BannerTone.INFO),
+                        new BannerMetric("已发布", stats.publishedListings(), BannerTone.GOOD),
+                        new BannerMetric("营业中", stats.openAvailabilityListings(), BannerTone.GOOD),
+                        new BannerMetric("已发布专区", stats.publishedCollections(), BannerTone.INFO)));
+    }
+
+    /** 引导搜索始终要求点选，避免模糊结果直接进入写操作。检索词不写入导航令牌。 */
+    private TelegramText choices(TelegramOperator operator, PageResult<CatalogListingBrief> matches, boolean latest) {
         var rows = new ArrayList<List<InlineKeyboardButton>>();
-        var message = new StringBuilder("匹配档案 " + matches.totalElements() + " 条");
-        if (matches.hasNext()) {
-            message.append("，仅显示前 ").append(SEARCH_LIMIT).append(" 条，请缩小检索范围。");
+        rows.add(replies.tabs(operator, false));
+        String text = "档案与专区\n" + (latest ? "最新档案" : "匹配档案") + " " + matches.totalElements() + " 条";
+        if (matches.isEmpty()) {
+            text += "\n未找到匹配档案，请核对编号或关键词。";
         }
         for (CatalogListingBrief item : matches.items()) {
-            int index = rows.size() + 1;
             ListingTarget target = ListingTarget.of(item);
-            message.append("\n%d. %s · %s".formatted(index, BotTextFormatter.truncate(target.label(), 100),
-                    OperatorText.summary(item.stageName(), 100)));
-            rows.add(List.of(replies.button(operator, "查看详情 " + index, target.detail())));
+            String label = BotTextFormatter.truncate(target.label(), 32) + " · "
+                    + OperatorText.summary(item.stageName(), 18);
+            rows.add(List.of(replies.button(operator, label, target.detail())));
         }
-        return CatalogReplies.withButtons(message.toString(), rows);
+        if (latest) {
+            int page = matches.query().page();
+            text += "\n第 " + (page + 1) + " 页 · 选择档案查看详情";
+            var navigation = new ArrayList<InlineKeyboardButton>();
+            if (page > 0) {
+                navigation.add(replies.button(operator, "上一页", pageAction(page - 1)));
+            }
+            navigation.add(replies.button(operator, BotCardPresenter.REFRESH, pageAction(page)));
+            if (matches.hasNext() && matches.query().offset() + SEARCH_LIMIT <= PageQuery.MAX_OFFSET) {
+                navigation.add(replies.button(operator, "下一页", pageAction(page + 1)));
+            }
+            rows.add(navigation);
+        } else if (matches.hasNext()) {
+            text += "\n仅显示前 5 条，请缩小检索范围。";
+        }
+        rows.add(List.of(replies.button(operator, "🔍 搜索档案", BotNavigation.to(BotNavigation.FIND_LISTING))));
+        return CatalogReplies.withButtons(text, rows);
+    }
+
+    private static BotCallbackAction pageAction(int page) {
+        return BotNavigation.to(BotNavigation.LISTINGS, JsonNodeFactory.instance.objectNode().put("page", page));
     }
 
     /** 每次打开或刷新均重新获取详情，所有写按钮基于同一份快照签发。 */
     TelegramText detail(TelegramOperator operator, ListingTarget target) {
         CatalogListingSnapshot listing = catalog.listingDetail(target.id(), target.city());
         String card = String.join("\n",
-                "编号：" + OperatorText.summary(listing.displayCode(), 256),
-                "花名：" + OperatorText.summary(listing.stageName(), 256),
-                "城市：" + listing.cityCode(),
+                "<b>档案详情</b>\n编号：" + BotTextFormatter.code(OperatorText.summary(listing.displayCode(), 40)),
+                "花名：" + BotTextFormatter.escapeHtml(OperatorText.summary(listing.stageName(), 48)),
+                "城市：" + BotTextFormatter.escapeHtml(listing.cityCode()),
                 "营业状态：" + listing.availabilityStatus(),
-                "发布状态：" + listing.publishStatus(),
-                "核验状态：" + listing.complianceStatus(),
+                "发布状态：" + BotTextFormatter.escapeHtml(listing.publishStatus()),
+                "核验状态：" + BotTextFormatter.escapeHtml(listing.complianceStatus()),
                 "版本号：" + listing.version());
-        return CatalogReplies.withButtons(card, controls(operator, listing));
+        return new TelegramText(card, "HTML", new InlineKeyboardMarkup(controls(operator, listing)));
     }
 
     /** 快捷指令只接受端口支持的营业状态，编号保留原始大小写。 */
@@ -117,7 +164,7 @@ final class ListingCommandService {
     /** 确认卡固定最初查阅的城市、档案和版本，不能在收到理由后重读版本覆盖并发修改。 */
     TelegramText confirmUnpublish(TelegramOperator operator, ListingTarget target, long version, String reason) {
         var action = new BotCallbackAction(CONFIRM_UNPUBLISH, target.payload().put("reason", reason), version, null);
-        String summary = "确认下架档案 " + target.label() + "（版本 " + version + "）\n原因 " + reason;
+        String summary = "确认下架档案 " + target.label() + "（版本 " + version + "）\n原因已收录。确认后将停止公开。";
         return CatalogReplies.withButton(summary, replies.button(operator, "确认下架", action));
     }
 
@@ -150,7 +197,7 @@ final class ListingCommandService {
         }
         BotCommitActions.recordWrite(target.id(), result.version());
         String receipt = "%s · %s（版本号：%d）".formatted(target.label(), outcome, result.version());
-        return CatalogReplies.withButton(receipt, replies.button(operator, "刷新详情", target.detail()));
+        return CatalogReplies.withButton(receipt, replies.button(operator, BotCardPresenter.REFRESH, target.detail()));
     }
 
     /** 合规结论只能在 Web 工作台作出。按钮按当前资格显示，真正发布时由业务端口再次校验。 */
@@ -161,7 +208,12 @@ final class ListingCommandService {
         for (AvailabilityStatus status : AvailabilityStatus.values()) {
             var action = new BotCallbackAction(AVAILABILITY, target.payload().put("availabilityStatus", status.name()),
                     listing.version(), null);
-            statuses.add(replies.button(operator, status.name(), action));
+            String label = switch (status) {
+                case OPEN -> "🟢 营业";
+                case RESTING -> "🟡 休息";
+                case UNKNOWN -> "⚪ 未知";
+            };
+            statuses.add(replies.button(operator, label, action));
         }
         rows.add(statuses);
         if ("PUBLISHED".equals(listing.publishStatus())) {
@@ -172,7 +224,9 @@ final class ListingCommandService {
                     new BotCallbackAction(PUBLISH, target.payload(), listing.version(), null))));
         }
         links.link("admin", "listings", listing.id().toString())
-                .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton("在管理台编辑", null, url))));
+                .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url))));
+        rows.add(List.of(replies.button(operator, BotCardPresenter.REFRESH, target.detail()),
+                replies.button(operator, "← 返回档案管理", BotNavigation.to(BotNavigation.LISTINGS))));
         return rows;
     }
 }

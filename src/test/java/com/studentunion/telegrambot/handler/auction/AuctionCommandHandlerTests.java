@@ -46,7 +46,8 @@ class AuctionCommandHandlerTests {
 
     private final AuctionOpsPort auctions = mock();
     private final AdminAuditQueryService audit = mock();
-    private final AdminCommandChat chat = new AdminCommandChat(AuctionCommandHandler.class, auctions, audit);
+    private final AdminCommandChat chat = new AdminCommandChat(AuctionCommandHandler.class, auctions, audit,
+            mock(com.studentunion.incentive.api.IncentiveOpsPort.class));
 
     @Nested
     @DisplayName("实时管理员权限")
@@ -98,12 +99,12 @@ class AuctionCommandHandlerTests {
             when(auctions.listAuctions("ACTIVE", second)).thenReturn(new PageResult<>(List.of(item), second, 6));
             when(auctions.auctionDetail(ID)).thenReturn(detail("ACTIVE", FUTURE, 7));
 
-            assertThat(chat.send("/auctions active")).contains("春季场", "ACTIVE", "最高价 600", "出价人数 2",
-                    "5 笔", FUTURE + " UTC");
+            assertThat(chat.send("/auctions active")).contains("ACTIVE", "最高价 600", "出价人数 2",
+                    "5 笔");
             assertThat(chat.click("下一页")).contains("第 2 页");
             assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).contains("上一页").doesNotContain("下一页");
 
-            assertThat(chat.click("查看详情 1")).contains(ID.toString(), "版本 7", "持仓 2 人", "冻结总额 900");
+            assertThat(chat.click("1. 春季场")).contains(ID.toString(), "版本 7", "持仓 2 人", "冻结总额 900");
             assertThat(chat.buttons()).extracting(InlineKeyboardButton::url)
                     .contains("https://console.example.org/admin/auctions/" + ID);
         }
@@ -145,7 +146,8 @@ class AuctionCommandHandlerTests {
         void terminalAuctionsAreReadOnly(String status) {
             show(status, NOW);
 
-            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("管理台查看场次");
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("↻ 刷新", "← 返回竞拍场次",
+                    "🌐 打开管理台", "← 返回首页");
         }
     }
 
@@ -159,7 +161,7 @@ class AuctionCommandHandlerTests {
             when(auctions.activate(ID, 7, "审核完成", chat.actor())).thenReturn(new AuctionChangeSnapshot(ID, "ACTIVE", 8));
 
             assertThat(chat.click("上架开拍")).contains("操作原因");
-            assertThat(chat.send("审核完成")).contains("再次确认", "版本 7", "审核完成");
+            assertThat(chat.send("审核完成")).contains("再次确认", "版本 7").doesNotContain("审核完成");
             verify(auctions, never()).activate(any(), anyLong(), any(), any());
 
             assertThat(chat.click("确认上架开拍")).contains("ACTIVE", "版本 8");
@@ -183,7 +185,7 @@ class AuctionCommandHandlerTests {
                     .thenReturn(new AuctionChangeSnapshot(ID, "SETTLED", 8));
 
             assertThat(chat.click("立即手结交割")).contains("操作原因");
-            assertThat(chat.send("竞拍到期")).contains("再次确认", NOW.toString(), "竞拍到期");
+            assertThat(chat.send("竞拍到期")).contains("再次确认", NOW.toString()).doesNotContain("竞拍到期");
             verify(auctions, never()).settleNow(any(), anyLong(), any(), any());
 
             assertThat(chat.click("确认立即手结交割")).contains("SETTLED", "版本 8");
@@ -229,7 +231,7 @@ class AuctionCommandHandlerTests {
             when(auctions.auctionDetail(ID)).thenReturn(detail("ACTIVE", FUTURE, 8));
 
             assertThat(chat.send(REASON)).contains("409", "刷新");
-            assertThat(chat.click("刷新场次")).contains("版本 8");
+            assertThat(chat.click("↻ 刷新")).contains("版本 8");
         }
 
         @Test

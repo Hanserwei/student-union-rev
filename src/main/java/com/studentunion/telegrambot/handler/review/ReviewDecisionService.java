@@ -3,6 +3,7 @@ package com.studentunion.telegrambot.handler.review;
 import java.util.List;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -15,7 +16,10 @@ import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
+import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
@@ -47,7 +51,9 @@ final class ReviewDecisionService {
     }
 
     /** 点击其他历史按钮不能覆盖尚未完成的输入步骤，包括其他处理器启动的对话。 */
-    TelegramText click(TelegramOperator operator, ReviewAction action, BotCallbackAction button) {
+    TelegramText click(BotCallbackContext context, ReviewAction action) {
+        TelegramOperator operator = context.operator();
+        BotCallbackAction button = context.action();
         if (action == ReviewAction.CONFIRM) {
             return submit(operator, button);
         }
@@ -59,7 +65,8 @@ final class ReviewDecisionService {
             throw new BusinessException("请先完成当前对话或发送 /cancel 取消");
         }
         if (action == ReviewAction.REVOKE_PUBLIC_LISTING) {
-            conversations.save(operator, new BotConversation(VERSION, ReviewKeyboard.target(city, id)));
+            conversations.save(operator, BotConversationContext
+                    .prompted(new BotConversation(VERSION, ReviewKeyboard.target(city, id)), context.message()));
             return cards.versionPrompt(operator, city, id);
         }
         Long version = button.expectedVersion();
@@ -73,7 +80,7 @@ final class ReviewDecisionService {
         return switch (action) {
             case REJECT -> presets(operator, decision);
             case PRESET -> confirm(operator, decision, PRESETS.get(data.required("preset").asInt()));
-            case CUSTOM, REVOKE_REPORT, REVOKE_LISTING -> requestReason(operator, decision);
+            case CUSTOM, REVOKE_REPORT, REVOKE_LISTING -> requestReason(operator, context.message(), decision);
             default -> throw expired();
         };
     }
@@ -88,7 +95,8 @@ final class ReviewDecisionService {
         if (VERSION.equals(conversation.stepType())) {
             UUID id = UUID.fromString(data.required("id").asString());
             long version = readVersion(context);
-            return requestReason(operator, new ReviewDecision(ReviewAction.REVOKE_PUBLIC_LISTING, city, id, version));
+            return requestReason(operator, context.panel(),
+                    new ReviewDecision(ReviewAction.REVOKE_PUBLIC_LISTING, city, id, version));
         }
         if (!INPUT.equals(conversation.stepType())) {
             throw new BusinessException("请点击确认按钮或发送 /cancel 取消");
@@ -118,11 +126,14 @@ final class ReviewDecisionService {
                     decision.version());
         }
         keyboard.add("自定义理由", ReviewAction.CUSTOM, decision.target(), decision.version());
+        keyboard.back(decision.city());
         return keyboard.message(decision.summary() + "\n请选择驳回理由，确认后才会提交。");
     }
 
-    private TelegramText requestReason(TelegramOperator operator, ReviewDecision decision) {
-        conversations.save(operator, new BotConversation(INPUT, decision.snapshot()));
+    private TelegramText requestReason(TelegramOperator operator, @Nullable TelegramMessage original,
+            ReviewDecision decision) {
+        conversations.save(operator,
+                BotConversationContext.prompted(new BotConversation(INPUT, decision.snapshot()), original));
         return new TelegramText(decision.summary() + "\n请回复 1 至 500 字的文字理由，勿包含联系方式、链接或私密信息。"
                 + "\n下一步将请您确认，发送 /cancel 可取消。", null, null);
     }
@@ -132,7 +143,10 @@ final class ReviewDecisionService {
         String confirmation = UUID.randomUUID().toString();
         ReviewKeyboard keyboard = cards.keyboard(operator);
         keyboard.add("确认" + decision.label(), ReviewAction.CONFIRM,
-                decision.target().put("confirmation", confirmation), decision.version());
+                decision.target().put("confirmation", confirmation)
+                        .put("listing", decision.action() == ReviewAction.REVOKE_LISTING
+                                || decision.action() == ReviewAction.REVOKE_PUBLIC_LISTING),
+                decision.version());
         conversations.save(operator, new BotConversation(CONFIRMATION,
                 decision.snapshot().put("confirmation", confirmation).put("reason", reason)));
         String effect = switch (decision.action()) {
@@ -141,7 +155,7 @@ final class ReviewDecisionService {
             case REVOKE_LISTING, REVOKE_PUBLIC_LISTING -> "档案将同步下架。";
             default -> throw expired();
         };
-        return keyboard.message(decision.summary() + "\n理由 " + reason + "\n" + effect + "发送 /cancel 可取消。");
+        return keyboard.message(decision.summary() + "\n理由已收录。\n" + effect + "发送 /cancel 可取消。");
     }
 
     /** 认领按钮后仍需核对未被取消的对话、原版本和本轮授权。冲突只能重新查看，不自动重试写入。 */
@@ -169,7 +183,8 @@ final class ReviewDecisionService {
                 case REVOKE_LISTING, REVOKE_PUBLIC_LISTING -> ReviewAction.LISTING;
                 default -> ReviewAction.REPORT;
             };
-            keyboard.add("刷新摘要", refresh, decision.target(), null);
+            keyboard.add(BotCardPresenter.REFRESH, refresh, decision.target(),
+                    null);
             return keyboard.message("操作冲突（409），请刷新摘要并核对最新状态。");
         }
         return new TelegramText(decision.label() + "已完成\n" + decision.id(), null, null);

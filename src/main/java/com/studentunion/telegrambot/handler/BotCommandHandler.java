@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * 以独立 Spring Bean 注册管理用例。只实现所需路由，业务端口仍须校验操作权限、城市与资源归属。
- * 处理器可以注入 TelegramApiClient 发送结果，按钮点击确认由分发器统一负责。
+ * 处理器通过 BotCardPresenter 在事务提交后发送卡片，按钮点击确认由分发器统一负责。
  */
 public interface BotCommandHandler {
     /** 返回私聊命令名集合，推荐省略斜线，忽略大小写，cancel 为保留命令。 */

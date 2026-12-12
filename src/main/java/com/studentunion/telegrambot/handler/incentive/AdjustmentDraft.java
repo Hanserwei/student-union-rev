@@ -39,19 +39,24 @@ record AdjustmentDraft(MemberTarget member, String kind, String direction, long 
         if (!match.matches()) {
             throw new BusinessException(USAGE);
         }
+        long amount = parseAmount(match.group(4));
+        MemberTarget member = MemberTarget.resolve(identity, match.group(1));
+        String kind = "points".equals(match.group(2)) ? "POINTS" : "REPUTATION";
+        String direction = "+".equals(match.group(3)) ? "CREDIT" : "DEBIT";
+        return new AdjustmentDraft(member, kind, direction, amount);
+    }
+
+    static long parseAmount(String input) {
         long amount;
         try {
-            amount = Long.parseLong(match.group(4));
+            amount = Long.parseLong(input);
         } catch (NumberFormatException overflow) {
             throw new BusinessException("调账金额超出整数范围。");
         }
         if (amount <= 0) {
             throw new BusinessException("调账金额必须为正整数。");
         }
-        MemberTarget member = MemberTarget.resolve(identity, match.group(1));
-        String kind = "points".equals(match.group(2)) ? "POINTS" : "REPUTATION";
-        String direction = "+".equals(match.group(3)) ? "CREDIT" : "DEBIT";
-        return new AdjustmentDraft(member, kind, direction, amount);
+        return amount;
     }
 
     static AdjustmentDraft from(JsonNode data) {

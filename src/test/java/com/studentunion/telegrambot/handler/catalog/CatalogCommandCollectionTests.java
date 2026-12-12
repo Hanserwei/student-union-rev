@@ -25,7 +25,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("专区分页与发布状态")
@@ -51,7 +50,8 @@ class CatalogCommandCollectionTests {
         fixture.handler.handleCommand(command(ADMIN, "collections cd"));
 
         assertThat(chat.last().text()).contains("cd", "暂无专区");
-        verifyNoInteractions(chat.callbacks());
+        assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("档案管理", "● 专区管理", "↻ 刷新",
+                "← 返回首页");
     }
 
     @Test
@@ -122,8 +122,8 @@ class CatalogCommandCollectionTests {
         fixture.click("1. 发布 近期");
 
         assertThat(chat.last().text()).contains("409", "已被他人修改");
-        assertThat(chat.action("刷新详情").expectedVersion()).isNull();
-        fixture.click("刷新详情");
+        assertThat(chat.action("↻ 刷新").expectedVersion()).isNull();
+        fixture.click("↻ 刷新");
         assertThat(chat.last().text()).contains("近期", "PUBLISHED", "版本号：5").doesNotContain("其他");
         assertThat(chat.action("下架 近期").expectedVersion()).isEqualTo(5);
         verify(fixture.catalog).setCollectionPublished(ID, 4, true, "cd", ADMIN.actor());

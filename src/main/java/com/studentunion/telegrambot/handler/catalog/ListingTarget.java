@@ -11,6 +11,7 @@ import com.studentunion.catalog.api.CatalogListingSnapshot;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 /**
  * 从检索、详情到下架对话沿用同一目标，改号后也不按旧编号重新匹配档案。
@@ -20,7 +21,7 @@ import com.studentunion.telegrambot.state.BotCallbackAction;
  * @param displayCode 操作者选中时看到的编号，仅用于确认提示
  */
 record ListingTarget(UUID id, CityCode city, String displayCode) {
-    static final String DETAIL = "catalog.listing.detail";
+    static final String DETAIL = BotNavigation.LISTING;
 
     static ListingTarget of(CatalogListingBrief row) {
         return new ListingTarget(row.id(), new CityCode(row.cityCode()), row.displayCode());

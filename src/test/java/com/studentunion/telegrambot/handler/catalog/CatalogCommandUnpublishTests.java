@@ -48,7 +48,8 @@ class CatalogCommandUnpublishTests {
     void beginsConversation() {
         BotConversation step = begin();
 
-        assertThat(fixture.handler.conversationSteps()).containsExactly(step.stepType());
+        assertThat(fixture.handler.conversationSteps()).containsExactlyInAnyOrder(step.stepType(),
+                "catalog.search.input");
         assertThat(step.payload().required("listingId").asString()).isEqualTo(ID.toString());
         assertThat(step.payload().required("cityCode").asString()).isEqualTo("cd");
         assertThat(step.payload().required("expectedVersion").longValue()).isEqualTo(7);
@@ -75,7 +76,7 @@ class CatalogCommandUnpublishTests {
     @DisplayName("补录提示发送失败时清理步骤，避免后续消息误触发下架")
     void clearsUndeliveredPrompt() {
         fixture.open(PUBLISHED);
-        doThrow(mock(TelegramApiException.class)).when(chat.api()).sendMessage(anyLong(), any(TelegramText.class));
+        doThrow(mock(TelegramApiException.class)).when(chat.api()).editMessageText(any(), any(TelegramText.class));
 
         assertThatThrownBy(() -> fixture.click("下架")).isInstanceOf(TelegramApiException.class);
 
@@ -117,7 +118,7 @@ class CatalogCommandUnpublishTests {
 
         verify(fixture.catalog, never()).unpublishListing(any(), anyLong(), any(), any(), any());
         assertThat(chat.action("确认下架").expectedVersion()).isEqualTo(7L);
-        assertThat(chat.last().text()).contains("A01", text.strip());
+        assertThat(chat.last().text()).contains("A01", "原因已收录").doesNotContain("原因 " + text.strip());
 
         fixture.click("确认下架");
 
@@ -165,9 +166,9 @@ class CatalogCommandUnpublishTests {
 
         verify(fixture.conversations).clear(ADMIN);
         assertThat(chat.last().text()).contains("409", "已被他人修改");
-        assertThat(chat.action("刷新详情").payload().toString()).doesNotContain("运营调整", "expectedVersion");
-        fixture.click("刷新详情");
-        assertThat(chat.last().text()).contains("编号：A01");
+        assertThat(chat.action("↻ 刷新").payload().toString()).doesNotContain("运营调整", "expectedVersion");
+        fixture.click("↻ 刷新");
+        assertThat(chat.last().text()).contains("编号：<code>A01</code>");
         verify(fixture.catalog).unpublishListing(ID, 7, "运营调整", CITY, ADMIN.actor());
     }
 

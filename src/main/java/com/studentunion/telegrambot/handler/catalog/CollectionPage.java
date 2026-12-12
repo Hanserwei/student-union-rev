@@ -11,6 +11,7 @@ import com.studentunion.catalog.api.CatalogCollectionBrief;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 /**
  * 专区列表的浏览位置。全站列表内也要把每个按钮绑定到专区的实际城市。
@@ -19,7 +20,7 @@ import com.studentunion.telegrambot.state.BotCallbackAction;
  * @param number 从零开始的页码，按钮只在允许的偏移范围内签发
  */
 record CollectionPage(@Nullable CityCode filter, int number) {
-    static final String PAGE = "catalog.collections.page";
+    static final String PAGE = BotNavigation.COLLECTIONS;
     static final String TOGGLE = "catalog.collections.toggle";
     static final int SIZE = 5;
 

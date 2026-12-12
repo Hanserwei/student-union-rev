@@ -35,17 +35,14 @@ import com.studentunion.shared.system.ModulithEventOpsService;
 import com.studentunion.shared.system.PublicationStats;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
-import com.studentunion.telegrambot.handler.catalog.CatalogMenu;
 
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.ADMIN;
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.REVIEWER;
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.command;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
+import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,49 +81,56 @@ class CommonCommandHandlerTests {
             assertThat(handler.commands()).containsExactlyInAnyOrder("start", "help", "whoami", "stats");
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"start", "help"})
-        @DisplayName("管理员菜单含车库用法和可路由至专区首页的按钮")
-        void adminMenu(String name) {
-            handler.handleCommand(command(ADMIN, name));
+        @Test
+        @DisplayName("未配置网页时管理员工具栏提供我的身份，首页只有四行八键")
+        void adminMenu() {
+            when(catalog.adminStats(null)).thenReturn(mock(CatalogAdminStatsSnapshot.class));
+            when(reports.adminStats(null)).thenReturn(new ReportAdminStatsSnapshot(11, 2, 3, 4, 5, 6));
+            when(media.stats(null)).thenReturn(mock(MediaStatsSnapshot.class));
+            when(events.stats()).thenReturn(mock(PublicationStats.class));
+            when(auctions.stats()).thenReturn(mock(AuctionStatsSnapshot.class));
+            when(incentives.stats()).thenReturn(mock(IncentiveStatsSnapshot.class));
 
-            assertThat(chat.last().text()).contains("/stats", "/whoami", "/cancel", "/listing", "/avail",
-                    "/collections");
-            assertThat(chat.action("浏览专区")).isEqualTo(CatalogMenu.collections());
-            assertThat(handler.callbackActions()).contains(chat.action("运营统计").actionType());
-            verify(chat.callbacks()).issue(ADMIN, CatalogMenu.collections());
+            handlerWithConsole("").handleCommand(command(ADMIN, "start"));
+
+            assertThat(chat.last().text()).contains("<b>运营工作台</b>", "<code>admin_user</code>", "UTC")
+                    .doesNotContain("/stats", "/listing");
+            assertThat(chat.last().replyMarkup().inlineKeyboard()).hasSize(4)
+                    .allSatisfy(row -> assertThat(row).hasSize(2));
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("📋 审核中心 (11)",
+                    "🏠 档案与专区",
+                    "📢 内容运营", "👤 会员与积分", "🔨 竞拍与日榜", "⚙️ 系统运维", "↻ 刷新", "👤 我的身份");
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"start", "help"})
-        @DisplayName("审核员只获得身份和待审入口，不签发管理按钮")
-        void reviewerMenu(String name) {
-            handler.handleCommand(command(REVIEWER, name));
+        @Test
+        @DisplayName("审核员只获得身份、刷新和审核入口，帮助按权限分组")
+        void reviewerMenu() {
+            handler.handleCommand(command(REVIEWER, "start"));
 
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly(
+                    "📋 审核中心", "👤 我的身份", "↻ 刷新", "🌐 打开审核台");
+            handler.handleCommand(command(REVIEWER, "help"));
             assertThat(chat.last().text()).contains("/stats", "/whoami", "/cancel", "授权城市")
                     .contains("/review", "/report ", "/listing_review")
                     .doesNotContain("/listing ", "/avail", "/collections");
-            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("我的身份", "待审统计", "审核工作台",
-                    "报告摘要", "档案核验摘要");
-            assertThat(handler.callbackActions()).containsExactlyInAnyOrder(
-                    chat.action("我的身份").actionType(), chat.action("待审统计").actionType(),
-                    chat.action("审核工作台").actionType());
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("← 返回首页");
+            verifyNoInteractions(identities, events, incentives, auctions, content, media);
         }
 
         @Test
         @DisplayName("身份按钮使用点击者站内资料和当前分城，排除外部用户名、站点和联系地址")
         void showsCurrentIdentity() {
-            handler.handleCommand(command(ADMIN, "start"));
+            handler.handleCommand(command(REVIEWER, "start"));
             when(regions.reviewCities(REVIEWER.actor())).thenReturn(List.of(CHENGDU, CHONGQING));
 
-            handler.handleCallback(chat.click(REVIEWER, "我的身份"));
+            handler.handleCallback(chat.click(REVIEWER, "👤 我的身份"));
 
             assertThat(chat.last().text()).contains(REVIEWER.username(), REVIEWER.displayName(), "MEMBER", "REVIEWER",
                     "成都（cd）", "重庆（cq）").doesNotContain("ADMIN", "external_name", "example.org");
         }
 
         @Test
-        @DisplayName("授权城市超过单条消息长度时仍能看到末尾城市")
+        @DisplayName("超长分城目录在同一卡片内翻页至末尾")
         void splitsLongDirectory() {
             List<CitySummary> directory = IntStream.range(0, 600)
                     .mapToObj(i -> new CitySummary("s" + i, "城市" + i, "example.org", null)).toList();
@@ -134,7 +138,9 @@ class CommonCommandHandlerTests {
 
             handler.handleCommand(command(ADMIN, "whoami"));
 
-            verify(chat.api(), atLeast(2)).sendMessage(eq(ADMIN.telegramUserId()), anyString());
+            for (int page = 1; page < 120; page++) {
+                handler.handleCallback(chat.click(ADMIN, "下一页"));
+            }
             assertThat(chat.last().text()).hasSizeLessThanOrEqualTo(4096).contains("城市599（s599）");
         }
     }
@@ -143,18 +149,18 @@ class CommonCommandHandlerTests {
     @DisplayName("审核员待审统计")
     class ReviewerStats {
         @Test
-        @DisplayName("旧管理菜单点击时已降级，仅汇总授权城市的待审数")
+        @DisplayName("刷新时仅汇总当前授权城市的待审数")
         void sumsCurrentGrants() {
-            handler.handleCommand(command(ADMIN, "start"));
+            handler.handleCommand(command(REVIEWER, "stats"));
             when(regions.reviewCities(REVIEWER.actor())).thenReturn(List.of(CHENGDU, CHONGQING));
             pending(CD, 2, 5);
             pending(CQ, 7, 3);
 
-            handler.handleCallback(chat.click(REVIEWER, "运营统计"));
+            handler.handleCallback(chat.click(REVIEWER, "↻ 刷新"));
 
             assertThat(chat.last().text()).contains("待审档案 9，待审报告 8", "成都（cd）", "重庆（cq）")
                     .doesNotContain("999", "会员", "全站");
-            assertThat(chat.buttons()).isEmpty();
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("↻ 刷新", "← 返回首页");
             verify(regions, never()).stats();
             verify(catalog, never()).adminStats(any());
             verify(reports, never()).adminStats(any());
@@ -229,7 +235,7 @@ class CommonCommandHandlerTests {
                     "档案 · 共 100", "报告 · 待审 19", "内容 · 生效通知 12", "私有凭证运维", "失败 17",
                     "地区 · 启用城市 16/32", "会员 · 共 888", "激励", BigInteger.TEN.pow(22).toString(),
                     "竞拍", "待交割 20", "Modulith 事件 · 未完成 21", "积压 8");
-            assertThat(chat.button("打开管理台").url()).isEqualTo("https://console.example.org/ops/admin/dashboard");
+            assertThat(chat.button("🌐 打开管理台").url()).isEqualTo("https://console.example.org/ops/admin/dashboard");
             verify(regions, never()).reviewCities(any());
         }
 
@@ -246,6 +252,7 @@ class CommonCommandHandlerTests {
 
     private CommonCommandHandler handlerWithConsole(String url) {
         var links = new ConsoleLinkBuilder(properties(Map.of("app.telegram-bot.console-base-url", url)));
-        return new CommonCommandHandler(chat.api(), chat.callbacks(), links, cities, site, List.of());
+        return new CommonCommandHandler(textCards(chat.api(), chat.callbacks()), links, cities, site,
+                java.time.Clock.systemUTC());
     }
 }

@@ -1,5 +1,7 @@
 package com.studentunion.telegrambot.handler.catalog;
 
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -7,6 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -22,18 +25,26 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.identity.TelegramOperatorLookup;
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.client.TelegramCallbackQuery;
 import com.studentunion.telegrambot.client.TelegramChat;
 import com.studentunion.telegrambot.client.TelegramMessage;
+import com.studentunion.telegrambot.client.TelegramPhotoSize;
+import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
+import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotCallbackStore;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,6 +62,8 @@ class AvailabilityDeliveryPersistenceTests {
     TelegramUpdateDispatcher dispatcher;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    BotCallbackStore tokens;
     @MockitoBean
     TelegramOperatorLookup operators;
     @MockitoBean
@@ -102,6 +115,45 @@ class AvailabilityDeliveryPersistenceTests {
         assertThat(jdbc.sql(
                 "SELECT count(*) FROM admin_audit_log WHERE city_code = 'hz' AND action = 'LISTING_AVAILABILITY_CHANGED'")
                 .query(Integer.class).single()).isOne();
+    }
+
+    @Test
+    @DisplayName("原写事务回滚后刷新令牌仍有效且不重放旧版本操作")
+    void refreshesAfterRollback() {
+        jdbc.sql("INSERT INTO city (code, name, site_domain) VALUES ('wh', '武汉', 'wh.example.org')").update();
+        UUID district = UUID.randomUUID();
+        jdbc.sql("INSERT INTO district (id, city_code, code, name) VALUES (?, 'wh', 'b', '示例区')")
+                .param(district).update();
+        UUID id = jdbc.sql("""
+                INSERT INTO listing (city_code, display_code, district_id, stage_name, age, version)
+                VALUES ('wh', 'C10', ?, '示例', 28, 2) RETURNING id
+                """).param(district).query(UUID.class).single();
+        var target = new ListingTarget(id, new CityCode("wh"), "C10");
+        var stale = new BotCallbackAction(ListingCommandService.AVAILABILITY,
+                target.payload().put("availabilityStatus", "OPEN"), 1L, null);
+        TelegramOperator owner = operators.findActiveOperator(301).orElseThrow();
+        String write = tokens.issue(owner, stale);
+
+        dispatcher.dispatch(click(61, write));
+
+        var response = ArgumentCaptor.forClass(TelegramText.class);
+        verify(api).editMessageCaption(any(), response.capture());
+        assertThat(response.getValue().text()).contains("409");
+        String refresh = Objects.requireNonNull(response.getValue().replyMarkup()).inlineKeyboard()
+                .getFirst().getFirst().callbackData();
+        dispatcher.dispatch(click(62, Objects.requireNonNull(refresh)));
+        verify(api, times(2)).editMessageCaption(any(), response.capture());
+        assertThat(response.getValue().text()).contains("C10", "版本号：2");
+        assertThat(tokens.consume(owner, write.substring(BotCallbackStore.PREFIX.length()))).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE city_code = 'wh'")
+                .query(Integer.class).single()).isZero();
+    }
+
+    private static TelegramUpdate click(long id, String token) {
+        var chat = new TelegramChat(301, "private");
+        var original = new TelegramMessage(30, chat, null, 100, null, List.of(new TelegramPhotoSize(1200, 460)));
+        var callback = new TelegramCallbackQuery("q" + id, new TelegramUser(301, false, null), original, token);
+        return new TelegramUpdate(id, null, callback);
     }
 
     private static TelegramUpdate message(long id, String text) {

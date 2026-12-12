@@ -52,8 +52,8 @@ class ContentCommandReportPinTests extends ContentCommandFixture {
 
         TelegramText prompt = command("/report_pin " + ID);
 
-        assertThat(prompt.replyMarkup()).isNull();
-        verifyNoInteractions(callbacks, reports);
+        assertThat(buttons()).extracting(button -> button.text()).containsExactly("← 返回首页");
+        verifyNoInteractions(reports);
     }
 
     @Test
@@ -81,7 +81,7 @@ class ContentCommandReportPinTests extends ContentCommandFixture {
         TelegramText updated = click("置顶");
 
         assertThat(updated.text()).contains("409", "刷新", "合规有效");
-        assertThat(updated.replyMarkup()).isNull();
+        assertThat(buttons()).extracting(button -> button.text()).containsExactly("← 返回首页");
         verify(reports).pinReport(ID, true, 11, "cd", operator.actor());
     }
 

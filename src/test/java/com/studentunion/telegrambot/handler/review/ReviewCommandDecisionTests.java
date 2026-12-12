@@ -32,7 +32,7 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
     void confirmsPreset() {
         rejectOptions();
         assertThat(buttons()).extracting(InlineKeyboardButton::text)
-                .containsExactly("成年资格证明不足", "发布授权不完整", "报告内容与凭证不符", "自定义理由");
+                .containsExactly("成年资格证明不足", "发布授权不完整", "报告内容与凭证不符", "自定义理由", "← 返回审核中心", "← 返回首页");
 
         click("成年资格证明不足");
         noReject();
@@ -50,7 +50,7 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
 
         TelegramText confirmation = reply("  授权书已过期  ");
 
-        assertThat(confirmation.text()).contains("授权书已过期", REPORT.toString(), "版本 9", "/cancel");
+        assertThat(confirmation.text()).doesNotContain("授权书已过期").contains(REPORT.toString(), "版本 9", "/cancel");
         BotCallbackAction button = action("确认驳回报告");
         assertThat(button.expectedVersion()).isEqualTo(9);
         assertThat(button.payload().toString()).doesNotContain("授权书已过期");
@@ -143,7 +143,7 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
 
         assertThat(conflict.text()).contains("409", "刷新");
         assertThat(conversations.findActive(operator)).isEmpty();
-        assertThat(click("刷新摘要").text()).contains(REPORT.toString());
+        assertThat(click("↻ 刷新").text()).contains(REPORT.toString());
         verify(reports).rejectReport(operator.actor(), CD, REPORT, 9L, "发布授权不完整");
     }
 
@@ -154,7 +154,8 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
                 REPORT, LISTING, "A12", "小雪", "摘要", 0, true, false, "APPROVED", "VERIFIED", true, SUBMITTED, 10));
 
         command("/report " + REPORT);
-        assertThat(buttons()).extracting(InlineKeyboardButton::text).containsExactly("去 Web 后台查看报告", "紧急撤销合规");
+        assertThat(buttons()).extracting(InlineKeyboardButton::text).containsExactly("🌐 打开审核台", "紧急撤销合规", "← 返回审核中心",
+                "← 返回首页");
         click("紧急撤销合规");
         reply("授权撤回");
         verify(reports, never()).revokeReport(any(), any(), any(), anyLong(), any());

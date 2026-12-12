@@ -1,7 +1,6 @@
 package com.studentunion.telegrambot.handler.common;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -18,6 +17,8 @@ import com.studentunion.report.api.ReportAdminStatsSnapshot;
 import com.studentunion.report.api.ReportOpsPort;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.telegrambot.banner.ReviewMetrics;
+import com.studentunion.telegrambot.handler.OperatorText;
 
 /** 审核目录随分城授权变动，每次交互均以当前操作者重新获取。管理统计允许显式查询停用城市。 */
 @Component
@@ -37,46 +38,47 @@ final class CityStatsQueryService {
         this.media = media;
     }
 
-    /** 身份卡只使用城市名称与代码，排除站点域名与联系入口。 */
-    String reviewCities(CurrentUser actor) {
-        List<CitySummary> cities = regions.reviewCities(actor);
-        return cities.isEmpty()
-                ? "暂无授权审核城市"
-                : cities.stream()
-                        .map(CityStatsQueryService::label)
-                        .collect(Collectors.joining("\n"));
+    /** 先限定授权目录，无分城时绝不回退到全站查询。 */
+    List<CitySummary> reviewCities(CurrentUser actor, @Nullable CityCode requested) {
+        return regions.reviewCities(actor).stream()
+                .filter(city -> requested == null || city.cityCode().equals(requested.value())).toList();
     }
 
-    /** 先限定授权目录，再向各模块查询待审量。无分城时绝不回退到全站查询。 */
-    String reviewSummary(CurrentUser actor, @Nullable CityCode requested) {
-        List<CitySummary> cities = regions.reviewCities(actor).stream()
-                .filter(city -> requested == null || city.cityCode().equals(requested.value()))
-                .toList();
-        if (cities.isEmpty()) {
-            return requested == null ? "暂无授权审核城市。" : "无权限查看该城市的待审统计，请用 /whoami 核对授权城市。";
-        }
-
-        long listings = 0;
-        long pendingReports = 0;
-        var details = new StringBuilder();
+    /** 各授权城市分别复核权限并取得四项计数。 */
+    WorkspaceSummary reviewSummary(CurrentUser actor, @Nullable CityCode requested, boolean home) {
+        List<CitySummary> cities = reviewCities(actor, requested);
+        ReviewMetrics total = new ReviewMetrics(0, 0, 0, 0);
+        StringBuilder details = new StringBuilder();
         for (CitySummary city : cities) {
             var code = new CityCode(city.cityCode());
-            long listingCount = catalog.reviewStats(actor, code).pendingCount();
-            long reportCount = reports.reviewStats(actor, code).pendingCount();
-            listings += listingCount;
-            pendingReports += reportCount;
-            details.append("\n%s · 待审档案 %d，待审报告 %d".formatted(label(city), listingCount, reportCount));
+            ReviewMetrics counts = ReviewMetrics.from(reports.reviewStats(actor, code),
+                    catalog.reviewStats(actor, code));
+            total = total.plus(counts);
+            if (!home && details.length() < 240) {
+                details.append("\n%s · 待审档案 %d，待审报告 %d".formatted(label(city), counts.listings(), counts.reports()));
+            }
         }
-        String heading = cities.size() == 1 ? "审核统计" : "合计 · 待审档案 %d，待审报告 %d".formatted(listings, pendingReports);
-        return heading + details;
+        String heading = "合计 · 待审档案 %d，待审报告 %d".formatted(total.listings(), total.reports());
+        String scope = requested == null ? "授权城市" : requested.value();
+        if (home && !cities.isEmpty()) {
+            details.append("\n带凭证待审 %d · 今日通过 %d".formatted(total.evidence(), total.approved()));
+        }
+        if (cities.isEmpty()) {
+            heading = requested == null ? "暂无授权审核城市。" : "无权限查看该城市的待审统计。";
+        }
+        return new WorkspaceSummary(total.banner(home ? "运营工作台" : "审核中心", scope), heading + details, total.reports());
+    }
+
+    CityOverview overview(@Nullable CityCode city) {
+        return new CityOverview(catalog.adminStats(city), reports.adminStats(city), media.stats(city));
     }
 
     /** 管理端四类可分城统计共用一个可空的城市条件，缺省时分别汇总全站。 */
-    String adminSummary(@Nullable CityCode city) {
-        CatalogAdminStatsSnapshot listings = catalog.adminStats(city);
-        ReportAdminStatsSnapshot review = reports.adminStats(city);
+    String adminSummary(@Nullable CityCode city, CityOverview overview) {
+        CatalogAdminStatsSnapshot listings = overview.listings();
+        ReportAdminStatsSnapshot review = overview.review();
         ContentStatsSnapshot cms = content.stats(city);
-        MediaStatsSnapshot jobs = media.stats(city);
+        MediaStatsSnapshot jobs = overview.jobs();
 
         return String.join("\n", "运营统计 · " + (city == null ? "全站" : city.value()),
                 "档案 · 共 %d，已发布 %d，待核验 %d，营业 %d，已发布专区 %d".formatted(
@@ -94,7 +96,7 @@ final class CityStatsQueryService {
                         jobs.deniedAccessLast24hCount()));
     }
 
-    private static String label(CitySummary city) {
-        return city.name() + "（" + city.cityCode() + "）";
+    static String label(CitySummary city) {
+        return OperatorText.summary(city.name(), 20) + "（" + city.cityCode() + "）";
     }
 }

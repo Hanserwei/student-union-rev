@@ -34,7 +34,7 @@ class ReviewCommandPublishedListingTests extends ReviewCommandFixture {
         assertThat(command("/listing_review " + LISTING).text()).contains("小雪", "已核验", "核对版本");
 
         click("紧急撤销核验");
-        assertThat(buttons()).containsExactly(new InlineKeyboardButton("去 Web 后台核对版本", null,
+        assertThat(buttons()).contains(new InlineKeyboardButton("🌐 打开审核台", null,
                 "https://console.example.org/app/review/listings/" + LISTING));
         reply("23");
         reply("已撤回授权");
@@ -88,8 +88,9 @@ class ReviewCommandPublishedListingTests extends ReviewCommandFixture {
 
         assertThat(result.text()).doesNotContain("小雪", "cq", "A12", LISTING.toString());
         assertThat(buttons()).extracting(InlineKeyboardButton::url)
-                .containsExactly("https://console.example.org/app/review/listings");
-        verifyNoInteractions(callbacks, catalog);
+                .containsExactly("https://console.example.org/app/review/listings", null);
+        verifyNoInteractions(catalog);
+        assertThat(buttons()).extracting(InlineKeyboardButton::text).containsExactly("🌐 打开审核台", "← 返回首页");
     }
 
     @Test
@@ -100,7 +101,7 @@ class ReviewCommandPublishedListingTests extends ReviewCommandFixture {
         TelegramText result = command("/listing_review " + LISTING);
 
         assertThat(result.text()).contains("Web 后台").doesNotContain(LISTING.toString());
-        verifyNoInteractions(callbacks);
+        assertThat(buttons()).extracting(InlineKeyboardButton::text).containsExactly("🌐 打开审核台", "← 返回首页");
         verify(catalog, never()).listingDetail(any(), any());
     }
 

@@ -29,6 +29,17 @@ class BotTextFormatterTests {
     }
 
     @Test
+    @DisplayName("标题与正文中的可复制字段独立成对，不能把 code 嵌在加粗标签内")
+    void avoidsNestedCode() {
+        String uuid = "53572034-9278-4aa8-86b7-12b2319ba9f1";
+
+        String html = BotTextFormatter.plainCard("场次 " + uuid + " 已结束\n时间 2026-01-01\n<未知>");
+
+        assertThat(html).isEqualTo("<b>场次 </b><code>" + uuid + "</code><b> 已结束</b>"
+                + "\n时间 <code>2026-01-01</code>\n&lt;未知&gt;");
+    }
+
+    @Test
     @DisplayName("管理台链接保留部署目录并对路径值编码")
     void buildsConsoleLink() {
         var links = new ConsoleLinkBuilder(properties(Map.of(

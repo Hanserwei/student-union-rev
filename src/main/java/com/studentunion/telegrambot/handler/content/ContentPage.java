@@ -31,7 +31,7 @@ record ContentPage(String command, @Nullable CityCode city, int index) {
 
     static ContentPage restore(JsonNode data) {
         CityCode city = data.hasNonNull("filter") ? new CityCode(data.required("filter").asString()) : null;
-        return new ContentPage(data.required("command").asString(), city, data.required("page").asInt());
+        return new ContentPage(data.path("command").stringValue("notices"), city, data.path("page").intValue(0));
     }
 
     PageResult<ContentItemBrief> load(ContentOpsPort content) {

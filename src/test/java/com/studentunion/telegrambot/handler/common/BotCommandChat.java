@@ -54,6 +54,11 @@ public final class BotCommandChat {
             messages.add(message);
             return input(message.text());
         });
+        when(api.editMessageText(any(), any())).thenAnswer(call -> {
+            TelegramText message = call.getArgument(1);
+            messages.add(message);
+            return input(message.text());
+        });
         when(callbacks.issue(any(), any())).thenAnswer(call -> {
             String token = BotCallbackStore.PREFIX + actions.size();
             actions.put(token, call.getArgument(1));

@@ -28,6 +28,9 @@ app:
     bot-token: ${TELEGRAM_BOT_TOKEN:}
     api-base-url: ${TELEGRAM_BOT_API_BASE_URL:https://api.telegram.org}
     console-base-url: ${TELEGRAM_BOT_CONSOLE_BASE_URL:}
+    banner:
+      enabled: ${TELEGRAM_BOT_BANNER_ENABLED:true}
+      font-path: ${TELEGRAM_BOT_BANNER_FONT_PATH:}
     webhook:
       secret-token: ${TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN:}
     polling:

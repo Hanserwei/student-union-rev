@@ -11,9 +11,10 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
-import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
-import com.studentunion.telegrambot.handler.BotReplies;
+import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
+import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
@@ -27,27 +28,29 @@ final class OpsReasonStep {
 
     private final BotConversationStore conversations;
     private final BotCallbackStore callbacks;
-    private final TelegramApiClient api;
+    private final BotCardPresenter presenter;
 
-    OpsReasonStep(BotConversationStore conversations, BotCallbackStore callbacks, TelegramApiClient api) {
+    OpsReasonStep(BotConversationStore conversations, BotCallbackStore callbacks, BotCardPresenter presenter) {
         this.conversations = conversations;
         this.callbacks = callbacks;
-        this.api = api;
+        this.presenter = presenter;
     }
 
     /**
      * 原按钮已经被分发器消费。为回复单独保留一次认领机会，令牌只在服务端的步骤中使用。
      * @throws ConflictException 正在等待其他输入，避免覆盖目标使下一条回复执行错误操作
      */
-    void begin(TelegramOperator operator, BotCallbackAction action, String prompt) {
+    void begin(BotCallbackContext context, String prompt) {
+        TelegramOperator operator = context.operator();
+        BotCallbackAction action = context.action();
         if (conversations.findActive(operator).isPresent()) {
             throw new ConflictException("请先完成当前对话或发送 /cancel 退出");
         }
         String token = callbacks.issue(operator, action).substring(BotCallbackStore.PREFIX.length());
         // 提示发送失败时不能留下待执行步骤，否则下一条无关文本就可能触发销毁。
-        BotReplies.send(api, operator.telegramUserId(), prompt);
-        conversations.save(operator,
-                new BotConversation(STEP, JsonNodeFactory.instance.objectNode().put("token", token)));
+        presenter.show(operator, context.message(), prompt);
+        var step = new BotConversation(STEP, JsonNodeFactory.instance.objectNode().put("token", token));
+        conversations.save(operator, BotConversationContext.prompted(step, context.message()));
     }
 
     /**
@@ -66,13 +69,14 @@ final class OpsReasonStep {
     }
 
     /** 按钮只暴露随机令牌，目标和理由均取自本次已认领的回复。 */
-    void confirm(TelegramOperator operator, BotCallbackAction action, String reason, String impact) {
+    void confirm(BotConversationContext context, BotCallbackAction action, String reason, String impact) {
+        TelegramOperator operator = context.operator();
         ObjectNode data = JsonNodeFactory.instance.objectNode()
                 .put("operation", action.actionType()).put("reason", reason);
         data.set("target", action.payload());
         String token = callbacks.issue(operator, new BotCallbackAction(CONFIRM, data, null, null));
         var button = new InlineKeyboardButton("确认执行", token, null);
         var keyboard = new InlineKeyboardMarkup(List.of(List.of(button)));
-        BotReplies.send(api, operator.telegramUserId(), new TelegramText(impact + "\n原因 " + reason, null, keyboard));
+        presenter.show(operator, context.panel(), new TelegramText(impact + "\n原因已收录，确认后执行。", null, keyboard));
     }
 }

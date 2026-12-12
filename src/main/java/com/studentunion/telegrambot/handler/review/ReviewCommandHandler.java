@@ -12,29 +12,29 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
-import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
-import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 import com.studentunion.telegrambot.handler.review.query.ReviewReport;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 私聊操作员已由分发器核验为审核员或管理员。每个入口再按当前审核城市限定对象。 */
 @Component
 final class ReviewCommandHandler implements BotCommandHandler {
-    private final TelegramApiClient api;
+    private final BotCardPresenter presenter;
     private final ReviewWorkspace workspace;
     private final ReviewQueryService queries;
     private final ReviewCards cards;
     private final ReviewDecisionService decisions;
 
-    ReviewCommandHandler(TelegramApiClient api, ReviewWorkspace workspace, ReviewQueryService queries,
+    ReviewCommandHandler(BotCardPresenter presenter, ReviewWorkspace workspace, ReviewQueryService queries,
             ReviewCards cards, ReviewDecisionService decisions) {
-        this.api = api;
+        this.presenter = presenter;
         this.workspace = workspace;
         this.queries = queries;
         this.cards = cards;
@@ -69,8 +69,11 @@ final class ReviewCommandHandler implements BotCommandHandler {
     public void handleCommand(BotCommandContext context) {
         TelegramOperator operator = context.operator();
         String args = context.arguments();
+        if ("review".equals(context.command())) {
+            workspace.show(operator, null, args.isEmpty() ? null : city(args), ReviewAction.REPORTS, 0);
+            return;
+        }
         TelegramText message = switch (context.command()) {
-            case "review" -> args.isEmpty() ? workspace.choose(operator, 0) : workspace.home(operator, city(args));
             case "report" -> {
                 ReviewReport report = queries.report(operator.actor(), OperatorText.requireId(context));
                 yield cards.report(operator, report);
@@ -78,7 +81,7 @@ final class ReviewCommandHandler implements BotCommandHandler {
             case "listing_review" -> listing(operator, OperatorText.requireId(context), null);
             default -> throw new BusinessException("无法识别审核命令");
         };
-        BotReplies.send(api, operator.telegramUserId(), message);
+        presenter.show(operator, null, message);
     }
 
     /**
@@ -91,11 +94,21 @@ final class ReviewCommandHandler implements BotCommandHandler {
         TelegramOperator operator = context.operator();
         JsonNode data = context.action().payload();
         ReviewAction action = ReviewAction.from(context.action().actionType());
+        if (action == ReviewAction.HOME || action == ReviewAction.REPORTS || action == ReviewAction.LISTINGS) {
+            CityCode selected = data.hasNonNull("city") ? city(data.required("city").asString()) : null;
+            workspace.show(operator, context.message(), selected,
+                    action == ReviewAction.LISTINGS ? action : ReviewAction.REPORTS, data.path("page").intValue(0));
+            return;
+        }
+        if (action == ReviewAction.CONFIRM) {
+            String route = data.path("listing").booleanValueOpt().orElse(false)
+                    ? BotNavigation.REVIEW_LISTING
+                    : BotNavigation.REPORT;
+            presenter.refreshOnConflict(context, BotNavigation.to(route, ReviewKeyboard.target(
+                    city(data.required("city").asString()), UUID.fromString(data.required("id").asString()))));
+        }
         TelegramText message = switch (action) {
             case CITIES -> workspace.choose(operator, data.required("page").asInt());
-            case HOME -> workspace.home(operator, city(data.required("city").asString()));
-            case REPORTS, LISTINGS -> workspace.queue(operator, city(data.required("city").asString()),
-                    action, data.required("page").asInt());
             case REPORT -> {
                 ReviewReport report = queries.report(operator.actor(), city(data.required("city").asString()),
                         UUID.fromString(data.required("id").asString()));
@@ -103,13 +116,13 @@ final class ReviewCommandHandler implements BotCommandHandler {
             }
             case LISTING -> listing(operator, UUID.fromString(data.required("id").asString()),
                     city(data.required("city").asString()));
-            default -> decisions.click(operator, action, context.action());
+            default -> decisions.click(context, action);
         };
-        // 详情单独发送，保留原队列的其余条目和翻页入口；其他步骤就地替换，避免遗留决策按钮。
-        if (action == ReviewAction.REPORT || action == ReviewAction.LISTING) {
-            BotReplies.send(api, operator.telegramUserId(), message);
+        if (action == ReviewAction.CONFIRM && context.message().hasPhoto()) {
+            CityCode selected = city(data.required("city").asString());
+            presenter.show(operator, context.message(), message, () -> workspace.banner(operator, selected));
         } else {
-            BotReplies.edit(api, context.message(), message);
+            presenter.show(operator, context.message(), message);
         }
     }
 
@@ -120,7 +133,7 @@ final class ReviewCommandHandler implements BotCommandHandler {
      */
     @Override
     public void handleConversation(BotConversationContext context) {
-        BotReplies.send(api, context.operator().telegramUserId(), decisions.reply(context));
+        presenter.show(context.operator(), context.panel(), decisions.reply(context));
     }
 
     private TelegramText listing(TelegramOperator operator, UUID id, @Nullable CityCode city) {

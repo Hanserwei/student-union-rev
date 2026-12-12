@@ -36,6 +36,7 @@ import com.studentunion.telegrambot.state.BotConversationStore;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
+import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -56,13 +57,23 @@ public abstract class MemberCommandFixture {
     protected final TelegramApiClient api = mock();
     protected final BotConversationStore conversations = mock();
     protected final BotCallbackStore callbacks = mock();
-    protected final MemberAdminChat chat = new MemberAdminChat(api, conversations, callbacks);
+    protected final MemberAdminChat chat = new MemberAdminChat(textCards(api, callbacks), conversations);
     protected final ConsoleLinkBuilder links = new ConsoleLinkBuilder(properties(
             Map.of("app.telegram-bot.console-base-url", CONSOLE)));
 
     private final Map<String, BotCallbackAction> issued = new HashMap<>();
 
+    private @Nullable TelegramText latest;
+
     protected MemberCommandFixture() {
+        when(api.sendMessage(eq(SENDER.id()), any(TelegramText.class))).thenAnswer(call -> {
+            latest = call.getArgument(1);
+            return message(21, null);
+        });
+        when(api.editMessageText(any(), any())).thenAnswer(call -> {
+            latest = call.getArgument(1);
+            return call.getArgument(0);
+        });
         when(callbacks.issue(eq(ADMIN), any())).thenAnswer(invocation -> {
             String token = BotCallbackStore.PREFIX + issued.size();
             issued.put(token, invocation.getArgument(1));
@@ -106,9 +117,7 @@ public abstract class MemberCommandFixture {
     }
 
     protected TelegramText card() {
-        ArgumentCaptor<TelegramText> text = ArgumentCaptor.forClass(TelegramText.class);
-        verify(api, atLeastOnce()).sendMessage(eq(SENDER.id()), text.capture());
-        return text.getValue();
+        return Objects.requireNonNull(latest);
     }
 
     protected List<InlineKeyboardButton> buttons() {

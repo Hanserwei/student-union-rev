@@ -12,6 +12,7 @@ import com.studentunion.content.api.ContentOpsPort;
 import com.studentunion.report.api.ReportOpsPort;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.state.BotCallbackStore;
@@ -31,6 +32,7 @@ class ReviewCommandRegistrationTests {
             context.registerBean(CatalogOpsPort.class, () -> mock(CatalogOpsPort.class));
             context.registerBean(PublicListingLookup.class, () -> mock(PublicListingLookup.class));
             context.registerBean(ContentOpsPort.class, () -> mock(ContentOpsPort.class));
+            context.registerBean(BotCardPresenter.class, () -> mock(BotCardPresenter.class));
             context.registerBean(TelegramApiClient.class, () -> mock(TelegramApiClient.class));
             context.registerBean(BotCallbackStore.class, () -> mock(BotCallbackStore.class));
             context.registerBean(BotConversationStore.class, () -> mock(BotConversationStore.class));

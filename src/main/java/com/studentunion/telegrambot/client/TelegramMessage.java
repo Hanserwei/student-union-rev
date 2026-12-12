@@ -1,6 +1,7 @@
 package com.studentunion.telegrambot.client;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
@@ -14,13 +15,26 @@ import tools.jackson.databind.annotation.JsonNaming;
  * @param from 发送者，频道等无个人身份的消息可为空
  * @param date Telegram 发送时间，单位为 Unix 秒，不可访问的回调原消息为零
  * @param text 文本正文，非文本消息可为空
+ * @param photo 原消息照片尺寸列表，普通文本消息为空，不保留下载标识
  */
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public record TelegramMessage(long messageId, TelegramChat chat, @Nullable TelegramUser from, long date,
-        @Nullable String text) {
+        @Nullable String text, @Nullable List<TelegramPhotoSize> photo) {
     /** @throws NullPointerException 消息缺少路由所需的聊天 */
     public TelegramMessage {
         Objects.requireNonNull(chat, "缺少消息所属的聊天");
+        photo = photo == null ? null : List.copyOf(photo);
+    }
+
+    /** 文本更新和历史调用方无需提供照片元数据。 */
+    public TelegramMessage(long messageId, TelegramChat chat, @Nullable TelegramUser from, long date,
+            @Nullable String text) {
+        this(messageId, chat, from, date, text, null);
+    }
+
+    /** 只有照片卡片可以走媒体或配文编辑接口。 */
+    public boolean hasPhoto() {
+        return photo != null && !photo.isEmpty();
     }
 
     /** 框架或诊断工具输出消息对象时也不应带出群聊正文和私聊输入。 */

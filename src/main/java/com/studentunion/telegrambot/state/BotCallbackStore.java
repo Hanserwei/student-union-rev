@@ -16,6 +16,6 @@ public interface BotCallbackStore {
      */
     String issue(TelegramOperator operator, BotCallbackAction action);
 
-    /** 按不含前缀的令牌原子认领一次。过期、已使用、不存在或归属不符均返回空，越权尝试不消耗令牌。 */
+    /** 按不含前缀的令牌原子认领。白名单导航可重复读取，其他动作只可认领一次。过期、已使用、不存在或归属不符均返回空，越权尝试不消耗令牌。 */
     Optional<BotCallbackAction> consume(TelegramOperator operator, String tokenId);
 }

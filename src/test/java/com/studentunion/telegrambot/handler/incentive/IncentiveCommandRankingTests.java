@@ -47,10 +47,11 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
 
         handler.handleCommand(command("rank", ""));
 
-        assertThat(card().text()).contains("2026-05-02 UTC", "今日实时榜", "80 人", "1. member1 · 99 条",
-                "10. member10 · 90 条").doesNotContain("奖励");
-        assertThat(card().replyMarkup()).isNull();
-        verifyNoInteractions(callbacks);
+        assertThat(card().text())
+                .contains("<code>2026-05-02</code> UTC", "今日实时榜", "80 人", "1. <code>member1</code> · 99 条",
+                        "10. <code>member10</code> · 90 条")
+                .doesNotContain("奖励");
+        assertThat(buttons()).extracting(button -> button.text()).contains("↻ 刷新", "← 返回首页").doesNotContain("✅ 补结日榜");
     }
 
     @Test
@@ -61,8 +62,7 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
         handler.handleCommand(command("rank", PAST.toString()));
 
         assertThat(card().text()).contains("日终榜", "已结算", MEMBER.toString(), "35 条", "奖励 100 积分");
-        assertThat(card().replyMarkup()).isNull();
-        verifyNoInteractions(callbacks);
+        assertThat(buttons()).extracting(button -> button.text()).contains("↻ 刷新", "← 返回首页").doesNotContain("✅ 补结日榜");
     }
 
     @ParameterizedTest
@@ -73,7 +73,7 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
         when(incentives.settleRankingDay(PAST, "日结补发"))
                 .thenReturn(new RankingSettlementSnapshot(PAST, alreadySettled, NOW, 0));
         handler.handleCommand(command("rank", PAST.toString()));
-        BotCallbackAction review = action("补结该日日榜");
+        BotCallbackAction review = action("✅ 补结日榜");
         assertThat(handler.callbackActions()).contains(review.actionType());
 
         handler.handleCallback(click(review));
@@ -81,7 +81,7 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
         verify(incentives, never()).settleRankingDay(any(), any());
         handler.handleConversation(reply("日结补发"));
 
-        assertThat(card().text()).contains("日结补发", "确认补结", "2026-05-01", "0 人", "不再接受");
+        assertThat(card().text()).doesNotContain("日结补发").contains("确认补结", "2026-05-01", "0 人", "不再接受");
         verify(incentives, never()).settleRankingDay(any(), any());
         BotCallbackAction confirm = action("确认执行");
         assertThat(handler.callbackActions()).contains(confirm.actionType());
@@ -89,9 +89,9 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
 
         verify(incentives).settleRankingDay(PAST, "日结补发");
         ArgumentCaptor<TelegramText> receipt = ArgumentCaptor.forClass(TelegramText.class);
-        verify(api).editMessageText(any(), receipt.capture());
+        verify(api, org.mockito.Mockito.times(3)).editMessageText(any(), receipt.capture());
         assertThat(receipt.getValue().text()).contains(alreadySettled ? "未重复发奖" : "补结完成");
-        assertThat(receipt.getValue().replyMarkup()).isNull();
+        assertThat(receipt.getValue().replyMarkup().inlineKeyboard().getFirst().getFirst().text()).isEqualTo("← 返回首页");
     }
 
     @Test
@@ -100,9 +100,10 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
         when(incentives.rankingDay(PAST, null, TOP_TEN)).thenReturn(unsettledDay(), settledDay());
         handler.handleCommand(command("rank", PAST.toString()));
 
-        handler.handleCallback(click(action("补结该日日榜")));
+        handler.handleCallback(click(action("✅ 补结日榜")));
 
-        verify(callbacks).issue(any(), any());
+        verify(callbacks, never()).issue(any(),
+                org.mockito.ArgumentMatchers.argThat(action -> RankingCommand.SETTLE.equals(action.actionType())));
         verify(incentives, never()).settleRankingDay(any(), any());
         verify(api).editMessageText(any(), any());
     }

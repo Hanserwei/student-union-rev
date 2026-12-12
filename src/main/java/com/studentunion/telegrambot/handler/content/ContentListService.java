@@ -11,22 +11,28 @@ import tools.jackson.databind.node.ObjectNode;
 import com.studentunion.content.api.ContentChangeSnapshot;
 import com.studentunion.content.api.ContentItemBrief;
 import com.studentunion.content.api.ContentOpsPort;
+import com.studentunion.content.api.ContentStatsSnapshot;
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.telegrambot.banner.BannerMetric;
+import com.studentunion.telegrambot.banner.BannerSpec;
+import com.studentunion.telegrambot.banner.BannerTone;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 管理员内容列表。一次写入可能改变排序，成功和冲突后均按原筛选范围重查并重签按钮。 */
 @Component
 final class ContentListService {
-    static final String PAGE = "content.page";
+    static final String PAGE = BotNavigation.CONTENT;
     static final String CHANGE = "content.change";
     static final String CONFLICT = "操作冲突（409），已刷新，请核对最新状态后再操作。\n";
 
@@ -54,16 +60,28 @@ final class ContentListService {
         return show(operator, page, notice);
     }
 
+    BannerSpec banner(ContentPage page) {
+        ContentStatsSnapshot stats = content.stats(page.city());
+        return new BannerSpec("内容运营", page.city() == null ? "全站" : page.city().value(),
+                "管理员 · 内容发布与展示", BannerTone.INDIGO, List.of(
+                        new BannerMetric("生效通知", stats.activeNotices(), BannerTone.GOOD),
+                        new BannerMetric("已发布公告", stats.publishedAnnouncements(), BannerTone.INFO),
+                        new BannerMetric("娱乐文章", stats.publishedEntertainments(), BannerTone.INFO),
+                        new BannerMetric("FAQ", stats.publishedFaqs(), BannerTone.INFO)));
+    }
+
     /** 每条标题与按钮靠页内序号对应，标识前缀便于区分重名或已隐去标题的稿件。 */
     TelegramText show(TelegramOperator operator, ContentPage page, String notice) {
         PageResult<ContentItemBrief> result = page.load(content);
         var rows = new ArrayList<List<InlineKeyboardButton>>();
+        rows.add(List.of(tab(operator, page, "notices", "通知条"), tab(operator, page, "announcements", "公告"),
+                tab(operator, page, "entertainments", "娱乐文章")));
         var text = new StringBuilder(notice).append(page.heading()).append(" · 共 ").append(result.totalElements())
                 .append(" 条");
         int number = 0;
         for (ContentItemBrief item : result.items()) {
             number++;
-            text.append("\n\n").append(number).append(". ").append(OperatorText.summary(item.title(), 70)).append("\n")
+            text.append("\n").append(number).append(". ").append(OperatorText.summary(item.title(), 18)).append(" · ")
                     .append(Objects.requireNonNullElse(item.cityCode(), "全站")).append(" · ")
                     .append(status(item)).append(" · 版本 ").append(item.version())
                     .append(" · ").append(item.id().toString(), 0, 8);
@@ -76,7 +94,7 @@ final class ContentListService {
         if (page.index() > 0) {
             navigation.add(navigate(operator, page, page.index() - 1, "上一页"));
         }
-        navigation.add(navigate(operator, page, page.index(), "刷新"));
+        navigation.add(navigate(operator, page, page.index(), BotCardPresenter.REFRESH));
         if (result.hasNext() && result.query().offset() + result.query().size() <= PageQuery.MAX_OFFSET) {
             navigation.add(navigate(operator, page, page.index() + 1, "下一页"));
         }
@@ -98,13 +116,18 @@ final class ContentListService {
         }
         if (!"notices".equals(page.command())) {
             console.link("admin", "content", page.command(), item.id().toString())
-                    .ifPresent(url -> row.add(new InlineKeyboardButton(number + " Web 后台", null, url)));
+                    .ifPresent(url -> row.add(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url)));
         }
         return row;
     }
 
+    private InlineKeyboardButton tab(TelegramOperator operator, ContentPage page, String command, String label) {
+        ContentPage target = new ContentPage(command, page.city(), 0);
+        return navigate(operator, target, 0, BotCardPresenter.tab(label, page.command().equals(command)));
+    }
+
     private InlineKeyboardButton navigate(TelegramOperator operator, ContentPage page, int index, String label) {
-        var button = new BotCallbackAction(PAGE, page.payload(index), null, null);
+        var button = new BotCallbackAction(PAGE, page.payload(index).put("paging", index != page.index()), null, null);
         return new InlineKeyboardButton(label, callbacks.issue(operator, button), null);
     }
 

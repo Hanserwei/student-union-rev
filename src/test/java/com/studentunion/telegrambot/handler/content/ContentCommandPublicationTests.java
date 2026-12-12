@@ -57,7 +57,7 @@ class ContentCommandPublicationTests extends ContentCommandFixture {
     }
 
     private void assertControls(String resource, String label) {
-        assertThat(buttons()).contains(new InlineKeyboardButton("1 Web 后台", null,
+        assertThat(buttons()).contains(new InlineKeyboardButton("🌐 打开管理台", null,
                 "https://console.example.org/app/admin/content/" + resource + "/" + ID));
         assertThat(action("1 " + label).expectedVersion()).isEqualTo(8L);
     }

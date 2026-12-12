@@ -87,8 +87,10 @@ class IncentiveCommandTests extends IncentiveCommandFixture {
 
         assertThat(card().text()).contains("autumn", MEMBER.toString(), "可用积分 120", "冻结积分 15", "信誉余额 8")
                 .containsSubsequence("可用 -1 · 冻结 +1", "可用 -2", "可用 -3", "可用 -4", "可用 -5 · 冻结 +5");
-        assertThat(buttons().getFirst().url()).isEqualTo(CONSOLE + "/admin/incentives/accounts/" + MEMBER);
-        verifyNoInteractions(callbacks, conversations);
+        assertThat(buttons().stream().map(button -> button.url()).filter(java.util.Objects::nonNull).findFirst()
+                .orElseThrow()).isEqualTo(CONSOLE + "/admin/incentives/accounts/" + MEMBER);
+        verifyNoInteractions(conversations);
+        assertThat(buttons()).extracting(button -> button.text()).contains("← 返回会员卡", "← 返回首页");
     }
 
     @Test

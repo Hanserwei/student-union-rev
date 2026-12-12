@@ -18,6 +18,7 @@ public final class BotCommitActions {
     private @Nullable DirectWriteReceipt receipt;
     private @Nullable UUID observedStep;
     private @Nullable UUID removedStep;
+    private @Nullable Runnable conflictReply;
     private @Nullable Runnable batch;
     private @Nullable Runnable progress;
 
@@ -65,6 +66,22 @@ public final class BotCommitActions {
         if (CURRENT.isBound()) {
             CURRENT.get().compensations.add(action);
         }
+    }
+
+    /** 保存重新签发只读导航的动作。原事务回滚后，普通回复队列里的令牌也已失效。 */
+    public static void onConflict(Runnable reply) {
+        if (CURRENT.isBound()) {
+            CURRENT.get().conflictReply = reply;
+        }
+    }
+
+    /** 仅在拒绝收据已提交后重建冲突卡，不重放原调用或其他排队消息。 */
+    public boolean replyToConflict() {
+        if (conflictReply == null) {
+            return false;
+        }
+        conflictReply.run();
+        return true;
     }
 
     /** 有独立物理提交的运维操作在认领提交后执行，不重放部分完成的批次。 */
