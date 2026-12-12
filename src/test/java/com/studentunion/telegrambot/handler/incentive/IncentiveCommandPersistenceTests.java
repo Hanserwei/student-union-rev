@@ -1,0 +1,147 @@
+package com.studentunion.telegrambot.handler.incentive;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.studentunion.identity.TelegramOperator;
+import com.studentunion.identity.TelegramOperatorLookup;
+import com.studentunion.identity.UserProfileLookup;
+import com.studentunion.identity.api.IdentityOpsPort;
+import com.studentunion.identity.api.IdentityUserBrief;
+import com.studentunion.identity.api.IdentityUserFilter;
+import com.studentunion.incentive.api.AccountAdjustmentCommand;
+import com.studentunion.incentive.api.IncentiveAccountSnapshot;
+import com.studentunion.incentive.api.IncentiveOpsPort;
+import com.studentunion.incentive.api.ManualAdjustmentSnapshot;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.domain.PageResult;
+import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.client.TelegramCallbackQuery;
+import com.studentunion.telegrambot.client.TelegramChat;
+import com.studentunion.telegrambot.client.TelegramMessage;
+import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.client.TelegramUpdate;
+import com.studentunion.telegrambot.client.TelegramUser;
+import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
+import com.studentunion.telegrambot.security.BotSecurityContextRunner;
+import com.studentunion.telegrambot.state.BotCallbackStore;
+
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext
+@SpringBootTest
+@ActiveProfiles("test")
+@DisplayName("人工调账确认的持久化边界")
+class IncentiveCommandPersistenceTests {
+    private static final TelegramUser SENDER = new TelegramUser(5001, false, null);
+    private static final TelegramChat PRIVATE = new TelegramChat(SENDER.id(), "private");
+    private static final String REASON = "核对差额";
+    private static final UUID MEMBER = UUID.randomUUID();
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
+
+    @Autowired
+    TelegramUpdateDispatcher dispatcher;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    IncentiveOpsPort incentives;
+    @Autowired
+    BotSecurityContextRunner security;
+    @MockitoBean
+    TelegramApiClient api;
+    @MockitoBean
+    TelegramOperatorLookup operators;
+    @MockitoBean
+    IdentityOpsPort identity;
+    @MockitoBean
+    UserProfileLookup profiles;
+
+    @Test
+    @DisplayName("真实分发器重复点击只认领一次，按回调表中的键重试仍得到原分录")
+    void postsOnce() {
+        TelegramOperator admin = stubAdminAndMember();
+        dispatcher.dispatch(message(1, "/adjust autumn points + 25"));
+        dispatcher.dispatch(message(2, REASON));
+        String data = confirmationData();
+        String key = jdbc.sql("""
+                SELECT idempotency_key FROM telegram_bot_callback_action
+                 WHERE token_id = ? AND operator_id = ? AND consumed_at IS NULL
+                """).params(data.substring(BotCallbackStore.PREFIX.length()), admin.userId())
+                .query(String.class).single();
+        assertThat(key).isNotBlank();
+        security.run(admin, () -> assertThat(incentives.accountSnapshot(MEMBER).availablePoints()).isZero());
+
+        dispatcher.dispatch(click(3, data));
+        dispatcher.dispatch(click(4, data));
+
+        verify(api).editMessageText(any(), any());
+        security.run(admin, () -> {
+            IncentiveAccountSnapshot posted = incentives.accountSnapshot(MEMBER);
+            assertThat(posted.availablePoints()).isEqualTo(25);
+            assertThat(posted.recentPointsEntries()).hasSize(1);
+            var retry = new AccountAdjustmentCommand("POINTS", "CREDIT", 25, key, REASON);
+            ManualAdjustmentSnapshot receipt = incentives.adjustAccount(MEMBER, retry, admin.actor());
+            assertThat(receipt.ledgerEntryId()).isEqualTo(posted.recentPointsEntries().getFirst().id());
+            assertThat(incentives.accountSnapshot(MEMBER)).isEqualTo(posted);
+        });
+    }
+
+    /** 身份端口返回固定账号，分发、状态存储、激励账本与审计走真实 Spring Bean。 */
+    private TelegramOperator stubAdminAndMember() {
+        UUID id = UUID.randomUUID();
+        var actor = new CurrentUser(id.toString(), Set.of(ActorRole.MEMBER, ActorRole.ADMIN));
+        var admin = new TelegramOperator(id, "admin", "管理员", actor, SENDER.id());
+        when(operators.findActiveOperator(SENDER.id())).thenReturn(Optional.of(admin));
+        when(profiles.accountExists(MEMBER)).thenReturn(true);
+        var member = new IdentityUserBrief(MEMBER, "autumn", "小秋", "ACTIVE", Set.of(ActorRole.MEMBER), true, 1);
+        var filter = new IdentityUserFilter(member.username(), null, null);
+        when(identity.searchUsers(eq(filter), any(PageQuery.class)))
+                .thenAnswer(invocation -> new PageResult<>(List.of(member), invocation.getArgument(1), 1));
+        return admin;
+    }
+
+    private String confirmationData() {
+        ArgumentCaptor<TelegramText> content = ArgumentCaptor.forClass(TelegramText.class);
+        verify(api).sendMessage(eq(SENDER.id()), content.capture());
+        String data = Objects.requireNonNull(content.getValue().replyMarkup())
+                .inlineKeyboard().getFirst().getFirst().callbackData();
+        return Objects.requireNonNull(data);
+    }
+
+    private static TelegramUpdate message(long id, String text) {
+        return new TelegramUpdate(id, new TelegramMessage(id, PRIVATE, SENDER, 100, text), null);
+    }
+
+    private static TelegramUpdate click(long id, String data) {
+        var original = new TelegramMessage(12, PRIVATE, new TelegramUser(71, true, null), 100, "确认");
+        return new TelegramUpdate(id, null, new TelegramCallbackQuery("q" + id, SENDER, original, data));
+    }
+}
