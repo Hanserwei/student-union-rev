@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
 import com.studentunion.catalog.application.admin.listing.view.RealShotCreated;
+import com.studentunion.catalog.domain.listing.ComplianceStatus;
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.domain.profile.ListingMedia;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaStorage;
@@ -39,6 +40,7 @@ public class ListingRealShots {
     public RealShotCreated attach(UUID id, long version, RealShotUpload upload,
             @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
+        ComplianceStatus previousStatus = listing.complianceStatus();
         UUID mediaId = UUID.randomUUID();
         int order = upload.sortOrder() != null
                 ? upload.sortOrder()
@@ -56,17 +58,18 @@ public class ListingRealShots {
                 }
             }
         });
-        ListingChangeResult saved = workspace.save(listing, actor, CatalogAudit.LISTING_REAL_SHOT_ADDED, null,
-                Map.of("mediaId", mediaId));
+        ListingChangeResult saved = workspace.saveRevision(listing, previousStatus, actor,
+                CatalogAudit.LISTING_REAL_SHOT_ADDED, Map.of("mediaId", mediaId));
         return new RealShotCreated(mediaId, saved.version());
     }
 
     /** 提交前原件依然属于旧版本；只有成功提交解除关联才允许清理。 */
     public ListingChangeResult remove(UUID id, long version, UUID mediaId, @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
+        ComplianceStatus previousStatus = listing.complianceStatus();
         listing.removeMemberMedia(mediaId);
-        ListingChangeResult result = workspace.save(listing, actor, CatalogAudit.LISTING_REAL_SHOT_REMOVED, null,
-                Map.of("mediaId", mediaId));
+        ListingChangeResult result = workspace.saveRevision(listing, previousStatus, actor,
+                CatalogAudit.LISTING_REAL_SHOT_REMOVED, Map.of("mediaId", mediaId));
         storage.deleteAfterCommit(List.of(mediaId));
         return result;
     }
@@ -82,9 +85,10 @@ public class ListingRealShots {
     public ListingChangeResult removeBatch(UUID id, long version, List<UUID> mediaIds,
             @Nullable CityCode city, CurrentUser actor) {
         Listing listing = workspace.edit(id, city, version);
+        ComplianceStatus previousStatus = listing.complianceStatus();
         listing.removeMemberMedia(mediaIds);
-        ListingChangeResult saved = workspace.save(listing, actor, CatalogAudit.LISTING_REAL_SHOTS_REMOVED, null,
-                Map.of("removedMediaIds", mediaIds));
+        ListingChangeResult saved = workspace.saveRevision(listing, previousStatus, actor,
+                CatalogAudit.LISTING_REAL_SHOTS_REMOVED, Map.of("removedMediaIds", mediaIds));
         storage.deleteAfterCommit(mediaIds);
         return saved;
     }
