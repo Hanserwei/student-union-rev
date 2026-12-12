@@ -1,0 +1,69 @@
+package com.studentunion.telegrambot.notification;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.studentunion.auction.AuctionActivatedEvent;
+import com.studentunion.shared.system.ModulithEventOpsService;
+import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.client.TelegramText;
+
+import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+
+@Testcontainers(disabledWithoutDocker = true)
+@DirtiesContext
+@ActiveProfiles("test")
+@SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.notifications.enabled=true",
+        "app.telegram-bot.notifications.broadcast-channel-id=-1009001"})
+@DisplayName("Telegram 通知与 Modulith 发布完成状态")
+class DomainEventNotifierPersistenceTests {
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
+
+    @Autowired
+    ApplicationEventPublisher publisher;
+    @Autowired
+    TransactionTemplate transaction;
+    @Autowired
+    ModulithEventOpsService events;
+    @MockitoBean
+    TelegramApiClient api;
+
+    @Test
+    @DisplayName("事务提交后向绑定的频道投递，发送失败也正常完成该发布")
+    void completesDespiteTelegramFailure() {
+        Instant now = Instant.now();
+        var activation = new AuctionActivatedEvent(UUID.randomUUID(), UUID.randomUUID(), "测试场", 100,
+                now.plusSeconds(90), now);
+        doThrow(new IllegalStateException()).when(api).sendMessage(eq(-1009001L), any(TelegramText.class));
+        long completed = events.stats().completedLast24hCount();
+
+        transaction.executeWithoutResult(_ -> publisher.publishEvent(activation));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(
+                () -> assertThat(events.stats().completedLast24hCount()).isEqualTo(completed + 1));
+        verify(api).sendMessage(eq(-1009001L), any(TelegramText.class));
+    }
+}
