@@ -1,6 +1,7 @@
 package com.studentunion.catalog.application.admin.listing;
 
 import java.time.Clock;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -16,6 +17,7 @@ import com.studentunion.catalog.application.admin.listing.view.AdminListingFilte
 import com.studentunion.catalog.application.admin.listing.view.AdminListingRow;
 import com.studentunion.catalog.application.admin.listing.view.AdminListingStats;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
+import com.studentunion.catalog.domain.listing.ComplianceStatus;
 import com.studentunion.catalog.domain.listing.Listing;
 import com.studentunion.catalog.infrastructure.admin.listing.AdminListingReader;
 import com.studentunion.region.RegionQueryPort;
@@ -64,14 +66,15 @@ public class ListingAdministration {
     public ListingChangeResult create(String displayCode, ListingRevision revision, CurrentUser actor) {
         Listing listing = Listing.draft(revision.city(), displayCode, revision.district(), revision.profile());
         revise(listing, revision);
-        return workspace.save(listing, actor, CatalogAudit.LISTING_CREATED, null);
+        return workspace.saveRevision(listing, null, actor, CatalogAudit.LISTING_CREATED, Map.of());
     }
 
     /** 整包更新保留会员私有素材并使当前公开授权失效。 */
     public ListingChangeResult update(UUID id, long version, ListingRevision revision, CurrentUser actor) {
         Listing listing = workspace.edit(id, revision.city(), version);
+        ComplianceStatus previousStatus = listing.complianceStatus();
         revise(listing, revision);
-        return workspace.save(listing, actor, CatalogAudit.LISTING_UPDATED, null);
+        return workspace.saveRevision(listing, previousStatus, actor, CatalogAudit.LISTING_UPDATED, Map.of());
     }
 
     private void revise(Listing listing, ListingRevision revision) {
@@ -95,8 +98,10 @@ public class ListingAdministration {
 
     /** 改号同时保留旧路径，编号变更触发重审。 */
     public ListingChangeResult rename(UUID id, long version, String code, @Nullable CityCode city, CurrentUser actor) {
-        return change(workspace.edit(id, city, version), actor, CatalogAudit.LISTING_RENAMED, null,
-                l -> l.rename(code));
+        Listing listing = workspace.edit(id, city, version);
+        ComplianceStatus previousStatus = listing.complianceStatus();
+        listing.rename(code);
+        return workspace.saveRevision(listing, previousStatus, actor, CatalogAudit.LISTING_RENAMED, Map.of());
     }
 
     /** 记录导入或恢复的历史路径。 */
