@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
@@ -79,10 +80,23 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         if (content.parseMode() != null) {
             body.put("parse_mode", content.parseMode());
         }
-        if (content.replyMarkup() != null) {
-            body.put("reply_markup", content.replyMarkup());
+        InlineKeyboardMarkup markup = content.replyMarkup();
+        if (markup != null) {
+            var rows = markup.inlineKeyboard().stream()
+                    .map(row -> row.stream().map(RestClientTelegramApiClient::buttonBody).toList())
+                    .toList();
+            body.put("reply_markup", Map.of("inline_keyboard", rows));
         }
         return body;
+    }
+
+    /** Telegram 要求省略未使用的动作字段，回调按钮携带空 URL 会被拒绝。 */
+    private static Map<String, String> buttonBody(InlineKeyboardButton button) {
+        String callback = button.callbackData();
+        if (callback != null) {
+            return Map.of("text", button.text(), "callback_data", callback);
+        }
+        return Map.of("text", button.text(), "url", Objects.requireNonNull(button.url()));
     }
 
     /** 只允许固定方法名。用字节传输避免 HTTP 客户端在调试级别输出交互内容。 */

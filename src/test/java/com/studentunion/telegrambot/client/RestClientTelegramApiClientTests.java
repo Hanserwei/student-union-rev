@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.response.MockRestResponseCreators;
 import org.springframework.web.client.RestClient;
@@ -43,18 +44,22 @@ class RestClientTelegramApiClientTests {
             JsonMapper.builder().build(), config);
 
     @Test
-    @DisplayName("发送带内联按钮的消息，使用协议字段名和自定义 API 根路径")
+    @DisplayName("发送内联键盘时每个按钮只携带对应的动作字段")
     void sendsKeyboard() {
         server.expect(requestTo(PATH + "sendMessage")).andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
                         {"chat_id":7,"parse_mode":"HTML","text":"确认",
-                         "reply_markup":{"inline_keyboard":[[{"text":"按钮","callback_data":"cb:abc"}]]}}
-                        """))
+                         "reply_markup":{"inline_keyboard":[[
+                           {"text":"确认","callback_data":"cb:abc"},
+                           {"text":"打开工作台","url":"https://console.example.test/"}
+                         ]]}}
+                        """, JsonCompareMode.STRICT))
                 .andRespond(withSuccess(MESSAGE, MediaType.APPLICATION_JSON));
-        var button = new InlineKeyboardButton("按钮", "cb:abc", null);
+        var callback = new InlineKeyboardButton("确认", "cb:abc", null);
+        var link = new InlineKeyboardButton("打开工作台", null, "https://console.example.test/");
 
         TelegramMessage message = api.sendMessage(7, new TelegramText("确认", "HTML",
-                new InlineKeyboardMarkup(List.of(List.of(button)))));
+                new InlineKeyboardMarkup(List.of(List.of(callback, link)))));
 
         assertThat(message.messageId()).isEqualTo(2);
         server.verify();
@@ -109,7 +114,8 @@ class RestClientTelegramApiClientTests {
         server.expect(requestTo(PATH + "getUpdates")).andRespond(withServerError().body("private-body"));
 
         assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOf(TelegramApiException.class)
-                .hasMessageNotContaining(TOKEN).hasMessageNotContaining("private-body").hasNoCause();
+                .hasMessageContaining("500").hasMessageNotContaining(TOKEN)
+                .hasMessageNotContaining("private-body").hasNoCause();
     }
 
     @Test

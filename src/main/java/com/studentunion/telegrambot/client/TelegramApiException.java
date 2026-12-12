@@ -12,7 +12,7 @@ public final class TelegramApiException extends RuntimeException {
     }
 
     TelegramApiException(String method, int statusCode, Duration retryAfter) {
-        super("Telegram " + method + " 请求失败");
+        super("Telegram " + method + " 请求失败" + (statusCode > 0 ? "，上游状态码 " + statusCode : ""));
         this.statusCode = statusCode;
         this.retryAfter = retryAfter;
     }
