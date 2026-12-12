@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -14,9 +15,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authorization.method.AuthorizationAdvisorProxyFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -24,6 +27,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import com.studentunion.identity.api.IdentityOpsPort;
 import com.studentunion.identity.api.IdentityStatsSnapshot;
 import com.studentunion.identity.api.IdentityUserBrief;
+import com.studentunion.identity.api.IdentityUserFilter;
 import com.studentunion.identity.api.IdentityUserSnapshot;
 import com.studentunion.identity.application.admin.view.AdminTelegramBinding;
 import com.studentunion.identity.application.admin.view.AdminUserDetail;
@@ -38,6 +42,8 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ErrorCode;
+import com.studentunion.shared.error.ForbiddenException;
+import com.studentunion.shared.security.CurrentUserResolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,8 +59,9 @@ class IdentityOpsAdapterTests {
 
     private final AdminIdentityReader reader = mock();
     private final IdentityGovernanceService governance = mock();
+    private final CurrentUserResolver actors = new CurrentUserResolver(new AuthenticationTrustResolverImpl());
     private final IdentityOpsPort port = AuthorizationAdvisorProxyFactory.withDefaults()
-            .proxy(new IdentityOpsAdapter(reader, governance));
+            .proxy(new IdentityOpsAdapter(reader, governance, actors));
     private final CurrentUser admin = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
 
     @BeforeEach
@@ -80,6 +87,26 @@ class IdentityOpsAdapterTests {
         verifyNoInteractions(governance);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("分项查询和组合查询均拒绝审核员读取账号")
+    void protectsBothQueries(boolean useFilter) {
+        SecurityContextHolder.getContext().setAuthentication(
+                new TestingAuthenticationToken(UUID.randomUUID().toString(), null, ActorRole.REVIEWER.authority()));
+
+        PageQuery page = PageQuery.of(0);
+        var filter = new IdentityUserFilter(null, null, null);
+
+        assertThatThrownBy(() -> {
+            if (useFilter) {
+                port.searchUsers(filter, page);
+            } else {
+                port.searchUsers(null, null, null, page);
+            }
+        }).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(reader);
+    }
+
     @Nested
     @DisplayName("运营查询")
     class Queries {
@@ -101,7 +128,8 @@ class IdentityOpsAdapterTests {
             when(reader.users(" 小秋 ", AccountStatus.SUSPENDED, ActorRole.REVIEWER, null, null, page))
                     .thenReturn(new PageResult<>(List.of(user), page, 21));
 
-            PageResult<IdentityUserBrief> result = port.searchUsers(" 小秋 ", " suspended ", ActorRole.REVIEWER, page);
+            var filter = new IdentityUserFilter(" 小秋 ", " suspended ", ActorRole.REVIEWER);
+            PageResult<IdentityUserBrief> result = port.searchUsers(filter, page);
             roles.clear();
 
             var brief = new IdentityUserBrief(USER_ID, "qiu", "小秋", "SUSPENDED",
@@ -159,6 +187,30 @@ class IdentityOpsAdapterTests {
     @Nested
     @DisplayName("治理委派")
     class Governance {
+        @Test
+        @DisplayName("传入其他管理员的身份不能绕过本人治理限制")
+        void rejectsMismatchedActor() {
+            var other = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
+            UUID self = UUID.fromString(admin.principalId());
+
+            assertThatThrownBy(() -> port.suspend(self, 7, "复核", other)).isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(governance);
+        }
+
+        static Stream<String> invalidReasons() {
+            return Stream.of("", "   ", "长".repeat(501));
+        }
+
+        @ParameterizedTest
+        @MethodSource("invalidReasons")
+        @DisplayName("空白或超过 500 字的审计原因在写入前拒绝")
+        void rejectsInvalidReason(String reason) {
+            assertThatThrownBy(() -> port.revokeSessions(USER_ID, reason, admin))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+            verifyNoInteractions(governance);
+        }
+
         @Test
         @DisplayName("停用按原版本、原因和操作者提交，返回实际保存版本")
         void suspends() {

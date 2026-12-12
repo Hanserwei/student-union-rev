@@ -10,6 +10,7 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
 /**
@@ -22,7 +23,7 @@ public interface IdentityOpsPort {
     IdentityStatsSnapshot stats();
 
     /**
-     * 按关键词、账号状态和角色的交集检索，各条件传入 null 时不限制该项。
+     * 保留原有分项查询签名。新调用使用 {@link #searchUsers(IdentityUserFilter, PageQuery)} 区分关键词和状态。
      *
      * @param query 匹配站内用户名、昵称、邀请码或 Telegram 编号的字面子串
      * @param status 账号状态 ACTIVE 或 SUSPENDED，忽略大小写，空白表示不限
@@ -35,6 +36,12 @@ public interface IdentityOpsPort {
             @Nullable ActorRole role, PageQuery page);
 
     /**
+     * 按组合条件检索账号，返回按注册时间倒序排列的当前页及全部匹配账号数。
+     * @throws BusinessException 无法识别指定的账号状态
+     */
+    PageResult<IdentityUserBrief> searchUsers(IdentityUserFilter filter, PageQuery page);
+
+    /**
      * 按站内账号标识读取角色、分城、绑定状态及治理所需的版本和计数。
      * @throws ResourceNotFoundException 账号不存在
      */
@@ -43,6 +50,8 @@ public interface IdentityOpsPort {
     /**
      * 按已读版本停用账号并吊销其有效会话。
      * @return 实际保存的账号版本
+     * @throws ForbiddenException 审计操作者与当前管理员不符
+     * @throws BusinessException 审计原因空白或超过 500 字
      * @throws ConflictException 版本过时、账号已停用、试图停用自身或最后一名有效管理员
      * @throws ResourceNotFoundException 账号不存在
      */
@@ -51,6 +60,8 @@ public interface IdentityOpsPort {
     /**
      * 按已读版本恢复停用账号，原设备仍须重新登录。
      * @return 实际保存的账号版本
+     * @throws ForbiddenException 审计操作者与当前管理员不符
+     * @throws BusinessException 审计原因空白或超过 500 字
      * @throws ConflictException 版本过时或账号已启用
      * @throws ResourceNotFoundException 账号不存在
      */
@@ -59,6 +70,8 @@ public interface IdentityOpsPort {
     /**
      * 吊销指定账号当前所有有效会话。
      * @return 实际吊销的会话数，没有有效会话时为零
+     * @throws ForbiddenException 审计操作者与当前管理员不符
+     * @throws BusinessException 审计原因空白或超过 500 字
      * @throws ConflictException 管理员试图吊销自身全部会话
      * @throws ResourceNotFoundException 账号不存在
      */
@@ -66,6 +79,8 @@ public interface IdentityOpsPort {
 
     /**
      * 按已读版本解除 Telegram 绑定，保留已生效的邀请及奖励历史。
+     * @throws ForbiddenException 审计操作者与当前管理员不符
+     * @throws BusinessException 审计原因空白或超过 500 字
      * @throws ConflictException 账号版本已变化
      * @throws ResourceNotFoundException 账号不存在或尚未绑定 Telegram
      */

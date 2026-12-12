@@ -23,8 +23,15 @@ class ModularityTests {
         ApplicationModule bot = modules.getModuleByName("telegrambot").orElseThrow();
         assertThat(bot.getDisplayName()).isEqualTo("Telegram Bot");
         assertThat(bot.getAllowedDependencies(modules)).extracting(Object::toString)
-                .containsExactlyInAnyOrder("shared", "region", "catalog", "content", "media", "identity",
-                        "report", "incentive", "auction");
+                .containsExactlyInAnyOrder("shared",
+                        "region", "region :: api",
+                        "catalog", "catalog :: api",
+                        "content", "content :: api",
+                        "media", "media :: api",
+                        "identity", "identity :: api",
+                        "report", "report :: api",
+                        "incentive", "incentive :: api",
+                        "auction", "auction :: api");
 
         modules.verify();
         new Documenter(modules).writeDocumentation();

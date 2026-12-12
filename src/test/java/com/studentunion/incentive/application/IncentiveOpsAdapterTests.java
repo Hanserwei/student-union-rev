@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.studentunion.incentive.api.AccountAdjustmentCommand;
 import com.studentunion.incentive.api.IncentiveAccountSnapshot;
 import com.studentunion.incentive.api.IncentiveOpsPort;
 import com.studentunion.incentive.api.IncentiveStatsSnapshot;
@@ -103,8 +104,8 @@ class IncentiveOpsAdapterTests {
             when(adjustments.adjust(userId, command, admin))
                     .thenReturn(new AdjustmentReceipt(entryId, userId, kind, direction, 25, 100, after));
 
-            ManualAdjustmentSnapshot result = port.adjustAccount(userId, kind.name(), direction.name(), 25,
-                    "adj-31", "差额核对", admin);
+            var request = new AccountAdjustmentCommand(kind.name(), direction.name(), 25, "adj-31", "差额核对");
+            ManualAdjustmentSnapshot result = port.adjustAccount(userId, request, admin);
 
             assertThat(result).isEqualTo(new ManualAdjustmentSnapshot(entryId, userId, kind.name(), direction.name(),
                     25, 100, after));

@@ -30,7 +30,7 @@ public interface IncentiveOpsPort {
     IncentiveAccountSnapshot accountSnapshot(UUID userId);
 
     /**
-     * 按全局幂等键订正一个会员的一本账，同键同义重试返回原分录和当时的余额。
+     * 保留原有分项调账签名。新调用使用 {@link AccountAdjustmentCommand} 一并传递同一笔调账的业务参数。
      *
      * @param userId 目标会员的站内标识
      * @param kind 账本名称，仅接受 POINTS 或 REPUTATION
@@ -44,8 +44,20 @@ public interface IncentiveOpsPort {
      * @throws ResourceNotFoundException 首次记账时找不到目标会员
      * @throws ConflictException 幂等键已用于另一笔调账
      */
-    ManualAdjustmentSnapshot adjustAccount(UUID userId, String kind, String direction, long amount,
-            String idempotencyKey, String reason, CurrentUser actor);
+    default ManualAdjustmentSnapshot adjustAccount(UUID userId, String kind, String direction, long amount,
+            String idempotencyKey, String reason, CurrentUser actor) {
+        var command = new AccountAdjustmentCommand(kind, direction, amount, idempotencyKey, reason);
+        return adjustAccount(userId, command, actor);
+    }
+
+    /**
+     * 按全局幂等键订正一个会员的一本账，同键同义重试返回原分录和当时的余额。
+     * @throws ForbiddenException 操作者没有管理员角色
+     * @throws BusinessException 调账参数不合法或余额不足
+     * @throws ResourceNotFoundException 首次记账时找不到目标会员
+     * @throws ConflictException 幂等键已用于另一笔调账
+     */
+    ManualAdjustmentSnapshot adjustAccount(UUID userId, AccountAdjustmentCommand command, CurrentUser actor);
 
     /**
      * 管理员按用户名或昵称分页核对 UTC 日榜。关键词为空时查询全榜，筛选保留全榜名次和参榜人数。

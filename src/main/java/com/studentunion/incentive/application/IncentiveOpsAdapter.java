@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.incentive.api.AccountAdjustmentCommand;
 import com.studentunion.incentive.api.IncentiveAccountSnapshot;
 import com.studentunion.incentive.api.IncentiveOpsPort;
 import com.studentunion.incentive.api.IncentiveStatsSnapshot;
@@ -95,14 +96,13 @@ class IncentiveOpsAdapter implements IncentiveOpsPort {
 
     /** {@inheritDoc} */
     @Override
-    public ManualAdjustmentSnapshot adjustAccount(UUID userId, String kind, String direction, long amount,
-            String idempotencyKey, String reason, CurrentUser actor) {
+    public ManualAdjustmentSnapshot adjustAccount(UUID userId, AccountAdjustmentCommand command, CurrentUser actor) {
         if (!actor.hasRole(ActorRole.ADMIN)) {
             throw new ForbiddenException("只有管理员可以人工调账");
         }
-        ManualAdjustment command = new ManualAdjustment(parseKind(kind), parseDirection(direction), amount,
-                idempotencyKey, reason);
-        AdjustmentReceipt receipt = adjustments.adjust(userId, command, actor);
+        var adjustment = new ManualAdjustment(parseKind(command.kind()), parseDirection(command.direction()),
+                command.amount(), command.idempotencyKey(), command.reason());
+        AdjustmentReceipt receipt = adjustments.adjust(userId, adjustment, actor);
         return new ManualAdjustmentSnapshot(receipt.ledgerEntryId(), receipt.userId(), receipt.kind().name(),
                 receipt.direction().name(), receipt.amount(), receipt.balanceBefore(), receipt.balanceAfter());
     }

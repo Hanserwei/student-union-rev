@@ -38,7 +38,7 @@ flowchart LR
 | `report` | 公开报告与人工审核 | `shared`、`catalog`、`media`、`identity` |
 | `incentive` | 积分账本、信誉、徽章、任务活动与排行 | `shared`、`report`、`identity` |
 | `auction` | 积分竞拍 | `shared`、`identity`、`incentive` |
-| `telegrambot` | Telegram 更新、操作员交互及集成状态 | `shared`、`region`、`catalog`、`content`、`media`、`identity`、`report`、`incentive`、`auction` |
+| `telegrambot` | Telegram 更新、操作员交互及集成状态 | `shared` 和八个业务模块的根包及各自的 `api` 命名接口 |
 
 `shared` 是开放模块，供业务模块使用公共原语和基础设施。八个业务模块和 Telegram Bot 集成模块均为封闭模块，禁止反向依赖、循环依赖和引用其他业务模块的内部包。跨模块读取经对方根包的门面或命名接口进行。使用 `@NamedInterface("api")` 或 `@NamedInterface("events")` 时，在调用方白名单中声明所需的 `模块 :: api` 或 `模块 :: events`。`ModularityTests` 校验全部十个模块均被发现，调用 `ApplicationModules.verify()` 并通过 `Documenter` 生成 `target/spring-modulith-docs`。 [Spring Modulith 模块边界](https://docs.spring.io/spring-modulith/reference/fundamentals.html)
 
@@ -81,7 +81,26 @@ flowchart LR
 
 ## Telegram Bot 集成
 
-`telegrambot` 是第十个模块。Wave 0 提供更新接收、操作员身份、状态存储和处理器 SPI。业务命令、群发言采集与同步、通知和健康检查由后续功能注册。其他模块不依赖 Bot 包。处理器调用业务模块根包公开的契约，不能直接访问其内部服务、仓储或表。
+`telegrambot` 是第十个模块。Wave 0 提供更新接收、操作员身份、状态存储和处理器 SPI。业务命令、群发言采集与同步、通知和健康检查由后续功能注册。其他模块不依赖 Bot 包。处理器仅通过业务模块根包及 `api` 命名接口协作，不能直接访问其内部服务、仓储或表。
+
+### Wave 1 运营端口与事件
+
+Bot 白名单对每个业务模块分别声明根包和 `模块 :: api`。下表列出 Wave 1 新增的契约。既有的 `identity.TelegramOperatorLookup` 和 `region.RegionQueryPort` 等根包契约继续可用。
+
+| 模块 | `api` 运营端口 | 根包事件 |
+| --- | --- | --- |
+| `identity` | `IdentityOpsPort` | 无新增 |
+| `region` | `RegionOpsPort` | 无新增 |
+| `catalog` | `CatalogOpsPort` | `ListingPendingReviewEvent` |
+| `report` | `ReportOpsPort` | `ReportSubmittedEvent` |
+| `content` | `ContentOpsPort` | `AnnouncementPublishedEvent` |
+| `media` | `MediaOpsPort` | 无新增 |
+| `incentive` | `IncentiveOpsPort` | 无新增 |
+| `auction` | `AuctionOpsPort` | `AuctionActivatedEvent`、`AuctionSettledEvent` |
+
+账号检索和人工调账可分别传入 `IdentityUserFilter` 和 `AccountAdjustmentCommand`，原分项签名仍可用。账号治理须核对当前站内管理员及审计原因。运营端口不提供密码重置、会话令牌、实拍原件、私有凭证内容及其存储地址。档案核验通过和报告审批通过仍须在 Web 工作台完成。
+
+事件按 `eventId` 去重。预约公告的 `publishedAt` 可以晚于 `occurredAt`。空场交割的 `winnerUserId` 为空且 `winningAmount` 为零。
 
 ### 接收模式和部署
 
