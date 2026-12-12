@@ -197,7 +197,7 @@ public final class Report extends AuditedAggregate {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "核验时间或公开署名无效");
         }
         if (!approval.complianceVerified() || evidenceVerified && evidenceCount == 0) {
-            throw new ConflictException("审核通过需要完整的成年合规确认与相符的凭证结论");
+            throw new ConflictException("审核通过须确认内容合法、已获发布授权且凭证结论与实际情况相符");
         }
         this.verifiedAt = verifiedAt;
         this.publicVerifierLabel = displayLabel == null ? null : displayLabel.strip();
@@ -229,7 +229,7 @@ public final class Report extends AuditedAggregate {
     }
 
     /**
-     * 成年资格、合法性或授权失效时立即停止公开。
+     * 内容违规或发布授权失效时立即停止公开。
      * @throws ConflictException 当前没有有效合规结论
      * @throws BusinessException 撤销原因缺失或超长
      */

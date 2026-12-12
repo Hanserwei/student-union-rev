@@ -71,6 +71,7 @@ class ReviewController {
         return reads.detail(id, CityContextHolder.requireCurrentCity(), actors.resolve());
     }
 
+    @Operation(description = "确认内容合法且已获发布授权后通过报告。凭证有效性和实拍奖励资格分别确认。")
     @PostMapping("/{id}/approve")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void approve(@PathVariable UUID id, @Valid @RequestBody ApprovalRequest request) {

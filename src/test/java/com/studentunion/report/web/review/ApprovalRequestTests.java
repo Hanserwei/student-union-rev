@@ -16,7 +16,7 @@ class ApprovalRequestTests {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @ParameterizedTest
-    @ValueSource(strings = {"adultVerified", "contentLawful", "publicationAuthorized"})
+    @ValueSource(strings = {"contentLawful", "publicationAuthorized"})
     @DisplayName("任一必需确认未勾选时合规结论不成立")
     void requiresEveryConfirmation(String unchecked) {
         ObjectNode form = validForm().put(unchecked, false);
@@ -34,6 +34,7 @@ class ApprovalRequestTests {
 
         ReportApprovalDecision decision = JSON.treeToValue(form, ApprovalRequest.class).toDecision();
 
+        assertThat(decision.complianceVerified()).isTrue();
         assertThat(decision.evidenceVerified()).isEqualTo(evidence);
         assertThat(decision.authorizedMediaBonus()).isEqualTo(bonus);
     }
@@ -51,7 +52,6 @@ class ApprovalRequestTests {
     }
     private static ObjectNode validForm() {
         return JSON.createObjectNode()
-                .put("adultVerified", true)
                 .put("contentLawful", true)
                 .put("publicationAuthorized", true)
                 .put("evidenceVerified", false)

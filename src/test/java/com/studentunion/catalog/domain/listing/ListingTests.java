@@ -9,6 +9,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.profile.ListingMedia;
@@ -25,10 +27,10 @@ import com.studentunion.shared.error.ForbiddenException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("档案发布和成年主体合规约束")
+@DisplayName("档案发布和合规核验约束")
 class ListingTests {
 
-    private static final ReviewFindings CONFIRMED = new ReviewFindings(true, true, true);
+    private static final ReviewFindings CONFIRMED = new ReviewFindings(true, true);
     private static final CurrentUser REVIEWER = new CurrentUser("reviewer", Set.of(ActorRole.REVIEWER));
     private static final Instant NOW = Instant.parse("2026-01-02T03:00:00Z");
     private static final DistrictId DISTRICT = new DistrictId(UUID.randomUUID());
@@ -41,10 +43,12 @@ class ListingTests {
         assertThatThrownBy(() -> listing.publish(NOW)).isInstanceOf(ConflictException.class);
     }
 
-    @Test
-    @DisplayName("人工确认三项材料后可以发布当前版本")
-    void publishesConfirmedProfile() {
-        Listing listing = draft(18);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {0, 17, 18})
+    @DisplayName("合法且已获授权的资料可以发布，无需提供年龄或达到年龄门槛")
+    void publishesConfirmedProfile(@Nullable Integer age) {
+        Listing listing = draft(age);
         listing.verifyCompliance(REVIEWER, CONFIRMED, NOW);
 
         listing.publish(NOW);
@@ -77,26 +81,17 @@ class ListingTests {
     }
 
     @Test
-    @DisplayName("资料拒绝未成年年龄")
-    void rejectsMinor() {
-        assertThatThrownBy(() -> draft(17)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    @DisplayName("草稿未填年龄时不得核验")
-    void rejectsUnknownAge() {
-        Listing listing = draft(null);
-
-        assertThatThrownBy(() -> listing.verifyCompliance(REVIEWER, CONFIRMED, NOW))
-                .isInstanceOf(ConflictException.class);
+    @DisplayName("可选的周岁年龄不能是负数")
+    void rejectsNegativeAge() {
+        assertThatThrownBy(() -> draft(-1)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
-    @CsvSource({"false,true,true", "true,false,true", "true,true,false"})
-    @DisplayName("成年资格、内容合法性或授权证实任一缺失即拒绝核验")
-    void requiresAllFindings(boolean adult, boolean lawful, boolean consent) {
-        Listing listing = draft(30);
-        var findings = new ReviewFindings(adult, lawful, consent);
+    @CsvSource({"false,true", "true,false", "false,false"})
+    @DisplayName("未填年龄的档案仍须确认内容合法和发布授权")
+    void requiresAllFindings(boolean lawful, boolean consent) {
+        Listing listing = draft(null);
+        var findings = new ReviewFindings(lawful, consent);
 
         assertThatThrownBy(() -> listing.verifyCompliance(REVIEWER, findings, NOW))
                 .isInstanceOf(ConflictException.class);

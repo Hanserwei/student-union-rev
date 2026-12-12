@@ -28,18 +28,31 @@ import static org.mockito.Mockito.when;
 class ReviewCommandDecisionTests extends ReviewCommandFixture {
 
     @Test
-    @DisplayName("从三个预设中选择理由，只有最终确认才驳回原版本")
+    @DisplayName("从两个预设中选择理由，只有最终确认才驳回原版本")
     void confirmsPreset() {
         rejectOptions();
         assertThat(buttons()).extracting(InlineKeyboardButton::text)
-                .containsExactly("成年资格证明不足", "发布授权不完整", "报告内容与凭证不符", "自定义理由", "← 返回审核中心", "← 返回首页");
+                .containsExactly("发布授权不完整", "报告内容与凭证不符", "自定义理由", "← 返回审核中心", "← 返回首页");
 
-        click("成年资格证明不足");
+        click("报告内容与凭证不符");
         noReject();
         click("确认驳回报告");
 
-        verify(reports).rejectReport(operator.actor(), CD, REPORT, 9L, "成年资格证明不足");
+        verify(reports).rejectReport(operator.actor(), CD, REPORT, 9L, "报告内容与凭证不符");
         assertThat(conversations.findActive(operator)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("旧版已移除的理由按钮按失效处理，不会切换到其他理由")
+    void rejectsRetiredPreset() {
+        pendingReport();
+        var priorButton = new BotCallbackAction(ReviewAction.PRESET.route(),
+                ReviewKeyboard.target(CD, REPORT).put("preset", 0), 9L, null);
+
+        assertThatThrownBy(() -> click(priorButton)).isInstanceOf(BusinessException.class).hasMessageContaining("失效");
+
+        assertThat(conversations.findActive(operator)).isEmpty();
+        noReject();
     }
 
     @Test

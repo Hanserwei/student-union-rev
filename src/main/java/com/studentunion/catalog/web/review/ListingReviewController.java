@@ -27,16 +27,19 @@ import com.studentunion.catalog.application.review.ListingReviews;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaFile;
-import com.studentunion.shared.web.PageParameters;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.CurrentUserResolver;
+import com.studentunion.shared.web.PageParameters;
 import com.studentunion.shared.web.city.CityContextHolder;
 import com.studentunion.shared.web.city.CityContextResolver;
 
 @RestController
 @RequestMapping("/api/v1/review")
 class ListingReviewController {
+    private static final String SHOT_PATH = "/listings/{listingId}/real-shots/{mediaId}/{variant:original|thumbnail}";
+    private static final String PREVIEW_HELP = "审核范围取自路径。原生图片和视频请求可直接携带会话 Cookie，并使用 Range 读取视频片段。";
+
     private final ListingReviews reviews;
     private final ListingReviewPreviews previews;
     private final CurrentUserResolver actors;
@@ -67,17 +70,16 @@ class ListingReviewController {
         return reviews.detail(actors.resolve(), CityContextHolder.requireCurrentCity(), listingId);
     }
 
-    @GetMapping(value = "/listings/{listingId}/real-shots/{mediaId}/{variant:original|thumbnail}",
-            produces = {"image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"})
+    @GetMapping(value = SHOT_PATH, produces = {
+            "image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"})
     ResponseEntity<Resource> preview(@PathVariable UUID listingId, @PathVariable UUID mediaId,
             @Parameter(schema = @Schema(allowableValues = {"original", "thumbnail"})) @PathVariable String variant) {
         return previewFile(CityContextHolder.requireCurrentCity(), listingId, mediaId, variant);
     }
 
-    @Operation(operationId = "previewReviewListingMediaByCity", summary = "按路径城市预览审核实拍",
-            description = "审核范围取自路径。原生图片和视频请求可直接携带会话 Cookie，并使用 Range 读取视频片段。")
-    @GetMapping(value = "/cities/{cityCode}/listings/{listingId}/real-shots/{mediaId}/{variant:original|thumbnail}",
-            produces = {"image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"})
+    @Operation(operationId = "previewReviewListingMediaByCity", summary = "按路径城市预览审核实拍", description = PREVIEW_HELP)
+    @GetMapping(value = "/cities/{cityCode}" + SHOT_PATH, produces = {
+            "image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"})
     ResponseEntity<Resource> previewByCity(@PathVariable String cityCode, @PathVariable UUID listingId,
             @PathVariable UUID mediaId,
             @Parameter(schema = @Schema(allowableValues = {"original", "thumbnail"})) @PathVariable String variant) {
@@ -86,9 +88,11 @@ class ListingReviewController {
 
     private ResponseEntity<Resource> previewFile(CityCode city, UUID listingId, UUID mediaId, String variant) {
         MemberMediaFile file = previews.read(actors.resolve(), city, listingId, mediaId, variant.equals("thumbnail"));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(file.contentType()).body(file.resource());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(file.contentType())
+                .body(file.resource());
     }
 
+    @Operation(description = "对当前版本确认内容合法且已获发布授权。核验通过后，管理员仍须单独发布档案。")
     @PostMapping("/listings/{listingId}/verify")
     ListingChangeResult verify(@PathVariable UUID listingId, @Valid @RequestBody ListingVerificationRequest request) {
         return reviews.verify(actors.resolve(), CityContextHolder.requireCurrentCity(), listingId,

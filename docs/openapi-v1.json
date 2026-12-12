@@ -2886,9 +2886,6 @@
       },
       "ApprovalRequest": {
         "properties": {
-          "adultVerified": {
-            "type": "boolean"
-          },
           "authorizedMediaBonus": {
             "type": "boolean"
           },
@@ -2932,7 +2929,6 @@
           }
         },
         "required": [
-          "adultVerified",
           "authorizedMediaBonus",
           "contentLawful",
           "evidenceVerified",
@@ -6021,8 +6017,15 @@
       "ListingDetailResponse": {
         "properties": {
           "age": {
-            "format": "int32",
-            "type": "integer"
+            "anyOf": [
+              {
+                "format": "int32",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "availabilityStatus": {
             "enum": [
@@ -6144,7 +6147,6 @@
           }
         },
         "required": [
-          "age",
           "realShotCount",
           "verifiedBadge"
         ],
@@ -6400,7 +6402,7 @@
             "anyOf": [
               {
                 "format": "int32",
-                "minimum": 18,
+                "minimum": 0,
                 "type": "integer"
               },
               {
@@ -6664,9 +6666,6 @@
       },
       "ListingVerificationRequest": {
         "properties": {
-          "adultVerified": {
-            "type": "boolean"
-          },
           "contentLawful": {
             "type": "boolean"
           },
@@ -6690,7 +6689,6 @@
           }
         },
         "required": [
-          "adultVerified",
           "contentLawful",
           "expectedVersion",
           "publicationAuthorized"
@@ -8416,7 +8414,14 @@
       "PublicReportDetail": {
         "properties": {
           "ageBracket": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "anonymous": {
             "type": "boolean"
@@ -9126,7 +9131,14 @@
       "ReportContent": {
         "properties": {
           "ageBracket": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "bodyTypeLabel": {
             "anyOf": [
@@ -9913,8 +9925,16 @@
       "SubmitReportRequest": {
         "properties": {
           "ageBracket": {
-            "minLength": 1,
-            "type": "string"
+            "anyOf": [
+              {
+                "description": "选填的年龄段描述，表单建议仅供回填，空白按未填写处理。",
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "anonymous": {
             "anyOf": [
@@ -10006,7 +10026,6 @@
           }
         },
         "required": [
-          "ageBracket",
           "experienceText",
           "recommendationRating",
           "valueRating"
@@ -38124,6 +38143,7 @@
         }
       ],
       "post": {
+        "description": "对当前版本确认内容合法且已获发布授权。核验通过后，管理员仍须单独发布档案。",
         "operationId": "verify",
         "parameters": [
           {
@@ -38667,6 +38687,7 @@
         }
       ],
       "post": {
+        "description": "确认内容合法且已获发布授权后通过报告。凭证有效性和实拍奖励资格分别确认。",
         "operationId": "approve",
         "parameters": [
           {

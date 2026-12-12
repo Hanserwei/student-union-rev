@@ -15,7 +15,8 @@ import com.studentunion.shared.jdbc.AuditedAggregate;
 @Table("tag")
 public final class Tag extends AuditedAggregate {
 
-    @Id private final UUID id;
+    @Id
+    private final UUID id;
     private AggregateReference<TagGroup, UUID> groupId;
     private String code;
     private String name;
@@ -25,7 +26,7 @@ public final class Tag extends AuditedAggregate {
     private int sortOrder;
     private boolean enabled;
 
-    /** 新建标签的公开编码、名称和说明必须符合成年语义约束。 */
+    /** 标签编码与名称须含非空白字符，未填写释义时使用空串。 */
     public Tag(UUID id, AggregateReference<TagGroup, UUID> groupId, String code, String name, String description,
             @Nullable String supportNote, boolean quickFilter, int sortOrder, boolean enabled) {
         this.id = Objects.requireNonNull(id, "标签标识");
@@ -34,10 +35,9 @@ public final class Tag extends AuditedAggregate {
         configure(quickFilter, sortOrder, enabled);
     }
 
-    /** 变更所属分组或公开编码时，重新核对编码的成年语义。 */
+    /** 在同一版本内变更所属分组和公开编码，不影响已有的标签引用。 */
     public void classify(AggregateReference<TagGroup, UUID> group, String code) {
         CatalogValues.required(code, "标签编码");
-        AdultTagPolicy.check(code);
         this.groupId = Objects.requireNonNull(group, "所属分组");
         this.code = code;
     }
@@ -46,18 +46,9 @@ public final class Tag extends AuditedAggregate {
     public void describe(String name, String description, @Nullable String supportNote) {
         CatalogValues.required(name, "标签名称");
         Objects.requireNonNull(description, "标签释义");
-        checkDescription(name, description, supportNote);
         this.name = name;
         this.description = description;
         this.supportNote = supportNote;
-    }
-
-    private static void checkDescription(String name, String description, @Nullable String supportNote) {
-        AdultTagPolicy.check(name);
-        AdultTagPolicy.check(description);
-        if (supportNote != null) {
-            AdultTagPolicy.check(supportNote);
-        }
     }
 
     /** 启用状态和快捷入口由字典统一控制，标签标识始终保留。 */
@@ -75,14 +66,14 @@ public final class Tag extends AuditedAggregate {
                 Objects.requireNonNullElse(change.enabled(), enabled));
     }
 
-    /** 返回标签的业务编码，供删除审计保留可辨识的快照。 */
-    public String code() {
-        return code;
-    }
-
     /** 仅调整展示顺序。负值无法作为字典项的位置。 */
     public void reorder(int sortOrder) {
         this.sortOrder = CatalogValues.order(sortOrder);
+    }
+
+    /** 返回标签的业务编码，供删除审计保留可辨识的快照。 */
+    public String code() {
+        return code;
     }
 
     /** 以标签自身的持久化归属核对排序路径，拒绝跨组写入。 */

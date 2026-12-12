@@ -2,8 +2,6 @@ package com.studentunion.report.domain.review;
 
 /** 审核员针对本次报告逐项确认的事实，凭证与素材奖励各自独立。 */
 public enum ApprovalFinding {
-    /** 已核实报告所涉主体成年。 */
-    ADULT_VERIFIED,
     /** 已确认内容合法。 */
     CONTENT_LAWFUL,
     /** 已核实公开发布所需授权。 */

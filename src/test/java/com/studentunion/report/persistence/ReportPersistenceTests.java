@@ -5,10 +5,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -222,6 +224,22 @@ class ReportPersistenceTests {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"16-19", "18-24"})
+    @DisplayName("空值、自填和历史年龄段经过保存、审核及公开读取后保持一致")
+    void roundTripsOptionalAge(@Nullable String age) throws Exception {
+        var content = new ReportContent("城市导览准时出发，行程安排与说明一致。", 4, 5, null, age, null, null, List.of(), null);
+        UUID id = submissions.submit(CITY, "A1", CurrentUser.guest(), true, content, List.of()).reportId();
+        assertThat(reviewReads.detail(id, CITY, REVIEWER).content().ageBracket()).isEqualTo(age);
+
+        approve(id);
+
+        mvc.perform(get(DETAIL, id))
+                .andExpect(status().isOk())
+                .andExpect(age == null ? jsonPath("$.ageBracket").doesNotExist() : jsonPath("$.ageBracket").value(age));
+    }
+
     @Test
     @DisplayName("自填身高与体重、独立核验时间及授权署名经过审批后完整返回")
     void publishesAuthorizedDisplayFields() throws Exception {
@@ -322,7 +340,7 @@ class ReportPersistenceTests {
         List<ReviewEventView> previousEvents = reviewReads.events(id, CITY, REVIEWER);
         jdbc.sql("UPDATE report SET version=version+1 WHERE id=?").param(id).update();
         String payload = action.equals("approve") ? """
-                {"adultVerified":true,"contentLawful":true,"publicationAuthorized":true,"evidenceVerified":false,
+                {"contentLawful":true,"publicationAuthorized":true,"evidenceVerified":false,
                  "authorizedMediaBonus":false,"publicSignatureAuthorized":false,"expectedVersion":%d}
                 """ : """
                 {"reason":"审核依据已变化","expectedVersion":%d}

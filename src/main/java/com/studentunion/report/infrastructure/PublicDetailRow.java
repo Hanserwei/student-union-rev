@@ -19,7 +19,7 @@ import com.studentunion.report.application.view.ReportListing;
  * @param report 已满足报告自身公开条件的候选行，仍须核验关联档案可见性
  * @param listingId 被评价档案的稳定标识，按报告所属城市核对归属
  * @param height 投稿人填写的身高描述，未提供时为空
- * @param age 经服务端成年区间字典校验的年龄段
+ * @param age 投稿人填写的年龄段描述，未提供时为空
  * @param bodyType 投稿人填写的体型描述，未提供时为空
  * @param similarity 投稿人对照片相似度的描述，未提供时为空
  * @param services 报告中获准公开的服务项目文字，未填写时为空列表
@@ -30,7 +30,7 @@ public record PublicDetailRow(
         PublicSummaryRow report,
         UUID listingId,
         @Nullable String height,
-        String age,
+        @Nullable String age,
         @Nullable String bodyType,
         @Nullable String similarity,
         List<String> services,

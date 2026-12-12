@@ -25,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("档案运营变更与合规核验")
 class ListingAdminAndReviewTests {
-    private static final CurrentUser REVIEWER = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
+    private static final CurrentUser REVIEWER = new CurrentUser(UUID.randomUUID().toString(),
+            Set.of(ActorRole.REVIEWER));
     private static final Instant NOW = Instant.parse("2026-06-01T00:00:00Z");
     private static final DistrictId DISTRICT = new DistrictId(UUID.randomUUID());
 
@@ -76,11 +77,11 @@ class ListingAdminAndReviewTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"false,true,true", "true,false,true", "true,true,false"})
+    @CsvSource({"false,true", "true,false"})
     @DisplayName("缺少任一人工确认时不可签发核验结论")
-    void incompleteFindings(boolean adult, boolean lawful, boolean authorized) {
+    void incompleteFindings(boolean lawful, boolean authorized) {
         Listing listing = draft();
-        assertThatThrownBy(() -> listing.verifyCompliance(REVIEWER, new ReviewFindings(adult, lawful, authorized), NOW))
+        assertThatThrownBy(() -> listing.verifyCompliance(REVIEWER, new ReviewFindings(lawful, authorized), NOW))
                 .isInstanceOf(ConflictException.class);
     }
 
@@ -96,7 +97,7 @@ class ListingAdminAndReviewTests {
     }
 
     private static void publish(Listing listing) {
-        listing.verifyCompliance(REVIEWER, new ReviewFindings(true, true, true), NOW);
+        listing.verifyCompliance(REVIEWER, new ReviewFindings(true, true), NOW);
         listing.publish(NOW);
     }
 

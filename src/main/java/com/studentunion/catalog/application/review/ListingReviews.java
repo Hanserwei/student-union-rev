@@ -64,7 +64,7 @@ public class ListingReviews {
         return AdminListingDetail.from(workspace.require(id, city));
     }
 
-    /** 由当前主体对提交版本签署三项人工结论，操作审计与合规状态同时生效。 */
+    /** 由当前主体核验提交版本的内容合法性和发布授权，操作审计与合规状态同时生效。 */
     @Transactional
     public ListingChangeResult verify(CurrentUser actor, CityCode city, UUID id, long version, ReviewFindings findings,
             @Nullable String note) {

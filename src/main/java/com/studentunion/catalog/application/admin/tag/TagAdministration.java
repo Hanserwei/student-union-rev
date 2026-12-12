@@ -66,7 +66,7 @@ public class TagAdministration {
         return record(actor, CatalogAudit.TAG_GROUP_UPDATED, id, groups.save(group));
     }
 
-    /** 创建经成年语义校验的标签，所属分组必须存在。 */
+    /** 创建标签时须核对所属分组，编码在全站唯一。 */
     public TagWriteResult createTag(TagFields fields, CurrentUser actor) {
         AggregateVersions.requireNew(fields.expectedVersion());
         UUID id = UUID.randomUUID();

@@ -55,7 +55,7 @@ class ListingPendingReviewEventTests {
     private static final CurrentUser ADMIN = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
     private static final Instant NOW = Instant.parse("2026-12-01T12:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
-    private static final ReviewFindings CONFIRMED = new ReviewFindings(true, true, true);
+    private static final ReviewFindings CONFIRMED = new ReviewFindings(true, true);
 
     private final ListingRepository repository = mock();
     private final AdminAuditRecorder audit = mock();

@@ -38,7 +38,7 @@ class ListingMediaOrderTests {
     void publishVerifiedMedia() {
         listing.replaceMedia(Set.of(cover, photo, video));
         var reviewer = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
-        listing.verifyCompliance(reviewer, new ReviewFindings(true, true, true), Instant.EPOCH);
+        listing.verifyCompliance(reviewer, new ReviewFindings(true, true), Instant.EPOCH);
         listing.publish(Instant.EPOCH);
     }
 

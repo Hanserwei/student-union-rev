@@ -30,7 +30,7 @@ import static com.studentunion.report.domain.ApprovalSamples.confirmed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-@DisplayName("报告的成年合规与审批状态机")
+@DisplayName("报告的表单校验与审批状态机")
 class ReportTests {
 
     private static final CityCode CD = new CityCode("cd");
@@ -79,11 +79,32 @@ class ReportTests {
 
         @ParameterizedTest
         @NullSource
-        @ValueSource(strings = {"未满18", "<18", "17", "16-19", "18-24及未成年", "成人", "未知", ""})
-        @DisplayName("含未成年表述、低于十八的端点或自定义区间均拒绝")
-        void rejectsUnrecognizedAge(@Nullable String age) {
+        @ValueSource(strings = {"", "  "})
+        @DisplayName("年龄段省略或仅有空白时统一按未填写处理")
+        void omitsAge(@Nullable String age) {
+            assertThat(content(BODY, 1, 5, age).ageBracket()).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"16-19", "18-24", "25-34", "约三十岁"})
+        @DisplayName("年龄段允许历史选项和自填描述，保存时去掉首尾空白")
+        void acceptsAgeDescription(String age) {
+            assertThat(content(BODY, 1, 5, " " + age + " ").ageBracket()).isEqualTo(age);
+        }
+
+        @Test
+        @DisplayName("年龄段沿用单行描述的长度上限")
+        void limitsAgeDescription() {
             assertThatExceptionOfType(BusinessException.class)
-                    .isThrownBy(() -> content(BODY, 1, 5, age))
+                    .isThrownBy(() -> content(BODY, 1, 5, "字".repeat(81)))
+                    .satisfies(error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+
+        @Test
+        @DisplayName("年龄段描述中不允许嵌入控制字符")
+        void rejectsMultilineAge() {
+            assertThatExceptionOfType(BusinessException.class)
+                    .isThrownBy(() -> content(BODY, 1, 5, "25\n34"))
                     .satisfies(error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         }
 
@@ -123,7 +144,7 @@ class ReportTests {
     class Review {
 
         @Test
-        @DisplayName("缺少成年合规核验时保持待审且不产生事件")
+        @DisplayName("仅核验凭证时保持待审且不产生审批事件")
         void requiresCompliance() {
             Report report = submitted(AUTHOR, 1);
 

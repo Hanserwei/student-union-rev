@@ -21,7 +21,6 @@ import com.studentunion.catalog.application.admin.tag.TagWriteResult;
 import com.studentunion.catalog.infrastructure.admin.AdminTagReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
-import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
@@ -45,16 +44,16 @@ class TagAdminPersistenceTests {
     JdbcClient jdbc;
 
     @Test
-    @DisplayName("扶持说明含低龄表述时拒绝创建标签")
-    void rejectsProhibitedSupportNote() {
+    @DisplayName("标签的扶持说明可保留适用年龄提示")
+    void savesAgeGuidance() {
         TagWriteResult group = commands.createGroup(new TagGroupFields("visit-rules", "导览规则", true, 0, true, null),
                 ADMIN);
-        var fields = new TagFields(group.id(), "visit", "参观", "", "未成年", false, 0, true, null);
+        var fields = new TagFields(group.id(), "family-visit", "亲子参观", "", "未成年人请由家长陪同", false, 0, true, null);
 
-        assertThatThrownBy(() -> commands.createTag(fields, ADMIN)).isInstanceOf(BusinessException.class);
+        TagWriteResult tag = commands.createTag(fields, ADMIN);
 
-        assertThat(jdbc.sql("SELECT count(*) FROM tag WHERE group_id=?")
-                .param(group.id()).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT support_note FROM tag WHERE id = ?")
+                .param(tag.id()).query(String.class).single()).isEqualTo(fields.supportNote());
     }
 
     @Test

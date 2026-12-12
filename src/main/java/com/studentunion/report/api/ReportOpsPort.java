@@ -15,7 +15,7 @@ import com.studentunion.shared.error.ResourceNotFoundException;
 
 /**
  * 报告工作台的有限操作。操作者须来自服务端认证，审核城市由原用例逐次授权。
- * 审核通过仍需在 Web 工作台复核凭证并确认成年资格、合法内容和发布授权。
+ * 审核通过仍需在 Web 工作台复核凭证并确认内容合法且已获发布授权。
  */
 public interface ReportOpsPort {
 

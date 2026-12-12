@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 import com.studentunion.catalog.application.admin.tag.TagFields;
 
 /**
- * 分组内待创建的单个标签，公开文案须通过成年语义校验。
+ * 分组内待创建的单个标签，回执按输入编码与请求项对应。
  *
  * @param code 全站唯一的标签编码，也是调用方匹配单项创建回执的标识
  * @param name 展示在标签字典和筛选项中的名称

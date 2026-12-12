@@ -9,13 +9,13 @@ import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ErrorCode;
 
 /**
- * 经服务端校验的体验内容。年龄区间必须命中成年预设，审核员仍需独立核验成年资格和授权。
+ * 经服务端校验的体验内容。可选描述按单行文本校验，空白统一保存为空值。
  *
  * @param experienceText 体验正文，去除首尾空白后须为 10 至 5000 个 Unicode 码点
  * @param valueRating 投稿人对体验性价比给出的整数星级，范围为 1 至 5
  * @param recommendationRating 投稿人给出的推荐程度，范围为 1 至 5 星
  * @param heightLabel 身高的公开文字描述，最多 80 个 Unicode 码点，空值表示未填写
- * @param ageBracket 主体的成年年龄段，须取自服务端表单的成年区间选项
+ * @param ageBracket 投稿人填写的年龄段描述，最多 80 个 Unicode 码点，未填写时为空
  * @param bodyTypeLabel 体型文字描述，最多 80 个 Unicode 码点，空值表示未填写
  * @param photoSimilarityLabel 体验者填写的照片相似度说明，最多 80 个 Unicode 码点，空值表示未填写
  * @param serviceItems 投稿人填写的服务项目，最多 16 个，每项最多 80 个 Unicode 码点，项目不得重复
@@ -26,7 +26,7 @@ public record ReportContent(
         int valueRating,
         int recommendationRating,
         @Nullable String heightLabel,
-        String ageBracket,
+        @Nullable String ageBracket,
         @Nullable String bodyTypeLabel,
         @Nullable String photoSimilarityLabel,
         List<String> serviceItems,
@@ -42,10 +42,7 @@ public record ReportContent(
         if (valueRating < 1 || valueRating > 5 || recommendationRating < 1 || recommendationRating > 5) {
             throw invalid("两项评分均须为 1 至 5 星");
         }
-        ReportFormOptions options = ReportFormOptions.STANDARD;
-        if (ageBracket == null || !options.ageBrackets().contains(ageBracket)) {
-            throw invalid("请选择有效的成年年龄段");
-        }
+        ageBracket = optionalLabel(ageBracket);
         heightLabel = optionalLabel(heightLabel);
         weightLabel = optionalLabel(weightLabel);
         bodyTypeLabel = optionalLabel(bodyTypeLabel);

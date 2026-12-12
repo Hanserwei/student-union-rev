@@ -38,14 +38,17 @@ class ReportReviewDecisionWebTests {
     private static final UUID REPORT = UUID.randomUUID();
     private static final UUID REVIEWER = UUID.randomUUID();
     private static final String APPROVAL_FIELDS = """
-            "adultVerified":true,"contentLawful":true,"publicationAuthorized":true,
+            "contentLawful":true,"publicationAuthorized":true,
             "evidenceVerified":false,"authorizedMediaBonus":false,"publicSignatureAuthorized":false
             """;
     private static final String REASON_FIELD = "\"reason\":\"审核依据已变化\"";
 
-    @Autowired MockMvc mvc;
-    @MockitoBean ReportReviews reviews;
-    @MockitoBean ReviewReadService reads;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    ReportReviews reviews;
+    @MockitoBean
+    ReviewReadService reads;
 
     @ParameterizedTest
     @MethodSource("invalidVersions")
@@ -68,8 +71,8 @@ class ReportReviewDecisionWebTests {
     }
 
     private static Stream<Arguments> invalidVersions() {
-        return Stream.of("approve", "reject", "revoke").flatMap(action ->
-                Stream.of("", ",\"expectedVersion\":null", ",\"expectedVersion\":-1")
+        return Stream.of("approve", "reject", "revoke")
+                .flatMap(action -> Stream.of("", ",\"expectedVersion\":null", ",\"expectedVersion\":-1")
                         .map(field -> Arguments.of(action, field)));
     }
 

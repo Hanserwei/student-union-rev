@@ -124,7 +124,7 @@ public final class Listing extends EventfulAggregate {
         }
     }
 
-    /** 修改地区或公开资料会使原核验失效，即使已知年龄仍满足下限。 */
+    /** 原核验仅对送审版本有效，修改地区或公开资料后须重新审核。 */
     public void reviseProfile(DistrictId newDistrict, ListingProfile newProfile) {
         Objects.requireNonNull(newDistrict, "行政区");
         Objects.requireNonNull(newProfile, "公开资料");
@@ -166,13 +166,13 @@ public final class Listing extends EventfulAggregate {
     /**
      * 在调用方完成地区、对象级审核授权后记录本版资料的人工结论。
      * @throws ForbiddenException 主体没有审核角色
-     * @throws ConflictException 缺少三项确认、档案年龄未知或已公开
+     * @throws ConflictException 未确认内容合法或发布授权，或档案已公开
      */
     public void verifyCompliance(CurrentUser reviewer, ReviewFindings findings, Instant verifiedAt) {
         if (!reviewer.hasAnyRole(ActorRole.REVIEWER, ActorRole.ADMIN)) {
             throw new ForbiddenException("当前主体无权核验档案");
         }
-        if (profile.age() == null || !findings.approved() || publishStatus == PublishStatus.PUBLISHED) {
+        if (!findings.approved() || publishStatus == PublishStatus.PUBLISHED) {
             throw new ConflictException("本版档案未满足重新核验或通过审核的条件");
         }
         complianceVerifiedAt = Objects.requireNonNull(verifiedAt, "核验时间");
@@ -189,7 +189,7 @@ public final class Listing extends EventfulAggregate {
         if (complianceStatus != ComplianceStatus.VERIFIED || complianceVerifiedBy == null
                 || complianceVerifiedBy.isBlank() || complianceVerifiedAt == null
                 || at.isBefore(complianceVerifiedAt)) {
-            throw new ConflictException("公开发布需要有效的成年主体与授权核验结论");
+            throw new ConflictException("公开发布需要有效的内容合规与发布授权核验结论");
         }
         if (publishStatus != PublishStatus.PUBLISHED) {
             publishedAt = at;

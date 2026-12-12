@@ -1,6 +1,7 @@
 package com.studentunion.telegrambot.handler.review;
 
-import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -33,7 +34,10 @@ final class ReviewDecisionService {
     static final String VERSION = "review.listing.version";
     static final String INPUT = "review.reason.input";
     static final String CONFIRMATION = "review.reason.confirm";
-    private static final List<String> PRESETS = List.of("成年资格证明不足", "发布授权不完整", "报告内容与凭证不符");
+    // 已签发的按钮会跨部署存活，保留原编号与显示顺序，停用的编号 0 不得映射到其他理由。
+    private static final Map<Integer, String> PRESETS = new TreeMap<>(Map.of(
+            1, "发布授权不完整",
+            2, "报告内容与凭证不符"));
 
     private final ReviewQueryService queries;
     private final ReviewCards cards;
@@ -79,7 +83,13 @@ final class ReviewDecisionService {
         var decision = new ReviewDecision(operation, city, id, version);
         return switch (action) {
             case REJECT -> presets(operator, decision);
-            case PRESET -> confirm(operator, decision, PRESETS.get(data.required("preset").asInt()));
+            case PRESET -> {
+                String reason = PRESETS.get(data.required("preset").asInt());
+                if (reason == null) {
+                    throw expired();
+                }
+                yield confirm(operator, decision, reason);
+            }
             case CUSTOM, REVOKE_REPORT, REVOKE_LISTING -> requestReason(operator, context.message(), decision);
             default -> throw expired();
         };
@@ -121,10 +131,8 @@ final class ReviewDecisionService {
 
     private TelegramText presets(TelegramOperator operator, ReviewDecision decision) {
         ReviewKeyboard keyboard = cards.keyboard(operator);
-        for (int index = 0; index < PRESETS.size(); index++) {
-            keyboard.add(PRESETS.get(index), ReviewAction.PRESET, decision.target().put("preset", index),
-                    decision.version());
-        }
+        PRESETS.forEach((id, reason) -> keyboard.add(reason, ReviewAction.PRESET,
+                decision.target().put("preset", id), decision.version()));
         keyboard.add("自定义理由", ReviewAction.CUSTOM, decision.target(), decision.version());
         keyboard.back(decision.city());
         return keyboard.message(decision.summary() + "\n请选择驳回理由，确认后才会提交。");

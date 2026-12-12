@@ -1,14 +1,14 @@
 package com.studentunion.catalog;
 
-import java.util.UUID;
 import java.util.List;
+import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
 import com.studentunion.shared.domain.PublicMediaUrl;
 
 /**
- * 已通过发布与成年合规审核的档案卡片。封面限于 PUBLIC 媒体，暂无人民币报价时起步价为空。
+ * 已通过合规审核并发布的档案卡片。封面限于 PUBLIC 媒体，暂无人民币报价时起步价为空。
  *
  * @param listingId 档案的稳定标识，展示编号变更后仍指向同一档案
  * @param cityCode 档案所属城市代码，与展示编号共同确定公开导航目标

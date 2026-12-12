@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V22 的表结构、索引、后台会员只读视图、异步传输任务表和 Telegram Bot 状态表，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V23 的表结构、索引、后台会员只读视图、异步传输任务表、Telegram Bot 状态表和审核约束，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -87,7 +87,7 @@ Bot 默认关闭。通过部署环境设置 `TELEGRAM_BOT_ENABLED=true` 和 `TEL
 | PUT、DELETE | `/me/favorites/{displayCode}` | 会员，在当前城市幂等收藏或取消，返回 204 |
 | GET | `/me/favorites/status?listingIds=…` | 会员，查询最多 100 个档案的收藏状态 |
 | POST | `/public/media/review-evidences` | 游客或会员，表单字段 `file` 上传单张图片，201 返回认领令牌 |
-| GET | `/public/reports/form-options` | 公开，结构化预设、成年区间、评分说明与凭证张数上限 |
+| GET | `/public/reports/form-options` | 公开，结构化字段、年龄段建议、评分说明与凭证张数上限 |
 | GET | `/public/listings/{displayCode}/reports` | 公开，当前城市档案的已核验报告分页 |
 | GET | `/public/reports/{reportId}` | 公开，已核验且关联档案可见的报告详情 |
 | POST | `/public/listings/{displayCode}/reports` | 游客或会员，提交体验和凭证认领信息，201 返回待审回执 |
@@ -178,15 +178,18 @@ proxy_set_header X-Forwarded-Port $server_port;
 
 | 页面 / 操作 | 联调契约 |
 | --- | --- |
-| 档案、收藏 | 详情返回可空的 `heightCm`、`weightDescription`、`cupDescription`、`publicVerifiedOn`，卡片允许 UNKNOWN 状态。收藏卡自带 `tags`。 |
-| 提交报告 | 使用 `form-options.fields` 读取字段名、输入类型、必填、限长和预设值。身高、体重（`weightLabel`）、体型、照片相似度及服务项支持手填；`ageBracket` 使用服务端给出的成年区间。每张凭证先单独上传，再随报告提交一次性认领信息。 |
+| 档案、收藏 | 档案年龄 `profile.age` 选填，填写时为非负整数。详情返回可空的 `age`、`heightCm`、`weightDescription`、`cupDescription`、`publicVerifiedOn`，卡片允许 UNKNOWN 状态。收藏卡自带 `tags`。 |
+| 提交报告 | 使用 `form-options.fields` 读取字段名、输入类型、必填、限长和预设值。身高、体重（`weightLabel`）、体型、照片相似度及服务项支持手填。年龄段 `ageBracket` 为选填单行文本，去除首尾空白后最多 80 个 Unicode 码点，空白按未填写处理。`ageBrackets` 仅供回填。每张凭证先单独上传，再随报告提交一次性认领信息。 |
 | 我的邀请 | 同时读取 `GET /api/v1/me/invites` 和 `GET /api/v1/me/incentives/referral-rewards`。后者的 `earnedPoints` 是本人已入账的邀请积分。 |
 | 个人周榜 | `weekly-ranking` 提供按 UTC 日期排列的近七日数据，`ranking-rewards` 提供日结采用的名次区间和积分，均位于 `/api/v1/me/incentives` 下。 |
 | 拍卖详情 | 详情展示最高的十笔出价。历史明细通过 `GET /api/v1/auctions/{auctionId}/bids?size=20` 获取，使用响应的 `nextBeforeAmount` 作为下一页的 `beforeAmount`。中标后人工联系、领取时限按场次的规则文案展示。 |
-| 审核报告 | 审核员在授权城市使用 `GET /api/v1/review/reports` 获取待审队列，按 ID 获取详情，并用 POST 提交 `approve`、`reject` 或 `revoke`。三个操作均须提交读取详情时的非负 `expectedVersion`，版本冲突返回 409。批准时分别确认成年、内容合法与发布授权，区分私有凭证核验和获准实拍奖励。报告详情的 `verification` 包含独立核验时间及获授权的公开署名。 |
+| 核验档案 | 向 `POST /api/v1/review/listings/{listingId}/verify` 提交 `contentLawful`、`publicationAuthorized` 和 `expectedVersion`，可附 `note`。两项确认均须为 `true`，核验通过后由管理员单独发布。 |
+| 审核报告 | 审核员在授权城市使用 `GET /api/v1/review/reports` 获取待审队列，按 ID 获取详情，并用 POST 提交 `approve`、`reject` 或 `revoke`。三个操作均须提交读取详情时的非负 `expectedVersion`，版本冲突返回 409。批准时 `contentLawful` 和 `publicationAuthorized` 均须为 `true`，另须分别提交 `evidenceVerified`、`authorizedMediaBonus` 和 `publicSignatureAuthorized`。报告详情的 `verification` 包含独立核验时间及获授权的公开署名。 |
 | FAQ 管理 | 创建和整包修订都须提交 `category` 和 `keywords`。无分类传 `""`，无关键词传 `[]`。 |
 | 审核预览 | 已就绪且属于本报告的凭证通过 `GET /api/v1/review/reports/{reportId}/evidences/{assetId}/content` 读取 PNG。私有文件处理默认每 10 秒扫描，可配置 `app.media.lifecycle.enabled` 与 `scan-delay`。 |
 | 可信数据同步 | 管理员使用 `PUT /api/v1/admin/incentives/speech-samples` 接收已绑定 Telegram 身份的日累计采样，通过 `PUT /api/v1/admin/incentives/tasks/{taskId}/members/{userId}/progress` 写入任务累计进度。两个写入口均验证管理员会话与 CSRF，部署的采集服务负责提供实际数据。 |
+
+升级到 V23 时，先更新后端和数据库，再切换前端表单。档案核验与报告批准请求均移除 `adultVerified`，报告年龄段控件从必填单选改为选填文本。原有年龄、年龄段和审核记录保持不变。旧版后端无法读取部分新格式数据，滚动部署期间须等旧实例退出后再提交新格式。
 
 本地启动后重新导出接口契约可执行以下命令。快照同时包含审核和数据同步路由，普通会员的可访问范围由各操作的权限要求和服务端角色校验决定。
 

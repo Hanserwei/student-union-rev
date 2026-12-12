@@ -11,9 +11,8 @@ import com.studentunion.report.domain.review.ApprovalFinding;
 import com.studentunion.report.domain.review.ReportApprovalDecision;
 
 /**
- * 三项合规结论须独立确认。奖励素材授权与私有凭证真实性分别判定。
+ * 内容合法性与发布授权须独立确认。奖励素材授权与私有凭证真实性分别判定。
  *
- * @param adultVerified 审核员是否已独立核实所有相关主体满足成年要求
  * @param contentLawful 审核员是否已确认报告内容合法
  * @param publicationAuthorized 审核员是否已核实报告具备必要的公开发布授权
  * @param evidenceVerified 本次决定是否确认私有凭证有效，与实拍奖励的授权判定独立
@@ -24,7 +23,6 @@ import com.studentunion.report.domain.review.ReportApprovalDecision;
  * @param expectedVersion 客户端读取报告时的非负聚合版本，用于乐观锁校验
  */
 record ApprovalRequest(
-        boolean adultVerified,
         boolean contentLawful,
         boolean publicationAuthorized,
         boolean evidenceVerified,
@@ -36,9 +34,6 @@ record ApprovalRequest(
 
     ReportApprovalDecision toDecision() {
         EnumSet<ApprovalFinding> findings = EnumSet.noneOf(ApprovalFinding.class);
-        if (adultVerified) {
-            findings.add(ApprovalFinding.ADULT_VERIFIED);
-        }
         if (contentLawful) {
             findings.add(ApprovalFinding.CONTENT_LAWFUL);
         }

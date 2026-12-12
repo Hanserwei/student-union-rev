@@ -62,11 +62,16 @@ class ListingAggregatePersistenceTests {
     private static final CityCode CITY = new CityCode("cd");
     private static final DistrictId DISTRICT = new DistrictId(UUID.randomUUID());
 
-    @Autowired JdbcClient jdbc;
-    @Autowired ListingRepository listings;
-    @Autowired TagGroupRepository groups;
-    @Autowired TagRepository tags;
-    @Autowired ListingCollectionRepository collections;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    ListingRepository listings;
+    @Autowired
+    TagGroupRepository groups;
+    @Autowired
+    TagRepository tags;
+    @Autowired
+    ListingCollectionRepository collections;
 
     @BeforeEach
     void createRegion() {
@@ -88,7 +93,7 @@ class ListingAggregatePersistenceTests {
         listing.replaceOffers(Set.of(new ListingOffer(UUID.randomUUID(), "标准档", 60, "CNY", 1, null, 0)));
         Instant at = Instant.parse("2026-01-01T00:00:00Z");
         listing.verifyCompliance(new CurrentUser("reviewer", Set.of(ActorRole.REVIEWER)),
-                new ReviewFindings(true, true, true), at);
+                new ReviewFindings(true, true), at);
         listing.publish(at);
         listings.save(listing);
 
@@ -126,6 +131,38 @@ class ListingAggregatePersistenceTests {
 
         assertThat(jdbc.sql("SELECT count(*) FROM collection_listing").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM collection_tag").query(Long.class).single()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 17})
+    @DisplayName("选填年龄可按非负整数原样保存和读取")
+    void roundTripsAge(int age) {
+        var profile = new ListingProfile("导览示例", "中心", "公开介绍", age, "导览说明", false,
+                null, null, null, null);
+        Listing draft = Listing.draft(CITY, "guide", DISTRICT, profile);
+
+        listings.save(draft);
+
+        assertThat(listings.findById(draft.id()).orElseThrow().profile().age()).isEqualTo(age);
+    }
+
+    @Test
+    @DisplayName("数据库仍拒绝缺少核验记录的合规状态")
+    void requiresVerificationMetadata() {
+        UUID id = listings.save(draft()).id();
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                UPDATE listing SET compliance_status = 'VERIFIED' WHERE id = ?
+                """).param(id).update()).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("数据库拒绝负数年龄")
+    void rejectsNegativeAge() {
+        UUID id = listings.save(draft()).id();
+
+        assertThatThrownBy(() -> jdbc.sql("UPDATE listing SET age = -1 WHERE id = ?").param(id).update())
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -220,6 +257,6 @@ class ListingAggregatePersistenceTests {
 
     private static Listing draft() {
         return Listing.draft(CITY, "original", DISTRICT,
-                new ListingProfile("成人示例", "中心", "获准公开的资料", 24, "服务说明", false, null, null, null, null));
+                new ListingProfile("导览示例", "中心", "获准公开的资料", 24, "服务说明", false, null, null, null, null));
     }
 }

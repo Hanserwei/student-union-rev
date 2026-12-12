@@ -68,13 +68,20 @@ class CatalogReviewWebTests {
     private static final CityCode CQ = new CityCode("cq");
     private static final String LISTINGS = "/api/v1/review/listings";
     private static final String PREVIEW = "/api/v1/review/cities/{city}/listings/{id}/real-shots/{media}/original";
-    @Autowired MockMvc mvc;
-    @MockitoBean AdminAuditRecorder audit;
-    @MockitoBean ListingWorkspace workspace;
-    @MockitoBean AdminListingReader reader;
-    @MockitoBean MemberMediaStorage files;
-    @MockitoBean ReviewerCityGrantLookup grants;
-    @MockitoBean ReviewCityDirectory directory;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    AdminAuditRecorder audit;
+    @MockitoBean
+    ListingWorkspace workspace;
+    @MockitoBean
+    AdminListingReader reader;
+    @MockitoBean
+    MemberMediaStorage files;
+    @MockitoBean
+    ReviewerCityGrantLookup grants;
+    @MockitoBean
+    ReviewCityDirectory directory;
 
     @BeforeEach
     void grants() {
@@ -130,7 +137,7 @@ class CatalogReviewWebTests {
                 org.springframework.http.MediaType.IMAGE_JPEG));
 
         mvc.perform(get(LISTINGS + "/{id}/real-shots/{media}/original", ID, media)
-                        .with(user(ACTOR.toString()).roles("REVIEWER")).header("X-City-Code", "cd"))
+                .with(user(ACTOR.toString()).roles("REVIEWER")).header("X-City-Code", "cd"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().bytes(bytes));
     }
@@ -144,10 +151,11 @@ class CatalogReviewWebTests {
         when(listing.media()).thenReturn(Set.of(new ListingMedia(media, AccessLevel.MEMBER_ONLY, MediaType.VIDEO,
                 null, null, 0, false)));
         when(files.read(media, false, "VIDEO")).thenReturn(new MemberMediaFile(
-                new ByteArrayResource(new byte[]{1, 2, 3, 4, 5}), new org.springframework.http.MediaType("video", "mp4")));
+                new ByteArrayResource(new byte[]{1, 2, 3, 4, 5}),
+                new org.springframework.http.MediaType("video", "mp4")));
 
         mvc.perform(get(PREVIEW, "cd", ID, media).header("Range", "bytes=1-3").header("X-City-Code", "BAD!")
-                        .with(user(ACTOR.toString()).roles("REVIEWER")))
+                .with(user(ACTOR.toString()).roles("REVIEWER")))
                 .andExpect(status().isPartialContent())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().string("Content-Range", "bytes 1-3/5"))
@@ -159,7 +167,7 @@ class CatalogReviewWebTests {
     @DisplayName("审核员更改 URL 城市时在读取档案或文件前被拒绝")
     void deniesUnauthorizedPreviewCity() throws Exception {
         mvc.perform(get(PREVIEW, "cq", ID, UUID.randomUUID()).header("X-City-Code", "cd")
-                        .with(user(ACTOR.toString()).roles("REVIEWER")))
+                .with(user(ACTOR.toString()).roles("REVIEWER")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(workspace, files);
     }
@@ -189,8 +197,8 @@ class CatalogReviewWebTests {
     void prohibitsCrossCityDecisions(String decision) throws Exception {
         Cookie csrf = CsrfTestTokens.issue(mvc);
         mvc.perform(post(LISTINGS + "/{id}/" + decision, ID).with(user(ACTOR.toString()).roles("REVIEWER"))
-                        .header("X-City-Code", "cq").cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
-                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload(decision)))
+                .header("X-City-Code", "cq").cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload(decision)))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(workspace);
     }
@@ -204,15 +212,15 @@ class CatalogReviewWebTests {
         Cookie csrf = CsrfTestTokens.issue(mvc);
 
         mvc.perform(post(LISTINGS + "/{id}/" + decision, ID).with(user(ACTOR.toString()).roles("REVIEWER"))
-                        .header("X-City-Code", "cd").cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
-                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload(decision)))
+                .header("X-City-Code", "cd").cookie(csrf).header(CsrfTestTokens.HEADER_NAME, csrf.getValue())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(payload(decision)))
                 .andExpect(status().isOk());
         verify(workspace).save(eq(listing), any(), any(), any());
     }
 
     private static String payload(String decision) {
         return "verify".equals(decision) ? """
-                {"adultVerified":true,"contentLawful":true,"publicationAuthorized":true,"expectedVersion":3,"note":"已核验"}
+                {"contentLawful":true,"publicationAuthorized":true,"expectedVersion":3,"note":"已核验"}
                 """ : """
                 {"reason":"授权撤回","expectedVersion":3}
                 """;

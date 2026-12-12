@@ -42,7 +42,7 @@ class ListingMediaRemovalTests {
     void verifyMedia() {
         listing.replaceMedia(Set.of(cover, first, second, retained));
         var reviewer = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
-        listing.verifyCompliance(reviewer, new ReviewFindings(true, true, true), Instant.EPOCH);
+        listing.verifyCompliance(reviewer, new ReviewFindings(true, true), Instant.EPOCH);
         listing.publish(Instant.EPOCH);
     }
 

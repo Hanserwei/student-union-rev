@@ -22,8 +22,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.studentunion.report.application.ReportQueries;
 import com.studentunion.report.application.ReportSubmissions;
 import com.studentunion.report.application.view.PublicReportDetail;
-import com.studentunion.report.application.view.PublicVerification;
 import com.studentunion.report.application.view.PublicReportSummary;
+import com.studentunion.report.application.view.PublicVerification;
 import com.studentunion.report.application.view.ReportAuthor;
 import com.studentunion.report.application.view.ReportListing;
 import com.studentunion.report.application.view.SubmissionReceipt;
@@ -53,7 +53,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({PublicReportsController.class, PersonalReportsController.class})
-@Import({WebSliceTestConfig.class, TestEndpointsController.class, CurrentUserResolver.class, ReportJsonConfiguration.class})
+@Import({WebSliceTestConfig.class, TestEndpointsController.class, CurrentUserResolver.class,
+        ReportJsonConfiguration.class})
 @DisplayName("报告公开阅读、提交和个人报告契约")
 class ReportPublicAndSubmissionWebTests {
     private static final CityCode CD = new CityCode("cd");
@@ -63,19 +64,26 @@ class ReportPublicAndSubmissionWebTests {
     private static final String EXPERIENCE = "预约体验顺利，现场信息与说明一致。";
     private static final PageQuery PAGE = PageQuery.of(0);
 
-    @Autowired MockMvc mvc;
-    @MockitoBean ReportSubmissions submissions;
-    @MockitoBean ReportQueries browse;
+    @Autowired
+    MockMvc mvc;
+    @MockitoBean
+    ReportSubmissions submissions;
+    @MockitoBean
+    ReportQueries browse;
 
     @Nested
     @DisplayName("公开字段")
     class Reading {
         @Test
-        @DisplayName("表单只提供成年年龄段与九张凭证上限")
-        void adultOptions() throws Exception {
+        @DisplayName("年龄段为选填文本，表单提供回填建议和凭证上限")
+        void optionalAgeSuggestions() throws Exception {
             mvc.perform(get("/api/v1/public/reports/form-options"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.ageBrackets", contains("18-24", "25-34", "35-44", "45+")))
+                    .andExpect(jsonPath("$.ageBrackets", contains("24岁及以下", "25-34", "35-44", "45+")))
+                    .andExpect(jsonPath("$.fields[1].name").value("ageBracket"))
+                    .andExpect(jsonPath("$.fields[1].inputType").value("text"))
+                    .andExpect(jsonPath("$.fields[1].required").value(false))
+                    .andExpect(jsonPath("$.fields[1].maxLength").value(80))
                     .andExpect(jsonPath("$.maxEvidenceCount").value(9))
                     .andExpect(jsonPath("$.fields[0].required").value(true))
                     .andExpect(jsonPath("$.fields[0].minLength").value(10))
@@ -101,14 +109,18 @@ class ReportPublicAndSubmissionWebTests {
         @DisplayName("公开详情按匿名设置省略或白名单展示作者")
         void publicDetail(boolean anonymous) throws Exception {
             ReportAuthor author = anonymous ? null : new ReportAuthor("青松", "https://images.example.org/a");
-            PublicReportDetail detail = new PublicReportDetail(ID, new ReportListing("cd", "A1", "示例", null), true, true,
-                    NOW, 3, 4, EXPERIENCE, null, "25-34", null, null, List.of(), anonymous, author, null, new PublicVerification(NOW, "平台审核"));
+            PublicReportDetail detail = new PublicReportDetail(ID, new ReportListing("cd", "A1", "示例", null), true,
+                    true,
+                    NOW, 3, 4, EXPERIENCE, null, "25-34", null, null, List.of(), anonymous, author, null,
+                    new PublicVerification(NOW, "平台审核"));
             given(browse.detail(CD, ID)).willReturn(detail);
 
             mvc.perform(get("/api/v1/public/reports/{id}", ID)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.experienceText").value(EXPERIENCE))
                     .andExpect(jsonPath("$.listing.displayCode").value("A1"))
-                    .andExpect(anonymous ? jsonPath("$.author").doesNotHaveJsonPath() : jsonPath("$.author.displayName").value("青松"))
+                    .andExpect(anonymous
+                            ? jsonPath("$.author").doesNotHaveJsonPath()
+                            : jsonPath("$.author.displayName").value("青松"))
                     .andExpect(jsonPath("$.author.userId").doesNotHaveJsonPath())
                     .andExpect(jsonPath("$.author.username").doesNotHaveJsonPath())
                     .andExpect(jsonPath("$.evidences").doesNotHaveJsonPath())
@@ -121,15 +133,16 @@ class ReportPublicAndSubmissionWebTests {
     class Submission {
         @ParameterizedTest
         @ValueSource(booleans = {false, true})
-        @DisplayName("游客与认证会员提交均为待审，奖励资格仅授予会员")
+        @DisplayName("游客与会员均可省略年龄段提交待审报告，奖励资格仅授予会员")
         void submit(boolean loggedIn) throws Exception {
-            ReportContent content = new ReportContent(EXPERIENCE, 4, 5, null, "25-34", null, null, List.of(), null);
+            ReportContent content = new ReportContent(EXPERIENCE, 4, 5, null, null, null, null, List.of(), null);
             given(submissions.submit(CD, "A1", loggedIn ? MEMBER : CurrentUser.guest(), false, content, List.of()))
                     .willReturn(new SubmissionReceipt(ID, "A1", ReviewStatus.PENDING_REVIEW, loggedIn, 0, NOW));
             Cookie token = CsrfTestTokens.issue(mvc);
-            MockHttpServletRequestBuilder request = post(LIST).cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
+            MockHttpServletRequestBuilder request = post(LIST).cookie(token)
+                    .header(CsrfTestTokens.HEADER_NAME, token.getValue())
                     .contentType(MediaType.APPLICATION_JSON).content("""
-                            {"experienceText":"预约体验顺利，现场信息与说明一致。","valueRating":4,"recommendationRating":5,"ageBracket":"25-34"}
+                            {"experienceText":"预约体验顺利，现场信息与说明一致。","valueRating":4,"recommendationRating":5}
                             """);
             if (loggedIn) {
                 request.with(user(MEMBER.principalId()).roles(ActorRole.MEMBER.roleName()));
@@ -147,7 +160,8 @@ class ReportPublicAndSubmissionWebTests {
             Cookie token = CsrfTestTokens.issue(mvc);
 
             expectProblem(mvc, post(LIST).cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue())
-                    .contentType(MediaType.APPLICATION_JSON).content("{}"), HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED);
+                    .contentType(MediaType.APPLICATION_JSON).content("{}"), HttpStatus.BAD_REQUEST,
+                    ErrorCode.VALIDATION_FAILED);
         }
 
         @Test

@@ -133,12 +133,14 @@ class ListingOperationsPersistenceTests {
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(content().contentType("image/png")).andExpect(content().bytes(image));
         ListingChangeResult verified = change(post(review + "/verify"), ActorRole.REVIEWER, """
-                {"expectedVersion":%d,"adultVerified":true,"contentLawful":true,"publicationAuthorized":true,"note":"三项已核对"}
+                {"expectedVersion":%d,"contentLawful":true,"publicationAuthorized":true,"note":"内容与授权已核对"}
                 """.formatted(shot.version()));
         ListingChangeResult published = change(post(administration + "/publish"), ActorRole.ADMIN,
                 "{\"expectedVersion\":%d}".formatted(verified.version()));
         mvc.perform(get(PUBLIC, code).header(CITY_HEADER, "cd"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.realShotCount").value(1));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.age").doesNotExist())
+                .andExpect(jsonPath("$.realShotCount").value(1));
 
         ListingChangeResult open = change(patch(administration + "/availability"), ActorRole.ADMIN,
                 "{\"availabilityStatus\":\"OPEN\",\"expectedVersion\":%d}".formatted(published.version()));
@@ -276,7 +278,7 @@ class ListingOperationsPersistenceTests {
 
     private ListingChangeResult draft(String code) throws Exception {
         String body = """
-                {"cityCode":"cd","displayCode":"%s","districtId":"%s","profile":{"stageName":"公开花名","age":26,
+                {"cityCode":"cd","displayCode":"%s","districtId":"%s","profile":{"stageName":"公开花名",
                  "landmark":"地标","profileSummary":"简介","serviceDescription":"资料说明","verifiedBadge":false}}
                 """.formatted(code, DISTRICT);
         ResultActions response = mvc.perform(authorize(post(LISTINGS), ActorRole.ADMIN)

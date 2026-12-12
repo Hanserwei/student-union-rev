@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param recommendationRating 投稿人给出的推荐程度，范围为 1 至 5 星
  * @param experienceText 体验正文，去除首尾空白后须为 10 至 5000 个 Unicode 码点
  * @param heightLabel 身高的公开文字描述，最多 80 个 Unicode 码点，空值表示未填写
- * @param ageBracket 主体的成年年龄段，须取自服务端表单的成年区间选项
+ * @param ageBracket 投稿人填写的年龄段描述，最多 80 个 Unicode 码点，未填写时为空
  * @param bodyTypeLabel 体型文字描述，最多 80 个 Unicode 码点，空值表示未填写
  * @param photoSimilarityLabel 体验者填写的照片相似度说明，最多 80 个 Unicode 码点，空值表示未填写
  * @param serviceItems 投稿人填写的服务项目，最多 16 个，每项最多 80 个 Unicode 码点，项目不得重复
@@ -37,7 +37,7 @@ public record PublicReportDetail(
         int recommendationRating,
         String experienceText,
         @Nullable String heightLabel,
-        String ageBracket,
+        @Nullable String ageBracket,
         @Nullable String bodyTypeLabel,
         @Nullable String photoSimilarityLabel,
         List<String> serviceItems,

@@ -21,10 +21,9 @@ public record ReportApprovalDecision(
         findings = Set.copyOf(findings);
     }
 
-    /** 成年、合法与发布授权均须由审核员确认。 */
+    /** 内容合法性与发布授权均须由审核员确认。 */
     public boolean complianceVerified() {
-        return findings.contains(ApprovalFinding.ADULT_VERIFIED)
-                && findings.contains(ApprovalFinding.CONTENT_LAWFUL)
+        return findings.contains(ApprovalFinding.CONTENT_LAWFUL)
                 && findings.contains(ApprovalFinding.PUBLICATION_AUTHORIZED);
     }
 

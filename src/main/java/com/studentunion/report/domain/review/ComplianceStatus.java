@@ -1,6 +1,6 @@
 package com.studentunion.report.domain.review;
 
-/** 已审核版本的成年资格、授权及内容合规结论。 */
+/** 已审核版本的内容合法性与发布授权核验结论。 */
 public enum ComplianceStatus {
     /** 尚未核实。 */
     PENDING,

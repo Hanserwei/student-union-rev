@@ -22,7 +22,7 @@ import com.studentunion.region.DistrictSummary;
  * @param availabilityStatus 档案的营业状态，与发布和合规核验分别维护
  * @param verifiedBadge 当前公开资料是否展示认证徽标，人工合规核验另行记录
  * @param profileSummary 用于档案公开介绍的摘要文案
- * @param age 公开档案主体的周岁年龄，已通过成年资格核验
+ * @param age 获准展示的周岁年龄，未提供时为空
  * @param serviceDescription 随档案一同送审的服务说明，供详情页展示
  * @param minPriceAmount 人民币档位的最低报价（整元），没有人民币档位时为空
  * @param publishedAt 档案最近一次进入公开状态的 UTC 时刻
@@ -45,7 +45,7 @@ public record ListingDetailResponse(
         AvailabilityStatus availabilityStatus,
         boolean verifiedBadge,
         String profileSummary,
-        int age,
+        @Nullable Integer age,
         String serviceDescription,
         @Nullable Integer minPriceAmount,
         Instant publishedAt,
