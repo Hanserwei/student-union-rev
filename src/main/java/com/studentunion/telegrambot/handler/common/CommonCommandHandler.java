@@ -21,7 +21,7 @@ import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
-import com.studentunion.telegrambot.handler.BotTextFormatter;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.catalog.CatalogMenu;
@@ -34,7 +34,6 @@ final class CommonCommandHandler implements BotCommandHandler {
     private static final String WHOAMI = "common.whoami";
     private static final String STATS = "common.stats";
     private static final String OPEN = "common.open";
-    private static final int MESSAGE_LIMIT = 4096;
 
     private final TelegramApiClient api;
     private final BotCallbackStore callbacks;
@@ -114,7 +113,7 @@ final class CommonCommandHandler implements BotCommandHandler {
             }
             rows.add(row);
         }
-        api.sendMessage(operator.telegramUserId(),
+        BotReplies.send(api, operator.telegramUserId(),
                 new TelegramText(help.toString(), null, new InlineKeyboardMarkup(rows)));
     }
 
@@ -126,7 +125,7 @@ final class CommonCommandHandler implements BotCommandHandler {
             throw new ForbiddenException("当前角色不能使用此菜单");
         }
         if (!entry.opensDirectly()) {
-            api.sendMessage(operator.telegramUserId(), "请按以下格式发送指令\n" + entry.help());
+            BotReplies.send(api, operator.telegramUserId(), "请按以下格式发送指令\n" + entry.help());
             return;
         }
         BotCommandHandler handler = businessHandlers.stream()
@@ -153,7 +152,7 @@ final class CommonCommandHandler implements BotCommandHandler {
 
     private void stats(TelegramOperator operator, String arguments) {
         if (!arguments.isEmpty() && !arguments.matches(CityCode.REGEX)) {
-            api.sendMessage(operator.telegramUserId(), "用法：/stats [cityCode]，城市代码为 1–16 位小写字母或数字。");
+            BotReplies.send(api, operator.telegramUserId(), "用法：/stats [cityCode]，城市代码为 1–16 位小写字母或数字。");
             return;
         }
         CityCode city = arguments.isEmpty() ? null : new CityCode(arguments);
@@ -166,22 +165,11 @@ final class CommonCommandHandler implements BotCommandHandler {
         InlineKeyboardMarkup keyboard = links.link("admin", "dashboard")
                 .map(url -> new InlineKeyboardMarkup(List.of(List.of(new InlineKeyboardButton("打开管理台", null, url)))))
                 .orElse(null);
-        api.sendMessage(operator.telegramUserId(), new TelegramText(summary, null, keyboard));
+        BotReplies.send(api, operator.telegramUserId(), new TelegramText(summary, null, keyboard));
     }
 
-    /** 分城数量没有固定上限，按行拆分纯文本，保持城市与对应计数在同一条消息中。 */
+    /** 保留完整分城列表，按行分页由纯文本出口统一处理。 */
     private void sendLines(TelegramOperator operator, String text) {
-        var message = new StringBuilder();
-        for (String line : text.lines().toList()) {
-            if (!message.isEmpty() && message.length() + 1 + line.length() > MESSAGE_LIMIT) {
-                api.sendMessage(operator.telegramUserId(), message.toString());
-                message.setLength(0);
-            }
-            if (!message.isEmpty()) {
-                message.append('\n');
-            }
-            message.append(BotTextFormatter.truncate(line, MESSAGE_LIMIT));
-        }
-        api.sendMessage(operator.telegramUserId(), message.toString());
+        BotReplies.send(api, operator.telegramUserId(), text);
     }
 }

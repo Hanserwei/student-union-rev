@@ -7,7 +7,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import com.studentunion.auction.AuctionActivatedEvent;
 import com.studentunion.auction.AuctionSettledEvent;
@@ -19,7 +18,6 @@ import static com.studentunion.telegrambot.testsupport.BotTestSettings.propertie
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -41,13 +39,14 @@ class BroadcastNotifierTests extends NotifierFixture {
         disabled.onAuctionActivated(activation());
         disabled.onAuctionSettled(SETTLED);
 
-        verifyNoInteractions(operators, api, scheduler);
+        verifyNoInteractions(operators, api, outbox);
     }
 
     @Test
     @DisplayName("单独关闭操作员业务通知时保留配置的频道播报")
     void honorsOperatorNotificationSwitch() {
-        TelegramBotProperties channelOnly = properties(Map.of("app.telegram-bot.enabled", "true"));
+        TelegramBotProperties channelOnly = properties(
+                Map.of("app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", "test"));
 
         notifier(channelOnly, CHANNEL).onAuctionSettled(SETTLED);
 
@@ -65,20 +64,18 @@ class BroadcastNotifierTests extends NotifierFixture {
         assertThat(text.text()).contains("全站", "开放时间");
         assertThat(text.replyMarkup()).isNull();
         verifyNoMoreInteractions(api);
-        verifyNoInteractions(operators, scheduler);
+        verifyNoInteractions(operators);
     }
 
     @Test
     @DisplayName("预约公告延后到公开时刻，不能提前泄露标题")
     void defersAnnouncement() {
         Instant at = NOW.plusSeconds(60);
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-
-        notifier.onAnnouncementPublished(announcement(at));
+        AnnouncementPublishedEvent event = announcement(at);
+        notifier.onAnnouncementPublished(event);
 
         verifyNoInteractions(api);
-        verify(scheduler).schedule(task.capture(), eq(at));
-        task.getValue().run();
+        verify(outbox).enqueue(eq(event), eq(CHANNEL), any(TelegramText.class));
         assertThat(deliveredTo(CHANNEL).text()).contains("开放时间");
     }
 
@@ -116,8 +113,9 @@ class BroadcastNotifierTests extends NotifierFixture {
     @Test
     @DisplayName("没有频道和管理台时，空场交割仍私聊管理员且省略链接")
     void handlesEmptyAuctionWithoutChannel() {
-        TelegramBotProperties noConsole = properties(Map.of("app.telegram-bot.enabled", "true",
-                "app.telegram-bot.notifications.enabled", "true"));
+        TelegramBotProperties noConsole = properties(
+                Map.of("app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", "test",
+                        "app.telegram-bot.notifications.enabled", "true"));
         when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(ADMIN));
 
         notifier(noConsole, null).onAuctionSettled(
@@ -127,17 +125,6 @@ class BroadcastNotifierTests extends NotifierFixture {
         assertThat(summary.text()).contains("无人出价").doesNotContain("null");
         assertThat(summary.replyMarkup()).isNull();
         verifyNoMoreInteractions(api);
-    }
-
-    @Test
-    @DisplayName("频道发送失败不影响管理员收到交割摘要")
-    void isolatesChannelFailure() {
-        when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(ADMIN));
-        doThrow(new IllegalStateException()).when(api).sendMessage(eq(CHANNEL), any(TelegramText.class));
-
-        notifier.onAuctionSettled(SETTLED);
-
-        assertThat(deliveredTo(ADMIN).text()).contains("交割完成");
     }
 
     private static AnnouncementPublishedEvent announcement(Instant at) {

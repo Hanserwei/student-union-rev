@@ -1,7 +1,5 @@
 package com.studentunion.telegrambot.handler.review;
 
-import java.time.Instant;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -34,7 +32,7 @@ final class ReviewCards {
     }
 
     /** 凭证只显示可审阅数量，链接使用固定路径与已经核验归属的报告标识。 */
-    TelegramText report(TelegramOperator operator, ReviewReport report, Optional<Instant> submittedAt) {
+    TelegramText report(TelegramOperator operator, ReviewReport report) {
         ReportReviewSnapshot item = report.detail();
         CityCode city = report.city();
         UUID id = item.reportId();
@@ -53,7 +51,7 @@ final class ReviewCards {
             case "APPROVED" -> report.isCompliant() ? "已通过" : "合规已失效";
             default -> "请在 Web 后台核对";
         };
-        // 报告运营快照不含评分，已离开待审队列的报告也不一定能取得投稿时间。
+        // 提交时间和版本均取自同一次授权详情查询。
         return keyboard.message("""
                 报告 · %s · %s
                 %s
@@ -64,7 +62,7 @@ final class ReviewCards {
                 版本 %d
                 提交时间 %s""".formatted(city.value(), status, id, name(item.displayCode(), item.stageName()),
                 OperatorText.summary(item.excerpt(), 120), item.evidenceCount(), item.version(),
-                submittedAt.map(Instant::toString).orElse("请在 Web 后台查看")));
+                item.createdAt()));
     }
 
     /** 仅已核验档案开放紧急撤销；公开引用须先补齐版本才能产生确认按钮。 */

@@ -11,6 +11,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ContentTooLargeException;
 import com.studentunion.shared.error.ErrorCode;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
@@ -24,6 +25,8 @@ import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
 @Hidden
 @RestController
 class TelegramWebhookController {
+    // Telegram 更新仅含 JSON 元数据，独立于媒体表单上传的容量配置。
+    static final int MAX_BYTES = 1024 * 1024;
     private final boolean enabled;
     private final WebhookSecretVerifier verifier;
     private final JsonMapper json;
@@ -49,7 +52,11 @@ class TelegramWebhookController {
 
         TelegramUpdate update;
         try {
-            update = json.readValue(request.getInputStream(), TelegramUpdate.class);
+            byte[] body = request.getInputStream().readNBytes(MAX_BYTES + 1);
+            if (body.length > MAX_BYTES) {
+                throw new ContentTooLargeException("Telegram 更新不能超过 1 MiB");
+            }
+            update = json.readValue(body, TelegramUpdate.class);
         } catch (JacksonException invalid) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Telegram 更新格式无效");
         }

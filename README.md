@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V21 的表结构、索引、后台会员只读视图、异步传输任务表和 Telegram Bot 状态表，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V22 的表结构、索引、后台会员只读视图、异步传输任务表和 Telegram Bot 状态表，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -32,9 +32,13 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 
 Bot 默认关闭。通过部署环境设置 `TELEGRAM_BOT_ENABLED=true` 和 `TELEGRAM_BOT_TOKEN`，与站内 Telegram 登录密钥分开管理。按需设置 `TELEGRAM_BOT_CONSOLE_BASE_URL` 指向 HTTPS 控制台根地址，例如 `https://console.example.org`，不要追加 `/admin` 或 `/review`。
 
-- **Webhook** 默认使用 `TELEGRAM_BOT_MODE=webhook`。配置独立随机的 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN`，注册 `POST /api/v1/integrations/telegram/webhook` 时使用同一 `secret_token`。
+- **Webhook** 反向代理和应用的 JSON 容量上限统一为 1 MiB。默认使用 `TELEGRAM_BOT_MODE=webhook`。配置独立随机的 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN`，注册 `POST /api/v1/integrations/telegram/webhook` 时使用同一 `secret_token`。
 - **Long Polling** 先移除已注册的 Webhook，设置 `TELEGRAM_BOT_MODE=polling` 和稳定的 `TELEGRAM_BOT_POLLING_BOT_KEY`，每个 Bot 只启一个轮询实例。
 - **可选自动任务** 用 `TELEGRAM_BOT_SPEECH_ENABLED=true` 和 `TELEGRAM_BOT_SPEECH_GROUP_IDS`（逗号分隔）开启群发言统计。`TELEGRAM_BOT_NOTIFICATIONS_ENABLED` 和 `TELEGRAM_BOT_HEALTH_ALERTS_ENABLED` 分别启用业务私聊和健康告警。仅在需要公开播报时填写 `TELEGRAM_BOT_BROADCAST_CHANNEL_ID`。
+
+两种模式启用后都必须配置出站 Token。`TELEGRAM_BOT_POLLING_BOT_KEY` 同时标识轮询游标、私聊更新、群消息和异步投递，同一 Bot 的各实例及模式切换应沿用该别名。V22 扩展投递队列和事务去重，升级时先停止旧实例，避免新旧采集逻辑并行写入。升级前已经关闭的历史榜单不会自动重新发奖。
+
+外部发送结果未知时，队列保留 `REVIEW` 状态供对账。运维批次中断时请结合处理收据的 `trace_id` 核对已提交审计，避免重复执行。详见[状态保留与故障处理](docs/ARCHITECTURE.md#投递状态与清理)。
 
 绑定 Telegram 的有效 ADMIN 或 REVIEWER 可私聊发送 `/start` 核对菜单。完整指令、权限与配置见 [Telegram Bot 运营集成](docs/ARCHITECTURE.md#telegram-bot-运营集成)。
 

@@ -27,6 +27,7 @@ import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ResourceNotFoundException;
 
 /** 档案运营以显式城市创建和修订资料；状态与编号操作使用路径中的唯一档案标识。 */
 @Service
@@ -57,7 +58,7 @@ public class ListingAdministration {
     }
 
     /** 同一快照内读取档案与全部从属资料。 */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = ResourceNotFoundException.class)
     public AdminListingDetail detail(UUID id, @Nullable CityCode city) {
         return AdminListingDetail.from(workspace.require(id, city));
     }

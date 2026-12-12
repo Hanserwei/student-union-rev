@@ -77,7 +77,7 @@ class AuctionOpsAdapterTests {
 
             PageResult<AuctionBrief> result = port.listAuctions(filter == null ? null : filter.name(), page);
 
-            var expected = new AuctionBrief(id, "资格", status.name(), 3, null, 0, START, END);
+            var expected = new AuctionBrief(id, "资格", status.name(), 3, null, 0, 0, START, END);
             assertThat(result).isEqualTo(new PageResult<>(List.of(expected), page, 6));
         }
 

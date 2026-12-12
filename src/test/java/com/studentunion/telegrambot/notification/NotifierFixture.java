@@ -1,13 +1,10 @@
 package com.studentunion.telegrambot.notification;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import org.mockito.ArgumentCaptor;
-import org.springframework.scheduling.TaskScheduler;
 
 import com.studentunion.catalog.ListingReferenceLookup;
 import com.studentunion.identity.TelegramOperatorLookup;
@@ -16,28 +13,32 @@ import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
+import com.studentunion.telegrambot.notification.delivery.NotificationOutbox;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-/** 复用实际链接构建和投递逻辑，仅替换外部接口与调度器，避免测试接触真实 Telegram。 */
+/** 复用实际卡片和链接构建，通过队列端口断言提交的目标和内容，不依赖外部网络。 */
 abstract class NotifierFixture {
     static final Instant NOW = Instant.parse("2026-05-01T12:00:00Z");
     static final String CONSOLE = "https://console.example.org/console";
     static final long CHANNEL = -1001234567890L;
     static final long ADMIN = 95;
-    static final TelegramBotProperties ENABLED = properties(Map.of("app.telegram-bot.enabled", "true",
-            "app.telegram-bot.notifications.enabled", "true", "app.telegram-bot.console-base-url", CONSOLE));
+    static final TelegramBotProperties ENABLED = properties(
+            Map.of("app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", "test",
+                    "app.telegram-bot.notifications.enabled", "true", "app.telegram-bot.console-base-url", CONSOLE));
     static final TelegramBotProperties DISABLED = properties(
             Map.of("app.telegram-bot.notifications.enabled", "true"));
 
     final TelegramOperatorLookup operators = mock();
     final ListingReferenceLookup listings = mock();
     final TelegramApiClient api = mock();
-    final TaskScheduler scheduler = mock();
+    final NotificationOutbox outbox = mock();
     final DomainEventNotifier notifier = notifier(ENABLED, CHANNEL);
 
     DomainEventNotifier notifier(TelegramBotProperties settings, @Nullable Long channel) {
@@ -45,13 +46,14 @@ abstract class NotifierFixture {
                 ? Map.of()
                 : Map.of("app.telegram-bot.notifications.broadcast-channel-id", channel.toString()));
         var sender = new BotNotificationSender(api, new ConsoleLinkBuilder(settings),
-                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, channelSettings);
-        return new DomainEventNotifier(settings, operators, listings, sender);
+                outbox, channelSettings);
+        when(outbox.begin(any())).thenReturn(true);
+        return new DomainEventNotifier(settings, operators, listings, sender, outbox);
     }
 
     TelegramText deliveredTo(long chatId) {
         ArgumentCaptor<TelegramText> content = ArgumentCaptor.forClass(TelegramText.class);
-        verify(api).sendMessage(eq(chatId), content.capture());
+        verify(outbox).enqueue(any(), eq(chatId), content.capture());
         return content.getValue();
     }
 

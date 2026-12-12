@@ -2,18 +2,18 @@ package com.studentunion.auction.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.studentunion.auction.AuctionSettledEvent;
 import com.studentunion.auction.domain.AuctionSession;
 import com.studentunion.auction.domain.AuctionSessions;
 import com.studentunion.auction.domain.ParticipantHold;
 import com.studentunion.auction.infrastructure.AuctionParticipation;
 import com.studentunion.incentive.PointsAccountPort;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
 /** 到期结算以场次为事务边界，逐人处理完毕才提交资金、资格和场次终态。 */
@@ -23,15 +23,13 @@ public class AuctionSettlementService {
     private final AuctionParticipation participants;
     private final PointsAccountPort points;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
 
     AuctionSettlementService(AuctionSessions sessions, AuctionParticipation participants, PointsAccountPort points,
-            Clock clock, ApplicationEventPublisher events) {
+            Clock clock) {
         this.sessions = sessions;
         this.participants = participants;
         this.points = points;
         this.clock = clock;
-        this.events = events;
     }
 
     /**
@@ -69,9 +67,12 @@ public class AuctionSettlementService {
             }
             participants.closeHold(auctionId, userId, winner, now);
         }
+        // 只有实际授予资格的持仓与最高出价一致时才允许提交交割事件和资金流水。
+        if (!Objects.equals(session.highestBidderUserId(), winnerUserId)
+                || winningAmount != session.winningAmount()) {
+            throw new ConflictException("交割持仓与最高出价不一致");
+        }
         sessions.save(session);
-        events.publishEvent(new AuctionSettledEvent(UUID.randomUUID(), auctionId, session.title(),
-                winnerUserId, winningAmount, now));
         return true;
     }
 }

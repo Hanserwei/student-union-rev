@@ -1,6 +1,9 @@
 package com.studentunion.telegrambot.notification;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,8 +14,10 @@ import org.springframework.stereotype.Component;
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.identity.TelegramOperatorLookup;
 import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.telegrambot.client.TelegramApiException;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotAlert;
+import com.studentunion.telegrambot.state.BotAlertClaim;
 import com.studentunion.telegrambot.state.BotAlertStateStore;
 
 /** 定时巡检与业务通知独立启用。冷却和恢复由共享状态端口原子裁决，避免多实例各发一轮。 */
@@ -22,6 +27,8 @@ class OpsHealthAlertScheduler {
     private static final Logger log = LoggerFactory.getLogger(OpsHealthAlertScheduler.class);
     private static final String ALERT_KEY = "ops-health";
 
+    private static final Duration RETRY = Duration.ofSeconds(30);
+    private final AtomicBoolean running = new AtomicBoolean();
     private final TelegramOperatorLookup operators;
     private final BotSecurityContextRunner security;
     private final OpsHealthReader reader;
@@ -38,8 +45,12 @@ class OpsHealthAlertScheduler {
     }
 
     /** 凭证统计端口要求管理员身份，每轮复核有效绑定，无可用管理员时不领取通知资格。 */
-    @Scheduled(fixedDelayString = "${app.telegram-bot.health-alerts.check-interval:1m}")
+    // 虚拟线程调度器会串行运行所有 fixedDelay 任务。独立触发并限制一轮在途巡检。
+    @Scheduled(fixedRateString = "${app.telegram-bot.health-alerts.check-interval:1m}")
     void check() {
+        if (!running.compareAndSet(false, true)) {
+            return;
+        }
         try {
             for (long id : operators.activeAdminTelegramUserIds()) {
                 TelegramOperator admin = operators.findActiveOperator(id).orElse(null);
@@ -50,12 +61,14 @@ class OpsHealthAlertScheduler {
             }
         } catch (RuntimeException failure) {
             log.warn("Telegram 运维巡检未完成，异常类型 {}", failure.getClass().getSimpleName());
+        } finally {
+            running.set(false);
         }
     }
 
     /** 先读取未恢复指纹，只确认本轮开始时的故障，避免抹去其他实例刚发现的新异常。 */
     private void inspect() {
-        Optional<BotAlert> previous = alerts.findActive(ALERT_KEY);
+        Optional<BotAlertClaim> previous = alerts.findActive(ALERT_KEY);
         OpsHealthSnapshot snapshot = reader.read();
         if (snapshot.healthy()) {
             if (previous.isPresent() && alerts.resolve(previous.orElseThrow())) {
@@ -64,9 +77,33 @@ class OpsHealthAlertScheduler {
             return;
         }
 
-        if (alerts.claim(new BotAlert(ALERT_KEY, snapshot.fingerprint()))) {
-            // 统计期间绑定或角色可能被撤销，发出前重新查询当前收件人。
-            sender.sendHealthAlert(operators.activeAdminTelegramUserIds(), snapshot);
+        alerts.claim(new BotAlert(ALERT_KEY, snapshot.fingerprint())).ifPresent(claim -> notify(claim, snapshot));
+    }
+
+    /** 短租约只协调发送权，空名单和失败均保留可补投资格。每位管理员成功后立即独立记账。 */
+    private void notify(BotAlertClaim claim, OpsHealthSnapshot snapshot) {
+        List<Long> current = operators.activeAdminTelegramUserIds();
+        Duration delay = current.isEmpty() ? RETRY : Duration.ZERO;
+        for (long recipient : current) {
+            if (claim.delivered().contains(recipient)) {
+                continue;
+            }
+            if (!alerts.renew(claim)) {
+                return;
+            }
+            try {
+                sender.sendHealthAlert(recipient, snapshot);
+            } catch (RuntimeException failure) {
+                delay = RETRY;
+                log.warn("Telegram 健康告警待补投，异常类型 {}", failure.getClass().getSimpleName());
+                if (failure instanceof TelegramApiException error && error.statusCode() == 429) {
+                    delay = error.retryAfter().compareTo(RETRY) > 0 ? error.retryAfter() : RETRY;
+                    break;
+                }
+                continue;
+            }
+            alerts.delivered(claim, recipient);
         }
+        alerts.complete(claim, delay);
     }
 }

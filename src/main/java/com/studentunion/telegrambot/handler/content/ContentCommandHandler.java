@@ -13,6 +13,7 @@ import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.OperatorText;
 
 /** 仅为当前仍持有管理员角色的私聊操作员开放内容运营，每次按钮点击都须复核角色。 */
@@ -52,7 +53,7 @@ final class ContentCommandHandler implements BotCommandHandler {
         TelegramText message = "report_pin".equals(context.command())
                 ? pins.show(operator, OperatorText.requireId(context))
                 : lists.show(operator, ContentPage.first(context.command(), context.arguments()), "");
-        api.sendMessage(operator.telegramUserId(), message);
+        BotReplies.send(api, operator.telegramUserId(), message);
     }
 
     /**
@@ -70,7 +71,7 @@ final class ContentCommandHandler implements BotCommandHandler {
             case ReportPinControls.PIN -> pins.change(operator, context.action());
             default -> throw new BusinessException("内容操作已失效，请重新查询");
         };
-        api.editMessageText(context.message(), message);
+        BotReplies.edit(api, context.message(), message);
     }
 
     private static void requireAdmin(TelegramOperator operator) {

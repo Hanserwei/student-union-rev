@@ -57,7 +57,7 @@ abstract class ReviewCommandFixture extends CommandTestChat {
     void pendingReport() {
         when(reports.reviewDetail(operator.actor(), CD, REPORT)).thenReturn(
                 new ReportReviewSnapshot(REPORT, LISTING, "A12", "小雪", "环境舒适", 2,
-                        true, false, "PENDING_REVIEW", "PENDING", false, 9));
+                        true, false, "PENDING_REVIEW", "PENDING", false, SUBMITTED, 9));
         when(reports.pendingQueue(eq(operator.actor()), eq(CD), any()))
                 .thenAnswer(call -> new PageResult<>(List.of(queueItem()), call.getArgument(2), 1));
     }

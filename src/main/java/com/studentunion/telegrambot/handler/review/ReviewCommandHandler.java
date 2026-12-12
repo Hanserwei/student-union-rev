@@ -1,7 +1,5 @@
 package com.studentunion.telegrambot.handler.review;
 
-import java.time.Instant;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,6 +18,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 import com.studentunion.telegrambot.handler.review.query.ReviewReport;
@@ -74,12 +73,12 @@ final class ReviewCommandHandler implements BotCommandHandler {
             case "review" -> args.isEmpty() ? workspace.choose(operator, 0) : workspace.home(operator, city(args));
             case "report" -> {
                 ReviewReport report = queries.report(operator.actor(), OperatorText.requireId(context));
-                yield cards.report(operator, report, queries.submittedAt(operator.actor(), report));
+                yield cards.report(operator, report);
             }
             case "listing_review" -> listing(operator, OperatorText.requireId(context), null);
             default -> throw new BusinessException("无法识别审核命令");
         };
-        api.sendMessage(operator.telegramUserId(), message);
+        BotReplies.send(api, operator.telegramUserId(), message);
     }
 
     /**
@@ -100,10 +99,7 @@ final class ReviewCommandHandler implements BotCommandHandler {
             case REPORT -> {
                 ReviewReport report = queries.report(operator.actor(), city(data.required("city").asString()),
                         UUID.fromString(data.required("id").asString()));
-                Optional<Instant> submittedAt = data.hasNonNull("submittedAt")
-                        ? Optional.of(Instant.parse(data.required("submittedAt").asString()))
-                        : queries.submittedAt(operator.actor(), report);
-                yield cards.report(operator, report, submittedAt);
+                yield cards.report(operator, report);
             }
             case LISTING -> listing(operator, UUID.fromString(data.required("id").asString()),
                     city(data.required("city").asString()));
@@ -111,9 +107,9 @@ final class ReviewCommandHandler implements BotCommandHandler {
         };
         // 详情单独发送，保留原队列的其余条目和翻页入口；其他步骤就地替换，避免遗留决策按钮。
         if (action == ReviewAction.REPORT || action == ReviewAction.LISTING) {
-            api.sendMessage(operator.telegramUserId(), message);
+            BotReplies.send(api, operator.telegramUserId(), message);
         } else {
-            api.editMessageText(context.message(), message);
+            BotReplies.edit(api, context.message(), message);
         }
     }
 
@@ -124,7 +120,7 @@ final class ReviewCommandHandler implements BotCommandHandler {
      */
     @Override
     public void handleConversation(BotConversationContext context) {
-        api.sendMessage(context.operator().telegramUserId(), decisions.reply(context));
+        BotReplies.send(api, context.operator().telegramUserId(), decisions.reply(context));
     }
 
     private TelegramText listing(TelegramOperator operator, UUID id, @Nullable CityCode city) {

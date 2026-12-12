@@ -17,6 +17,7 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.DomainException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
+import com.studentunion.shared.error.ServiceUnavailableException;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramApiException;
@@ -51,6 +52,8 @@ class BotOperatorExecutor {
         security.run(actor, () -> {
             try {
                 respond(senderId, query, action.apply(actor));
+            } catch (ServiceUnavailableException unavailable) {
+                throw unavailable;
             } catch (DomainException failure) {
                 respond(senderId, query, describe(failure));
             } catch (TelegramApiException failure) {

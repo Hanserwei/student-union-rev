@@ -138,7 +138,12 @@ class BotInteractionPersistenceTests {
         var next = new BotConversation("confirm", PAYLOAD);
         conversations.save(owner, new BotConversation("reason", PAYLOAD));
         when(clock.instant()).thenReturn(NOW.plusSeconds(300));
-        conversations.save(owner, next);
+        var actions = new BotCommitActions();
+        actions.capture(() -> {
+            assertThat(conversations.findActive(owner)).isPresent();
+            conversations.save(owner, next);
+            return null;
+        });
 
         when(clock.instant()).thenReturn(NOW.plusSeconds(600));
         assertThat(conversations.findActive(operator(505))).isEmpty();
@@ -162,5 +167,33 @@ class BotInteractionPersistenceTests {
                     WHERE trace_id = ? AND actor_roles = ARRAY['MEMBER', 'REVIEWER']
                     """).param(trace).query(UUID.class).single()).isEqualTo(operator.userId());
         });
+    }
+
+    @Test
+    @DisplayName("读取的旧步骤在取消后不能重新插入，新的同名步骤也不能被旧操作推进")
+    void refusesStaleConversation() {
+        TelegramOperator owner = operator(607);
+        var original = new BotConversation("reason", PAYLOAD);
+        var next = new BotConversation("confirm", PAYLOAD);
+        conversations.save(owner, original);
+        var pending = new BotCommitActions();
+
+        pending.capture(() -> {
+            assertThat(conversations.findActive(owner)).contains(original);
+            return null;
+        });
+        conversations.clear(owner);
+        assertThatThrownBy(() -> pending.capture(() -> {
+            conversations.save(owner, next);
+            return null;
+        })).isInstanceOf(ConflictException.class);
+        assertThat(conversations.findActive(owner)).isEmpty();
+
+        conversations.save(owner, original);
+        assertThatThrownBy(() -> pending.capture(() -> {
+            conversations.save(owner, next);
+            return null;
+        })).isInstanceOf(ConflictException.class);
+        assertThat(conversations.findActive(owner)).contains(original);
     }
 }

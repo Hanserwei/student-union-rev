@@ -128,7 +128,7 @@ class TelegramHandlerAssemblyTests {
 
             chat.groupMessage("群内普通发言");
 
-            verify(counters).increment(81, AdminCommandChat.NOW);
+            verify(counters).collect(any());
         }
 
         private List<String> commands() {

@@ -44,7 +44,7 @@ class AuctionActivationEventTests {
     private final AuctionSessions sessions = mock();
     private final List<Object> events = new ArrayList<>();
     private final AuctionAdminService service = new AuctionAdminService(sessions, mock(), mock(), mock(), mock(),
-            Clock.fixed(NOW, ZoneOffset.UTC), events::add);
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void persistVersion() {
@@ -52,6 +52,8 @@ class AuctionActivationEventTests {
         when(sessions.save(any(AuctionSession.class))).thenAnswer(call -> {
             AuctionSession session = call.getArgument(0);
             ReflectionTestUtils.setField(session, "version", 2L);
+            events.addAll(session.domainEvents());
+            session.clearEvents();
             return session;
         });
     }

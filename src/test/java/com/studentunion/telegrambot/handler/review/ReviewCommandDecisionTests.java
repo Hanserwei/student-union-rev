@@ -151,7 +151,7 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
     @DisplayName("已通过且合规的报告只能紧急撤销，理由确认后按原版本提交")
     void revokesReport() {
         when(reports.reviewDetail(operator.actor(), CD, REPORT)).thenReturn(new ReportReviewSnapshot(
-                REPORT, LISTING, "A12", "小雪", "摘要", 0, true, false, "APPROVED", "VERIFIED", true, 10));
+                REPORT, LISTING, "A12", "小雪", "摘要", 0, true, false, "APPROVED", "VERIFIED", true, SUBMITTED, 10));
 
         command("/report " + REPORT);
         assertThat(buttons()).extracting(InlineKeyboardButton::text).containsExactly("去 Web 后台查看报告", "紧急撤销合规");

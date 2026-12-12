@@ -1,8 +1,10 @@
 package com.studentunion.telegrambot.state;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -18,10 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -33,13 +37,14 @@ import com.studentunion.shared.error.ConflictException;
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext
 @SpringBootTest
 @ActiveProfiles("test")
-@DisplayName("Telegram Bot V21 迁移与五类状态的 PostgreSQL 原子读写")
+@DisplayName("Telegram Bot 状态迁移与 PostgreSQL 原子读写")
 class TelegramBotPersistenceTests {
     private static final Instant MIDNIGHT = Instant.parse("2026-05-01T00:00:00Z");
 
@@ -58,6 +63,8 @@ class TelegramBotPersistenceTests {
     @Autowired
     BotAlertStateStore alerts;
     @Autowired
+    ApplicationContext context;
+    @Autowired
     BotPollingCursorStore cursors;
     @MockitoBean
     Clock clock;
@@ -68,7 +75,7 @@ class TelegramBotPersistenceTests {
     }
 
     @Test
-    @DisplayName("V21 在新库成功执行一次，发言表只保留计数、统计日、用户标识与同步进度")
+    @DisplayName("V21 基线不变，V22 扩展交互状态和发言归档")
     void migratesBotTables() {
         assertThat(jdbc.sql("""
                 SELECT script FROM flyway_schema_history WHERE version = '21' AND success
@@ -78,12 +85,15 @@ class TelegramBotPersistenceTests {
                 WHERE table_schema = current_schema() AND starts_with(table_name, 'telegram_bot_')
                 """).query(String.class).list()).containsExactlyInAnyOrder(
                 "telegram_bot_speech_counter", "telegram_bot_callback_action", "telegram_bot_conversation",
-                "telegram_bot_alert_state", "telegram_bot_polling_cursor");
+                "telegram_bot_alert_state", "telegram_bot_polling_cursor", "telegram_bot_group_receipt",
+                "telegram_bot_update_receipt", "telegram_bot_delivery", "telegram_bot_notified_event",
+                "telegram_bot_adjustment_key");
         assertThat(jdbc.sql("""
                 SELECT column_name FROM information_schema.columns
                 WHERE table_schema = current_schema() AND table_name = 'telegram_bot_speech_counter'
                 """).query(String.class).list()).containsExactlyInAnyOrder(
-                "stat_date", "telegram_user_id", "message_count", "last_message_at", "synced_count", "synced_at");
+                "stat_date", "telegram_user_id", "message_count", "last_message_at", "synced_count", "synced_at",
+                "finalized_at");
     }
 
     @Test
@@ -166,7 +176,7 @@ class TelegramBotPersistenceTests {
     @DisplayName("多个巡检实例同时观察到同一故障时只有一次告警资格")
     void claimsIncidentOnce() throws Exception {
         var alert = new BotAlert("concurrent", "failure");
-        Callable<Boolean> claim = () -> alerts.claim(alert);
+        Callable<Boolean> claim = () -> alerts.claim(alert).isPresent();
 
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<Boolean>> results = pool.invokeAll(List.of(claim, claim));
@@ -182,17 +192,22 @@ class TelegramBotPersistenceTests {
         var first = new BotAlert("queue", "slow");
         var changed = new BotAlert("queue", "stopped");
 
-        assertThat(alerts.claim(first)).isTrue();
-        assertThat(alerts.claim(first)).isFalse();
+        BotAlertClaim original = alerts.claim(first).orElseThrow();
+        alerts.delivered(original, 901);
+        alerts.complete(original, Duration.ZERO);
+        assertThat(alerts.claim(first)).isEmpty();
         when(clock.instant()).thenReturn(MIDNIGHT.plusSeconds(1800));
-        assertThat(alerts.claim(first)).isTrue();
-        assertThat(alerts.claim(changed)).isTrue();
-        assertThat(alerts.resolve(first)).isFalse();
-        assertThat(alerts.findActive(first.key())).contains(changed);
-        assertThat(alerts.resolve(changed)).isTrue();
+        assertThat(alerts.claim(first)).isPresent();
+        BotAlertClaim next = alerts.claim(changed).orElseThrow();
+        assertThat(alerts.resolve(original)).isFalse();
+        assertThat(alerts.findActive(first.key())).contains(next);
+        assertThat(alerts.resolve(next)).isTrue();
         assertThat(alerts.findActive(changed.key())).isEmpty();
-        assertThat(alerts.resolve(changed)).isFalse();
-        assertThat(alerts.claim(changed)).isTrue();
+        assertThat(alerts.resolve(next)).isFalse();
+
+        BotAlertClaim recurrence = alerts.claim(changed).orElseThrow();
+        assertThat(alerts.resolve(next)).isFalse();
+        assertThat(alerts.findActive(changed.key())).contains(recurrence);
     }
 
     @Test
@@ -208,5 +223,38 @@ class TelegramBotPersistenceTests {
 
         assertThat(cursors.nextOffset("one")).isEqualTo(43);
         assertThat(cursors.nextOffset("two")).isZero();
+    }
+
+    @Test
+    @DisplayName("长期空闲后从未确认队首恢复，允许新一代较小的更新编号")
+    void restartsCursorEpoch() {
+        cursors.advance("idle", 900);
+        when(clock.instant()).thenReturn(MIDNIGHT.plus(7, ChronoUnit.DAYS));
+        assertThat(cursors.nextOffset("idle")).isZero();
+
+        cursors.advance("idle", 4);
+        cursors.advance("idle", 3);
+
+        assertThat(cursors.nextOffset("idle")).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("清理移除过期卡片但保留业务去重键及仍有效的按钮")
+    void purgesExpiredPayloads() {
+        TelegramOperator owner = operator(701);
+        var action = new BotCallbackAction("incentive.adjust.confirm",
+                JsonNodeFactory.instance.objectNode().put("amount", 10), null, "tg-adjust:retention");
+        when(clock.instant()).thenReturn(Instant.now().minusSeconds(3600));
+        String old = callbacks.issue(owner, action).substring(BotCallbackStore.PREFIX.length());
+        when(clock.instant()).thenReturn(Instant.now());
+        var active = new BotCallbackAction("menu", JsonNodeFactory.instance.objectNode(), null, null);
+        String current = callbacks.issue(owner, active).substring(BotCallbackStore.PREFIX.length());
+
+        ReflectionTestUtils.invokeMethod(context.getBean("botStateCleanup"), "sweep");
+
+        assertThat(jdbc.sql("SELECT count(*) FROM telegram_bot_callback_action WHERE token_id = ?")
+                .param(old).query(Integer.class).single()).isZero();
+        assertThat(callbacks.consume(owner, current)).contains(active);
+        assertThatThrownBy(() -> callbacks.issue(owner, action)).isInstanceOf(ConflictException.class);
     }
 }

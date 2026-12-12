@@ -17,7 +17,7 @@ public class SpeechBatchWriter {
     private static final String INSERT = "INSERT INTO speech_daily_stat (stat_date, user_id, message_count, synced_at) ";
     static final String NEWER_ONLY = """
              ON CONFLICT (stat_date, user_id) DO UPDATE SET
-                message_count = excluded.message_count, synced_at = excluded.synced_at
+                message_count = excluded.message_count, synced_at = excluded.synced_at, counter_source = NULL
              WHERE speech_daily_stat.synced_at < excluded.synced_at
             """;
     static final String UPSERT = INSERT + "VALUES (?, ?, ?, ?)" + NEWER_ONLY;

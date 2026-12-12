@@ -1,13 +1,17 @@
 package com.studentunion.telegrambot.client;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.response.MockRestResponseCreators;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,7 +38,8 @@ class RestClientTelegramApiClientTests {
             "app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", TOKEN));
     private final RestClient.Builder builder = RestClient.builder().baseUrl(ORIGIN);
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final TelegramApiClient api = new RestClientTelegramApiClient(builder.build(),
+    private final TelegramApiClient api = new RestClientTelegramApiClient(builder.build(), builder.build(),
+            Clock.systemUTC(),
             JsonMapper.builder().build(), config);
 
     @Test
@@ -122,5 +127,37 @@ class RestClientTelegramApiClientTests {
     void rejectsOversizedButton() {
         assertThatThrownBy(() -> new InlineKeyboardButton("按钮", "中".repeat(22), null))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("限流保留等待秒数且抑制同一客户端的立即重试")
+    void observesRetryAfter() {
+        server.expect(requestTo(PATH + "getUpdates"))
+                .andRespond(MockRestResponseCreators
+                        .withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .body("{\"ok\":false,\"parameters\":{\"retry_after\":30}}"));
+        assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOfSatisfying(TelegramApiException.class,
+                error -> assertThat(error.retryAfter()).isEqualTo(Duration.ofSeconds(30)));
+        assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOfSatisfying(TelegramApiException.class,
+                error -> assertThat(error.statusCode()).isEqualTo(429));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("按码点拆分长文本，保留所有非空正文")
+    void splitsLongText() {
+        String message = "树".repeat(4095) + "🌲" + "下一页";
+        assertThat(TelegramText.pages(message)).containsExactly("树".repeat(4095) + "🌲", "下一页");
+    }
+
+    @Test
+    @DisplayName("响应信封限流且缺少等待值时，按轮询退避配置保守等待")
+    void fallsBackOnMissingRetryAfter() {
+        server.expect(requestTo(PATH + "getUpdates")).andRespond(withSuccess(
+                "{\"ok\":false,\"error_code\":429}", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOfSatisfying(TelegramApiException.class, error -> {
+            assertThat(error.statusCode()).isEqualTo(429);
+            assertThat(error.retryAfter()).isEqualTo(config.polling().retryDelay());
+        });
     }
 }

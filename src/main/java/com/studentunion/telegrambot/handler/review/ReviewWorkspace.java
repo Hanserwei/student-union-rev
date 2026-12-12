@@ -89,7 +89,7 @@ final class ReviewWorkspace {
                 String name = ReviewCards.name(row.displayCode(), row.stageName());
                 keyboard.add(name + " · 凭证 " + row.evidenceCount() + " · " + row.reportId().toString().substring(0, 8),
                         ReviewAction.REPORT,
-                        target(code, row.reportId()).put("submittedAt", row.createdAt().toString()), null);
+                        target(code, row.reportId()), null);
             }
             page = result;
         } else {

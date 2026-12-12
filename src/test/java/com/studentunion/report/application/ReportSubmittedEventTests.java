@@ -13,7 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.studentunion.catalog.AvailabilityStatus;
 import com.studentunion.catalog.PublicListingLookup;
@@ -58,28 +58,26 @@ class ReportSubmittedEventTests {
     private final ReviewEvidencePort evidences = mock();
     private final ReportRepository reports = mock();
     private final ReportEvidenceLinks links = mock();
-    private final ApplicationEventPublisher events = mock();
     private final ReportSubmissions submissions = new ReportSubmissions(listings, evidences, reports, links,
-            Clock.fixed(NOW, ZoneOffset.UTC), events);
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    @DisplayName("会员投稿保存、认领及关联全部成功后发布一次，匿名选择不影响会员标记")
+    @DisplayName("会员投稿保存时登记一次待审事件，匿名选择不影响会员标记")
     void publishesAfterLinking(boolean anonymous) {
         when(listings.requirePublished(CITY, "A1")).thenReturn(LISTING);
         List<ReviewEvidenceClaim> claims = List.of(CLAIM);
 
         SubmissionReceipt receipt = submissions.submit(CITY, "A1", MEMBER, anonymous, CONTENT, claims);
 
-        InOrder order = inOrder(reports, evidences, links, events);
-        order.verify(reports).save(any(Report.class));
+        InOrder order = inOrder(reports, evidences, links);
+        ArgumentCaptor<Report> report = ArgumentCaptor.forClass(Report.class);
+        order.verify(reports).save(report.capture());
         order.verify(evidences).bindToReport(receipt.reportId(), claims, AUTHOR, CITY);
         order.verify(links).append(receipt.reportId(), List.of(CLAIM.assetId()), NOW);
-        ArgumentCaptor<ReportSubmittedEvent> captured = ArgumentCaptor.forClass(ReportSubmittedEvent.class);
-        order.verify(events).publishEvent(captured.capture());
         order.verifyNoMoreInteractions();
 
-        ReportSubmittedEvent event = captured.getValue();
+        ReportSubmittedEvent event = submission(report.getValue());
         assertThat(event.eventId()).isNotNull().isNotEqualTo(receipt.reportId());
         assertThat(event.reportId()).isEqualTo(receipt.reportId());
         assertThat(event.listingId()).isEqualTo(LISTING.listingId());
@@ -98,11 +96,12 @@ class ReportSubmittedEventTests {
 
         submissions.submit(CITY, "A1", CurrentUser.guest(), false, CONTENT, List.of());
 
-        ArgumentCaptor<ReportSubmittedEvent> captured = ArgumentCaptor.forClass(ReportSubmittedEvent.class);
-        verify(events).publishEvent(captured.capture());
-        assertThat(captured.getValue().guestSubmission()).isTrue();
-        assertThat(captured.getValue().anonymous()).isTrue();
-        assertThat(captured.getValue().evidenceCount()).isZero();
+        ArgumentCaptor<Report> report = ArgumentCaptor.forClass(Report.class);
+        verify(reports).save(report.capture());
+        ReportSubmittedEvent captured = submission(report.getValue());
+        assertThat(captured.guestSubmission()).isTrue();
+        assertThat(captured.anonymous()).isTrue();
+        assertThat(captured.evidenceCount()).isZero();
         verifyNoInteractions(evidences, links);
     }
 
@@ -117,6 +116,14 @@ class ReportSubmittedEventTests {
         assertThatThrownBy(() -> submissions.submit(CITY, "A1", MEMBER, true, CONTENT, claims))
                 .isInstanceOf(ConflictException.class);
 
-        verifyNoInteractions(links, events);
+        verifyNoInteractions(links);
+    }
+
+    private static ReportSubmittedEvent submission(Report report) {
+        Object pending = ReflectionTestUtils.invokeMethod(report, "domainEvents");
+        assertThat(pending).isInstanceOf(List.class);
+        List<?> events = (List<?>) pending;
+        assertThat(events).hasSize(1);
+        return (ReportSubmittedEvent) events.getFirst();
     }
 }

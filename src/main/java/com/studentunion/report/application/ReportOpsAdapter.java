@@ -23,8 +23,10 @@ import com.studentunion.report.infrastructure.ReviewQueueReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.security.CurrentUserResolver;
 
@@ -89,16 +91,19 @@ class ReportOpsAdapter implements ReportOpsPort {
                 detail.reportId(), detail.listingId(), detail.displayCode(), detail.stageName(),
                 excerpt(detail.content().experienceText()), detail.evidences().size(),
                 detail.anonymous(), detail.guestSubmission(),
-                detail.status().name(), detail.complianceStatus().name(), detail.pinned(), detail.version());
+                detail.status().name(), detail.complianceStatus().name(), detail.pinned(), detail.createdAt(),
+                detail.version());
     }
 
     @Override
     public long rejectReport(CurrentUser actor, CityCode city, UUID reportId, long expectedVersion, String reason) {
+        requireReason(reason);
         return reviews.reject(reportId, city, actor, reason, expectedVersion);
     }
 
     @Override
     public void revokeReport(CurrentUser actor, CityCode city, UUID reportId, long expectedVersion, String reason) {
+        requireReason(reason);
         reviews.revokeCompliance(reportId, city, actor, reason, expectedVersion);
     }
 
@@ -117,5 +122,11 @@ class ReportOpsAdapter implements ReportOpsPort {
             return "（摘要已隐去）";
         }
         return summary.replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]", " ").strip();
+    }
+
+    private static void requireReason(String reason) {
+        if (!OperationReason.valid(reason)) {
+            throw new BusinessException("审核理由须为 1 至 500 个非空白字符");
+        }
     }
 }

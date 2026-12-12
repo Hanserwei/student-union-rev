@@ -61,7 +61,7 @@ class ListingPendingReviewEventTests {
     private final AdminAuditRecorder audit = mock();
     private final AdminListingReader reader = mock();
     private final List<Object> events = new ArrayList<>();
-    private final ListingWorkspace workspace = new ListingWorkspace(repository, audit, CLOCK, events::add);
+    private final ListingWorkspace workspace = new ListingWorkspace(repository, audit, CLOCK);
     private final ListingAdministration listings = new ListingAdministration(workspace, mock(RegionQueryPort.class),
             reader, CLOCK);
 
@@ -73,6 +73,8 @@ class ListingPendingReviewEventTests {
             // 模拟 JDBC 在首次保存时分配版本，随后每次保存推进版本。
             Long version = listing.version();
             ReflectionTestUtils.setField(listing, "version", version == null ? 0L : version + 1);
+            events.addAll(listing.domainEvents());
+            listing.clearEvents();
             return listing;
         });
     }
@@ -147,14 +149,14 @@ class ListingPendingReviewEventTests {
     }
 
     @Test
-    @DisplayName("业务审计写入失败时不发布事件")
+    @DisplayName("审计失败向外抛出，由事务撤销已登记的事件")
     void auditFailurePreventsPublication() {
         doThrow(IllegalStateException.class).when(audit)
                 .record(eq(ADMIN), eq(CatalogAudit.LISTING_CREATED), anyString(), eq(CITY), isNull(), anyMap());
 
         assertThatThrownBy(() -> listings.create("A1", revision(), ADMIN)).isInstanceOf(IllegalStateException.class);
 
-        assertThat(events).isEmpty();
+        assertThat(events).hasSize(1);
     }
 
     private Listing existingListing() {

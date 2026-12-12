@@ -20,8 +20,10 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotCommitActions;
 
 /** 管理员的事件与媒体运维入口。按当前请求同步执行，使事件审计能取得分发器绑定的站内主体和请求号。 */
 @Component
@@ -67,7 +69,7 @@ final class OpsCommandHandler implements BotCommandHandler {
     @Override
     public void handleCommand(BotCommandContext context) {
         TelegramOperator operator = requireAdmin(context.operator());
-        api.sendMessage(operator.telegramUserId(), panels.events(operator));
+        BotReplies.send(api, operator.telegramUserId(), panels.events(operator));
     }
 
     /** 只在最终确认时执行写入，原面板上的操作按钮只能发起理由输入。 */
@@ -76,9 +78,9 @@ final class OpsCommandHandler implements BotCommandHandler {
         TelegramOperator operator = requireAdmin(context.operator());
         BotCallbackAction action = context.action();
         switch (action.actionType()) {
-            case OpsPanels.EVENTS -> api.editMessageText(context.message(), panels.events(operator));
-            case OpsPanels.MEDIA -> api.editMessageText(context.message(), panels.media(operator));
-            case OpsReasonStep.CONFIRM -> execute(operator, action);
+            case OpsPanels.EVENTS -> BotReplies.edit(api, context.message(), panels.events(operator));
+            case OpsPanels.MEDIA -> BotReplies.edit(api, context.message(), panels.media(operator));
+            case OpsReasonStep.CONFIRM -> BotCommitActions.independent(() -> execute(operator, action));
             default -> reasons.begin(operator, action, prompt(action) + "\n" + REASON_HINT);
         }
     }
@@ -91,8 +93,8 @@ final class OpsCommandHandler implements BotCommandHandler {
     public void handleConversation(BotConversationContext context) {
         TelegramOperator operator = requireAdmin(context.operator());
         String reason = context.message().text();
-        if (reason == null || reason.length() > 500 || OperatorText.invalidReason(reason)) {
-            api.sendMessage(operator.telegramUserId(), REASON_HINT);
+        if (reason == null || OperatorText.invalidReason(reason)) {
+            BotReplies.send(api, operator.telegramUserId(), REASON_HINT);
             return;
         }
 
@@ -123,7 +125,7 @@ final class OpsCommandHandler implements BotCommandHandler {
             }
             default -> throw new ConflictException("运维请求已失效");
         };
-        api.sendMessage(operator.telegramUserId(), receipt);
+        BotReplies.send(api, operator.telegramUserId(), receipt);
     }
 
     /**
@@ -137,6 +139,7 @@ final class OpsCommandHandler implements BotCommandHandler {
         FailedResubmissionResult batch;
         do {
             batch = events.resubmitFailed(0, reason);
+            BotCommitActions.checkpoint();
             matched += batch.matchedCount();
             accepted += batch.resubmittedCount();
             if (!batch.hasMore() || batch.matchedCount() == 0 || batch.resubmittedCount() < batch.matchedCount()) {

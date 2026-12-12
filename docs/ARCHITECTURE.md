@@ -87,12 +87,12 @@ flowchart LR
 
 ### 接收模式和部署
 
-总开关默认关闭。Bot 收发凭据与登录组件 `app.identity.telegram` 分开配置。一个 Bot 同时只用一种接收方式。
+总开关默认关闭。两种模式启用后都要求非空出站 Token。Bot 收发凭据与登录组件 `app.identity.telegram` 分开配置。一个 Bot 同时只用一种接收方式。
 
 | 模式 | 入口与处理 |
 | --- | --- |
-| `webhook`（默认） | 部署方注册 HTTPS 入口 `POST /api/v1/integrations/telegram/webhook`，`secret_token` 与 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN` 使用同一独立随机值。先校验唯一的 `X-Telegram-Bot-Api-Secret-Token`，再读取 JSON，同步分发成功返回 200。[Webhook 协议](https://core.telegram.org/bots/api#setwebhook) |
-| `polling`（Long Polling） | 先从 Telegram 移除 Webhook，每个 Bot 只运行一个轮询实例。虚拟线程顺序处理 `message` 和 `callback_query`。`BotPollingCursorStore` 按非敏感别名保存已成功分发的更新号，单调推进，重启从上一条加一继续。失败时中断该批，退避后重读游标。[长轮询协议](https://core.telegram.org/bots/api#getupdates) |
+| `webhook`（默认） | 部署方注册 HTTPS 入口 `POST /api/v1/integrations/telegram/webhook`，`secret_token` 与 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN` 使用同一独立随机值。先校验唯一的 `X-Telegram-Bot-Api-Secret-Token`，再读取 JSON，超过 1 MiB 返回 413，同步分发成功返回 200。[Webhook 协议](https://core.telegram.org/bots/api#setwebhook) |
+| `polling`（Long Polling） | 先从 Telegram 移除 Webhook，每个 Bot 只运行一个轮询实例。虚拟线程顺序处理 `message` 和 `callback_query`。`BotPollingCursorStore` 按非敏感别名保存已成功分发的更新号，同一代内单调推进，重启从上一条加一继续。连续六天未推进后，从最早未确认的更新恢复，以适应 Telegram 空闲一周后可能重新选择更新编号的行为。失败时中断该批，按配置退避和服务端限流等待时间中的较大值重试。[长轮询协议](https://core.telegram.org/bots/api#getupdates) |
 
 无状态安全链只豁免 Webhook 的精确 POST 路径，忽略浏览器 Cookie、CSRF 和城市头。其他浏览器请求仍执行原有认证和 CSRF 校验。此入口从前端 OpenAPI 快照中排除。关闭、轮询模式或服务端密钥格式无效时返回 404，密钥头缺少、重复或不匹配时返回 403，认证成功后更新格式错误返回 400。错误遵循 RFC 9457。配置对象的 `toString()` 隐去密钥，代理与监控也应屏蔽入站密钥头和含 Bot Token 的出站路径。
 
@@ -106,9 +106,9 @@ flowchart LR
 | `region` | `RegionOpsPort` | — |
 | `catalog` | `CatalogOpsPort` | `ListingPendingReviewEvent` |
 | `report` | `ReportOpsPort` | `ReportSubmittedEvent` |
-| `content` | `ContentOpsPort` | `AnnouncementPublishedEvent` |
+| `content` | `ContentOpsPort`、`AnnouncementBroadcastLookup` | `AnnouncementPublishedEvent` |
 | `media` | `MediaOpsPort` | — |
-| `incentive` | `IncentiveOpsPort` | — |
+| `incentive` | `IncentiveOpsPort`、`SpeechIntake`、`SpeechDaySource` | — |
 | `auction` | `AuctionOpsPort` | `AuctionActivatedEvent`、`AuctionSettledEvent` |
 
 ### 私聊权限、指令与菜单
@@ -134,17 +134,25 @@ flowchart LR
 
 - 人物档案和报告仍须在 Web 工作台人工核验成年资格、内容合法性与授权。聊天中没有 `verify`、`approve` 或密码重置入口。审核摘要仅含必要的只读字段，凭证仅展示数量。禁止发送 `PRIVATE_REVIEW_EVIDENCE` 和 `MEMBER_ONLY` 的媒体字节、对象键、预览或下载路径。公开频道不发送管理链接、账号信息或审核摘要。
 - 控制台基址指向应用根，可保留部署子目录。`ConsoleLinkBuilder` 按段编码路径，未配置基址时省略链接。审核详情为 `/review/reports/{id}` 和 `/review/listings/{id}`。管理端使用 `/admin/dashboard`、`/admin/listings/{id}`、`/admin/users/{id}`、`/admin/incentives/accounts/{id}`、`/admin/auctions/{id}`、`/admin/content/announcements/{id}` 和 `/admin/content/entertainments/{id}`。告警分别指向 `/admin/ops/events`、`/admin/ops/media`、`/admin/incentives/rankings` 和 `/admin/auctions`。打开页面仍需有效的站内登录与授权。
-- Flyway V21 管理五张 `telegram_bot_` 状态表。`BotCallbackStore` 只将随机 `cb:<token>` 交给按钮，业务参数、`expectedVersion` 和可选的 `idempotencyKey` 保存在服务端。PostgreSQL 按 Telegram 标识、站内 UUID、有效期和未消费状态原子认领，过期、重复、换绑及越权点击均不能执行。`BotConversationStore` 按同一双重身份读写，每位用户最多一个活跃步骤。到期瞬间即失效。[按钮协议](https://core.telegram.org/bots/api#inlinekeyboardbutton)
-- 档案下架、审核驳回与紧急撤销、账号治理、调账、日榜补结、竞拍变更、运维重投、重试与清理均须先提供 1–500 字非空白理由，再点确认。拒绝疑似凭据、联系方式和链接。禁止管理员自停用、自吊销全部会话和自解绑 Telegram。写入使用首次核对的版本，409 后只能刷新或重新查询，禁止自动改用新版本重放。公开档案引用缺少版本时，须先从 Web 后台核对并提供版本。
+- Flyway V21 建立五张基础状态表，V22 增加更新收据、步骤版本、群消息去重、告警代次和持久投递。`BotCallbackStore` 只将随机 `cb:<token>` 交给按钮，业务参数、`expectedVersion` 和可选的 `idempotencyKey` 保存在服务端。PostgreSQL 按 Telegram 标识、站内 UUID、有效期和未消费状态原子认领，过期、重复、换绑及越权点击均不能执行。`BotConversationStore` 按同一双重身份读写，每位用户最多一个活跃步骤。到期瞬间即失效。[按钮协议](https://core.telegram.org/bots/api#inlinekeyboardbutton)
+- 档案下架、审核驳回与紧急撤销、账号治理、调账、日榜补结、竞拍变更、运维重投、重试与清理均须先提供按 Unicode 码点计数的 1–500 字非空白理由，再点确认。拒绝疑似凭据、联系方式和链接。禁止管理员自停用、自吊销全部会话和自解绑 Telegram。写入使用首次核对的版本，409 后只能刷新或重新查询，禁止自动改用新版本重放。公开档案引用缺少版本时，须先从 Web 后台核对并提供版本。
 - 调账使用 `AccountAdjustmentCommand`。以站内操作者、Telegram 标识和原命令消息编号派生固定业务键，签发确认卡时受唯一键约束，点击时原样提交给激励账本。同键同义重试返回原分录。会话全量吊销按当前账号锁执行，日结按 UTC 统计日去重。
+
+私聊在同一 Telegram 用户的 PostgreSQL 事务锁内再次核对站内主体与角色，按 Bot 别名和更新号登记收据。普通写入、回调认领和审计共用事务。重复的营业状态快捷指令可核对原写入版本，首次到达但早于同一私聊同一档案已提交指令的消息也会被拒绝。输入步骤按 `step_id`、双身份和有效期推进，发送失败时只补偿仍匹配的提示步骤。业务冲突结束本次操作，暂时性存储错误允许原更新重试。远程回复在数据库提交并释放锁后发送。审核摘要按授权城市和 UUID 直接查询，报告提交时间来自详情，竞拍人数由当前页的去重持仓给出。
 
 ### 群发言、通知和巡检
 
-1. **发言同步**。群和超级群的斜线命令与按钮不会进入管理流程。`GroupSpeechCollector` 只统计白名单群中真人发送的非空普通文本，不保存或打印正文。按采集时刻归入 UTC 自然日，进程内最近 65,536 个群号与消息号组合去重。`BotSpeechCounterStore` 原子累计，`SpeechSyncScheduler` 按日期和用户分页，用全日累计数调用 `syncSpeechSample`。成功仅确认读到的快照，在途新增发言留给下一轮。失败保留进度，单项失败不阻塞其他用户。激励模块复核有效绑定、采样新旧及日结状态。
-2. **事件通知**。提交后由 `@ApplicationModuleListener` 接收。报告投稿和档案待核验向当前同城审核员及管理员私聊提醒，交割摘要只私聊管理员。独立配置频道后可播报公告、竞拍上架与交割结果，空场显示无人出价，成交不披露中标人。预约公告用进程内调度器延迟至 `publishedAt`。每个实例按事件类型和 `eventId` 过滤最近 16,384 次投递。发送失败仅记录脱敏告警，不重放已投递给其他人的通知。
-3. **健康巡检**。复核活跃管理员后读取 Modulith 失败或停滞、凭证任务失败、历史日榜未结算和到期竞拍未交割五项计数。`BotAlertStateStore` 在 PostgreSQL 原子认领，首次、指纹变化、冷却到期或恢复后复发才通知。只向当时仍有效的管理员发送。全部正常时按原指纹标记恢复，统计失败不能视为恢复。
+1. **发言同步**只采集白名单群内真人的非空普通文本，不保留正文。按接收时刻归入 UTC 日期，群内编号的认领和计数共用事务。`SpeechIntake` 使用统计日共享锁。相同来源以递增的累计数为版本，较早接收而较晚提交的计数仍能同步。人工导入与不同来源保持严格时间排序。只有已写入或已覆盖的快照推进 `synced_count`。未绑定、较旧和已关闭三类结果分别返回，不能伪造成功进度。
+2. **日结收尾**由激励模块在日期排他锁内调用公开的 `SpeechDaySource`。自动日结、人工补结在冻结名次前都按用户分页处理当日剩余计数，最终复核未绑定会员。同步、归档、发奖和关账一起提交或回滚。重启后从尚未归档的日期发现漏结日，已关闭的日期只归档。即使关闭采集开关，已持久化的未结发言仍参与收尾。
+3. **事件通知**由聚合登记，仓储通过 `@DomainEvents` 在保存事务发布。`@ApplicationModuleListener` 提交后在独立事务内按事件类型和标识去重，并为每个接收人写入一条任务。报告和档案提醒只私聊仍具同城权限的审核员或管理员。交割摘要仅发管理员。公开频道可播报公告、竞拍上架及不含中标人的交割结果。公告每次发布生成新的 `publication_id`，到期或重试时重新核对生效时间、站点、发布状态和原批次。撤稿、改期、回到草稿都会使旧批次失效，调整置顶顺序不影响预约。
+4. **健康巡检**复核活跃管理员后汇总事件失败或停滞、媒体任务失败、历史日榜积压和到期竞拍五项计数。领取 45 秒租约，逐个目标发送前续租。首次成功才开始完整冷却，空名单和失败至少等待 30 秒再补投，跳过本轮已成功的管理员。故障恢复以读取时的代次为准，同指纹复发不会被旧巡检清除。任一统计失败均保留原故障。
 
-群消息和领域事件的近期去重仅在单个实例内生效，重启、跨实例或超出窗口后可能重复。预约公告任务不会跨重启恢复。外部通知按尽力送达处理，业务状态以站内工作台及审计为准。
+### 投递状态与清理
+
+- 发送、巡检与小时同步使用固定频率触发，各自限制单实例同时只有一轮运行。默认虚拟线程调度器将这些任务与固定延迟的竞拍、媒体及数据传输扫描隔离。普通请求连接超时 5 秒、读取超时 8 秒，长轮询读取超时为等待时长加 10 秒。429 只保留错误码和 `retry_after`，当前客户端共享等待截止时刻。
+- `telegram_bot_delivery` 每轮最多领取 50 个到期的 `READY` 任务，使用 `SKIP LOCKED`，网络发送前释放数据库连接。成功为 `SENT`，收件人或发布状态不再适用为 `SKIPPED`。明确的限流和服务端错误按退避重试，最多尝试八次。无法确定对端是否已接收、重试耗尽或 `SENDING` 持续超过五分钟时标为 `REVIEW`。外部服务没有原子交付回执，处理这类记录前应先核对频道或接收情况。
+- 运维重投和媒体销毁存在独立提交点，`telegram_bot_update_receipt` 在启动前登记 `RUNNING`。完成后改为 `DONE`，异常时改为 `REVIEW`。进程中断留下的 `RUNNING` 需按 `trace_id` 和已受理的重投批次数对账，再决定剩余工作。其他业务拒绝记录为 `REJECTED`。
+- 每 30 秒按表分批清理，每批最多 1,000 行。回调和会话到期即可清除，已完成或拒绝的更新及群消息去重记录保留八天，成功和跳过的通知保留七天，已归档计数保留三十天。长期保留调账及事件去重键，不包含原卡片内容。待核对记录不自动清除。历史已关闭榜单不重算，升级前的未发预约无法从旧进程内存恢复。
 
 ### 配置速查
 
@@ -155,7 +163,7 @@ flowchart LR
 | `enabled`、`mode` | `false`、`webhook` | `TELEGRAM_BOT_ENABLED`、`TELEGRAM_BOT_MODE` |
 | `bot-token`、`webhook.secret-token` | 空 | `TELEGRAM_BOT_TOKEN`、`TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN`。入站密钥为 1–256 个英文字母、数字、下划线或连字符 |
 | `api-base-url`、`console-base-url` | `https://api.telegram.org`、空 | `TELEGRAM_BOT_API_BASE_URL`、`TELEGRAM_BOT_CONSOLE_BASE_URL`。只接受无凭据、查询和片段的 HTTPS 地址 |
-| `polling.bot-key` | `default` | `TELEGRAM_BOT_POLLING_BOT_KEY`。重启沿用，切换 Bot 时更换 |
+| `polling.bot-key` | `default` | `TELEGRAM_BOT_POLLING_BOT_KEY`。游标、群消息、更新收据和发送队列使用同一别名。重启及切换接收模式时沿用，切换 Bot 时更换 |
 | `polling.timeout`、`polling.limit`、`polling.retry-delay` | `30s`、100、`5s` | 正整秒等待，每批 1–100 条，退避时长须为正 |
 | `interaction.callback-ttl`、`interaction.conversation-ttl` | `15m`、`10m` | 按钮自签发起计时，对话每次保存续期 |
 | `speech.enabled`、`speech.group-ids` | `false`、空 | `TELEGRAM_BOT_SPEECH_ENABLED`、`TELEGRAM_BOT_SPEECH_GROUP_IDS`。多个群标识用逗号分隔 |

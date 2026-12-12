@@ -19,7 +19,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import com.studentunion.incentive.api.IncentiveOpsPort;
+import com.studentunion.incentive.api.SpeechIntake;
+import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.telegrambot.client.TelegramChat;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUpdate;
@@ -36,7 +37,8 @@ import static org.mockito.Mockito.when;
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext
 @ActiveProfiles("test")
-@SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.speech.enabled=true",
+@SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.bot-token=test",
+        "app.telegram-bot.speech.enabled=true",
         "app.telegram-bot.speech.group-ids=-101"})
 // 由测试在明确的采集时刻发起同步，避免后台线程干扰在途新增消息的断言。
 @Import(NoOpTaskScheduler.class)
@@ -60,7 +62,7 @@ class GroupSpeechPersistenceTests {
     @MockitoBean
     Clock clock;
     @MockitoBean
-    IncentiveOpsPort incentives;
+    SpeechIntake incentives;
 
     @Test
     @DisplayName("群监听器自动接入，跨日重投只计一次，确认时保留同步期间新增的发言")
@@ -71,7 +73,7 @@ class GroupSpeechPersistenceTests {
         doAnswer(_ -> {
             when(clock.instant()).thenReturn(NOW.plusSeconds(1));
             dispatcher.dispatch(update(2));
-            return null;
+            return SpeechSyncResult.APPLIED;
         }).when(incentives).syncSpeechSample(USER.id(), DAY, 1, NOW);
 
         scheduler.sync();

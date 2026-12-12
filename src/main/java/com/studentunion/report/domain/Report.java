@@ -16,6 +16,7 @@ import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.report.ReportApprovedEvent;
+import com.studentunion.report.ReportSubmittedEvent;
 import com.studentunion.report.domain.form.ReportContent;
 import com.studentunion.report.domain.form.ReportFormOptions;
 import com.studentunion.report.domain.review.ComplianceStatus;
@@ -77,6 +78,15 @@ public final class Report extends AuditedAggregate {
         return new Report(UUID.randomUUID(), city, new ListingId(listingId),
                 authorId == null ? null : new AuthorId(authorId),
                 anonymous, content, evidenceCount);
+    }
+
+    /** 新投稿的展示编号来自本次已核对的档案，事件与凭证关联在同一事务内提交。 */
+    public void recordSubmission(String displayCode, Instant now) {
+        if (version() != null || !events.isEmpty()) {
+            throw new ConflictException("仅首次投稿可登记待审事件");
+        }
+        events.add(new ReportSubmittedEvent(UUID.randomUUID(), id, listingId(), cityCode, displayCode,
+                evidenceCount, anonymous, guestSubmission(), now));
     }
 
     /** 供同事务凭证认领与流水引用使用的稳定标识。 */

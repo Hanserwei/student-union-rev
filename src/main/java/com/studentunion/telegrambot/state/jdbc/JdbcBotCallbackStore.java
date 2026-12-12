@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.studentunion.identity.TelegramOperator;
@@ -33,7 +34,13 @@ class JdbcBotCallbackStore implements BotCallbackStore {
     }
 
     @Override
+    @Transactional
     public String issue(TelegramOperator operator, BotCallbackAction action) {
+        if (action.idempotencyKey() != null && jdbc.sql("""
+                INSERT INTO telegram_bot_adjustment_key (idempotency_key) VALUES (?) ON CONFLICT DO NOTHING
+                """).param(action.idempotencyKey()).update() == 0) {
+            throw new ConflictException("该操作已生成确认按钮");
+        }
         String token = UUID.randomUUID().toString().replace("-", "");
         Instant now = clock.instant();
         int inserted = jdbc.sql("""

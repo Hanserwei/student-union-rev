@@ -35,15 +35,15 @@ public record TelegramBotProperties(
         @DefaultValue NotificationProperties notifications,
         @DefaultValue HealthAlertProperties healthAlerts) {
 
-    /** @throws IllegalArgumentException 基址不合法，或启用轮询时缺少访问 Bot API 的凭据 */
+    /** @throws IllegalArgumentException 基址不合法，或启用时缺少访问 Bot API 的凭据 */
     public TelegramBotProperties {
         // Bot API 令牌进入请求路径，只允许部署方明确指定的 HTTPS 服务接收。
         validateBaseUrl(apiBaseUrl);
         if (!consoleBaseUrl.isBlank()) {
             validateBaseUrl(consoleBaseUrl);
         }
-        if (enabled && mode == TelegramBotMode.POLLING && botToken.isBlank()) {
-            throw new IllegalArgumentException("启用 Telegram 轮询需要配置 bot-token");
+        if (enabled && botToken.isBlank()) {
+            throw new IllegalArgumentException("启用 Telegram Bot 需要配置 bot-token");
         }
     }
 

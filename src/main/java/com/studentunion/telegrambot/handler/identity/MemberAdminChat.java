@@ -15,6 +15,7 @@ import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
@@ -54,21 +55,21 @@ public final class MemberAdminChat {
      * @throws BusinessException 无正文、长度不符或疑似包含敏感信息
      */
     public static String reason(@Nullable String input) {
-        if (input == null || input.length() > 500 || OperatorText.invalidReason(input)) {
+        if (input == null || OperatorText.invalidReason(input)) {
             throw new BusinessException(PROMPT);
         }
         return input.strip();
     }
 
     /**
-     * 提示成功后才记录本轮操作，避免把下一条无关消息当成理由。
+     * 提示与输入步骤同时安排，提交后发送失败时只清除本轮步骤。
      * @throws ConflictException 当前操作员已有未完成的输入
      */
     public void requestReason(TelegramOperator operator, BotConversation step, String summary) {
         if (conversations.findActive(operator).isPresent()) {
             throw new ConflictException("请先完成当前对话或发送 /cancel 退出");
         }
-        api.sendMessage(operator.telegramUserId(), summary + "\n" + PROMPT);
+        BotReplies.send(api, operator.telegramUserId(), summary + "\n" + PROMPT);
         conversations.save(operator, step);
     }
 
@@ -93,12 +94,12 @@ public final class MemberAdminChat {
     /** 会员名称和理由均按纯文本发送，避免被解释为 Telegram 富文本标记。 */
     public void send(TelegramOperator operator, String text, List<List<InlineKeyboardButton>> rows) {
         InlineKeyboardMarkup keyboard = rows.isEmpty() ? null : new InlineKeyboardMarkup(rows);
-        api.sendMessage(operator.telegramUserId(),
+        BotReplies.send(api, operator.telegramUserId(),
                 new TelegramText(BotTextFormatter.truncate(text, 4096), null, keyboard));
     }
 
     /** 用业务回执替换原确认卡片上的一次性按钮，点击应答仍由分发器统一发送。 */
     public void finish(BotCallbackContext context, String receipt) {
-        api.editMessageText(context.message(), new TelegramText(receipt, null, null));
+        BotReplies.edit(api, context.message(), new TelegramText(receipt, null, null));
     }
 }

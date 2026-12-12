@@ -5,6 +5,7 @@ import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.error.BusinessException;
 
 /** 各处理器和事件提醒共用的文本边界。过滤可能在纯文本中被识别为联系方式、凭据或链接的字段。 */
@@ -45,8 +46,7 @@ public final class OperatorText {
 
     /** 拒绝全空白、误发指令和疑似敏感内容，避免把私密数据写入按钮快照和业务审计。 */
     public static boolean invalidReason(@Nullable String input) {
-        return input == null || input.codePointCount(0, input.length()) > 500
-                || input.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
+        return input == null || !OperationReason.valid(input)
                 || CONTROL.matcher(input).find() || SENSITIVE.matcher(input).find();
     }
 

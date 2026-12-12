@@ -9,11 +9,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.studentunion.auction.AuctionActivatedEvent;
 import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
 import com.studentunion.auction.application.admin.AuctionChangeReceipt;
 import com.studentunion.auction.domain.AuctionConfiguration;
@@ -41,18 +39,15 @@ public class AuctionAdminService {
     private final AuctionSettlementService settlement;
     private final AdminAuditRecorder audit;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
 
     AuctionAdminService(AuctionSessions sessions, AuctionParticipation participants, PointsAccountPort points,
-            AuctionSettlementService settlement, AdminAuditRecorder audit, Clock clock,
-            ApplicationEventPublisher events) {
+            AuctionSettlementService settlement, AdminAuditRecorder audit, Clock clock) {
         this.sessions = sessions;
         this.participants = participants;
         this.points = points;
         this.settlement = settlement;
         this.audit = audit;
         this.clock = clock;
-        this.events = events;
     }
 
     /**
@@ -192,10 +187,7 @@ public class AuctionAdminService {
             @Nullable String reason) {
         Instant now = clock.instant();
         session.activate(now);
-        AuctionChangeReceipt receipt = save(session, action, actor, reason);
-        events.publishEvent(new AuctionActivatedEvent(UUID.randomUUID(), receipt.auctionId(), session.title(),
-                session.rules().startingPrice(), session.effectiveEndsAt(), now));
-        return receipt;
+        return save(session, action, actor, reason);
     }
 
     private AuctionChangeReceipt save(AuctionSession session, AuditAction action, CurrentUser actor) {

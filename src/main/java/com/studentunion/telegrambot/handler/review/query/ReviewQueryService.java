@@ -1,12 +1,9 @@
 package com.studentunion.telegrambot.handler.review.query;
 
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -17,13 +14,10 @@ import com.studentunion.catalog.api.CatalogListingBrief;
 import com.studentunion.catalog.api.CatalogListingSnapshot;
 import com.studentunion.catalog.api.CatalogOpsPort;
 import com.studentunion.report.api.ReportOpsPort;
-import com.studentunion.report.api.ReportQueueBrief;
 import com.studentunion.report.api.ReportReviewSnapshot;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
-import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
@@ -97,21 +91,8 @@ public final class ReviewQueryService {
     }
 
     /**
-     * 详情端口没有投稿时刻，仅对待审报告从同城队列补齐，超出分页范围则留空。
-     * @throws ForbiddenException 读取队列时原城市授权已失效
-     */
-    public Optional<Instant> submittedAt(CurrentUser actor, ReviewReport report) {
-        if (!"PENDING_REVIEW".equals(report.detail().reviewStatus())) {
-            return Optional.empty();
-        }
-        return findInQueue(page -> reports.pendingQueue(actor, report.city(), page),
-                (ReportQueueBrief row) -> row.reportId().equals(report.detail().reportId()))
-                .map(ReportQueueBrief::createdAt);
-    }
-
-    /**
      * 队列按钮指定原城市，直接输入 UUID 时仅在当前获准的城市中定位。
-     * 普通审核员使用待核验队列与公开引用，绝不调用管理员详情。
+     * 普通审核员使用同城待审摘要与公开引用，绝不调用管理员详情。
      * @throws ForbiddenException 城市授权无效
      * @throws ResourceNotFoundException 目标不在允许读取的范围内
      */
@@ -138,8 +119,9 @@ public final class ReviewQueryService {
         }
         for (CityCode city : scope) {
             requireCity(actor, city);
-            Optional<CatalogListingBrief> pending = findInQueue(page -> catalog.reviewQueue(actor, city, page),
-                    (CatalogListingBrief row) -> id.equals(row.id()) && city.value().equals(row.cityCode()));
+            Optional<CatalogListingBrief> pending = catalog.pendingListing(actor, city, id)
+                    .filter(row -> id.equals(row.id()) && city.value().equals(row.cityCode())
+                            && "PENDING".equals(row.complianceStatus()));
             if (pending.isPresent()) {
                 return ReviewListing.from(pending.orElseThrow());
             }
@@ -177,17 +159,5 @@ public final class ReviewQueryService {
 
     private static ResourceNotFoundException missingListing() {
         return new ResourceNotFoundException("审核范围内没有该档案");
-    }
-
-    /** 仅在没有按标识查询的端口时按最大页长读取，找到即停，绝不突破共享分页上限。 */
-    private static <T> Optional<T> findInQueue(Function<PageQuery, PageResult<T>> fetch, Predicate<T> matches) {
-        for (int index = 0; (long) index * PageQuery.MAX_SIZE <= PageQuery.MAX_OFFSET; index++) {
-            PageResult<T> page = fetch.apply(PageQuery.of(index, PageQuery.MAX_SIZE));
-            Optional<T> target = page.items().stream().filter(matches).findFirst();
-            if (target.isPresent() || !page.hasNext()) {
-                return target;
-            }
-        }
-        return Optional.empty();
     }
 }

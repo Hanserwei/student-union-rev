@@ -7,17 +7,16 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.studentunion.content.AnnouncementPublishedEvent;
 import com.studentunion.content.application.ContentAudit;
 import com.studentunion.content.application.admin.draft.AnnouncementDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.content.domain.Publication;
 import com.studentunion.content.domain.announcement.Announcement;
 import com.studentunion.content.domain.announcement.AnnouncementRepository;
+import com.studentunion.content.domain.announcement.AnnouncementSchedule;
 import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.ConflictException;
@@ -32,12 +31,10 @@ import com.studentunion.shared.order.OrderItem;
 public class AnnouncementEditor {
     private final AnnouncementRepository items;
     private final ContentEditContext context;
-    private final ApplicationEventPublisher events;
 
-    AnnouncementEditor(AnnouncementRepository items, ContentEditContext context, ApplicationEventPublisher events) {
+    AnnouncementEditor(AnnouncementRepository items, ContentEditContext context) {
         this.items = items;
         this.context = context;
-        this.events = events;
     }
 
     /** 按请求中的城市创建公告，首次保存由仓储分配初始版本。 */
@@ -74,13 +71,8 @@ public class AnnouncementEditor {
         context.changing(item, item.cityCode(), cityCode, version);
         Instant occurredAt = context.now();
         Instant effectiveAt = publishedAt == null ? occurredAt : publishedAt;
-        item.publish(effectiveAt);
-        ContentRevision revision = save(id, item, ContentAudit.ANNOUNCEMENT_PUBLISHED);
-
-        // 城市入参仅用于可选的归属校验，省略时仍须按原稿范围通知订阅者。
-        events.publishEvent(new AnnouncementPublishedEvent(UUID.randomUUID(), id, item.cityCode(), item.title(),
-                effectiveAt, occurredAt));
-        return revision;
+        item.publish(new AnnouncementSchedule(effectiveAt, occurredAt));
+        return save(id, item, ContentAudit.ANNOUNCEMENT_PUBLISHED);
     }
 
     /** 下架后公众无法读取该条目，编辑可继续查阅旧稿。 */

@@ -24,6 +24,7 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 
 /** 审核授权先于任何队列、对象或文件查询；具体资源必须归属已授权城市。 */
@@ -57,6 +58,7 @@ public class ListingReviews {
     }
 
     /** 读取提交审核的完整资料，其他城市的标识与不存在统一返回 404。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = ResourceNotFoundException.class)
     public AdminListingDetail detail(CurrentUser actor, CityCode city, UUID id) {
         authorization.requireReview(actor, city);
         return AdminListingDetail.from(workspace.require(id, city));

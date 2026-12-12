@@ -13,6 +13,7 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
@@ -44,7 +45,7 @@ final class OpsReasonStep {
         }
         String token = callbacks.issue(operator, action).substring(BotCallbackStore.PREFIX.length());
         // 提示发送失败时不能留下待执行步骤，否则下一条无关文本就可能触发销毁。
-        api.sendMessage(operator.telegramUserId(), prompt);
+        BotReplies.send(api, operator.telegramUserId(), prompt);
         conversations.save(operator,
                 new BotConversation(STEP, JsonNodeFactory.instance.objectNode().put("token", token)));
     }
@@ -72,6 +73,6 @@ final class OpsReasonStep {
         String token = callbacks.issue(operator, new BotCallbackAction(CONFIRM, data, null, null));
         var button = new InlineKeyboardButton("确认执行", token, null);
         var keyboard = new InlineKeyboardMarkup(List.of(List.of(button)));
-        api.sendMessage(operator.telegramUserId(), new TelegramText(impact + "\n原因 " + reason, null, keyboard));
+        BotReplies.send(api, operator.telegramUserId(), new TelegramText(impact + "\n原因 " + reason, null, keyboard));
     }
 }

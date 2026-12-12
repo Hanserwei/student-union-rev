@@ -72,7 +72,7 @@ class CatalogOpsAdapterTests {
     void exposesOnlyAllowedOperations() {
         assertThat(CatalogOpsPort.class.getMethods()).extracting(Method::getName)
                 .containsExactlyInAnyOrder("adminStats", "reviewStats", "searchListings", "listingDetail",
-                        "changeAvailability", "publishListing", "unpublishListing", "reviewQueue",
+                        "changeAvailability", "publishListing", "unpublishListing", "reviewQueue", "pendingListing",
                         "revokeListingVerification", "listCollections", "setCollectionPublished");
     }
 

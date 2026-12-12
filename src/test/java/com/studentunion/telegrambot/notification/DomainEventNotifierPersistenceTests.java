@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -29,12 +30,14 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext
 @ActiveProfiles("test")
-@SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.notifications.enabled=true",
+@SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.bot-token=test",
+        "app.telegram-bot.notifications.enabled=true",
         "app.telegram-bot.notifications.broadcast-channel-id=-1009001"})
 @DisplayName("Telegram 通知与 Modulith 发布完成状态")
 class DomainEventNotifierPersistenceTests {
@@ -47,12 +50,14 @@ class DomainEventNotifierPersistenceTests {
     @Autowired
     TransactionTemplate transaction;
     @Autowired
+    JdbcClient jdbc;
+    @Autowired
     ModulithEventOpsService events;
     @MockitoBean
     TelegramApiClient api;
 
     @Test
-    @DisplayName("事务提交后向绑定的频道投递，发送失败也正常完成该发布")
+    @DisplayName("提交后登记投递，重投同一事件只发送一次，未知远端结果保留待核对状态")
     void completesDespiteTelegramFailure() {
         Instant now = Instant.now();
         var activation = new AuctionActivatedEvent(UUID.randomUUID(), UUID.randomUUID(), "测试场", 100,
@@ -64,6 +69,10 @@ class DomainEventNotifierPersistenceTests {
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(
                 () -> assertThat(events.stats().completedLast24hCount()).isEqualTo(completed + 1));
-        verify(api).sendMessage(eq(-1009001L), any(TelegramText.class));
+        transaction.executeWithoutResult(_ -> publisher.publishEvent(activation));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT status FROM telegram_bot_delivery WHERE event_id = ?")
+                        .param(activation.eventId()).query(String.class).list()).containsExactly("REVIEW"));
+        verify(api, times(1)).sendMessage(eq(-1009001L), any(TelegramText.class));
     }
 }

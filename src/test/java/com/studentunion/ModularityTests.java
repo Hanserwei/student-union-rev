@@ -1,11 +1,14 @@
 package com.studentunion;
 
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.docs.Documenter;
 
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("Spring Modulith 架构守卫")
@@ -35,5 +38,13 @@ class ModularityTests {
 
         modules.verify();
         new Documenter(modules).writeDocumentation();
+    }
+
+    @Test
+    @DisplayName("Bot 内部各子包按实际包名分片，客户端和配置等职责不得形成依赖环")
+    void verifiesBotPackages() {
+        var importer = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests());
+        slices().matching("com.studentunion.telegrambot.(**)").should().beFreeOfCycles()
+                .check(importer.importPackages("com.studentunion.telegrambot"));
     }
 }

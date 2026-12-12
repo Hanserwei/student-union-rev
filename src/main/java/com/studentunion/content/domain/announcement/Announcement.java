@@ -13,17 +13,18 @@ import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
 
+import com.studentunion.content.AnnouncementPublishedEvent;
 import com.studentunion.content.domain.EditorialArticle;
 import com.studentunion.content.domain.EditorialText;
 import com.studentunion.content.domain.Publication;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.ConflictException;
-import com.studentunion.shared.jdbc.AuditedAggregate;
+import com.studentunion.shared.jdbc.EventfulAggregate;
 
 /** 公告聚合，封面和来源信息服务于公开展示，关联编号仅作站内导航。 */
 @Table("announcement")
-public final class Announcement extends AuditedAggregate {
+public final class Announcement extends EventfulAggregate {
     private static final Duration NEW_PERIOD = Duration.ofHours(72);
 
     @Id
@@ -43,6 +44,8 @@ public final class Announcement extends AuditedAggregate {
     private int pinOrder;
     @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY)
     private Publication publication;
+    // 单独的发布批次避免置顶变更使有效预约失效，也能区分同一时刻的两次发布。
+    private @Nullable UUID publicationId;
 
     /** 以不可变快照保存文案、话题、引用和站外导航；置顶顺序从零开始。 */
     public Announcement(UUID id, @Nullable CityCode cityCode, AnnouncementCategory category, EditorialArticle article,
@@ -73,6 +76,7 @@ public final class Announcement extends AuditedAggregate {
         this.referencedListingCodes = checkedCodes;
         this.externalLinks = checkedLinks;
         publication = Publication.draft();
+        publicationId = null;
     }
 
     /**
@@ -92,6 +96,7 @@ public final class Announcement extends AuditedAggregate {
         this.sourceName = sourceName;
         this.sourceAvatarUrl = checkedAvatar;
         publication = Publication.draft();
+        publicationId = null;
     }
 
     /**
@@ -110,12 +115,21 @@ public final class Announcement extends AuditedAggregate {
 
     /** 按给定时刻发布，支持预约展示。 */
     public void publish(Instant start) {
-        publication = Publication.startingAt(start);
+        publish(new AnnouncementSchedule(start, start));
+    }
+
+    /** 保存当前发布批次并在同一事务中登记预约或即时公告。 */
+    public void publish(AnnouncementSchedule schedule) {
+        publication = Publication.startingAt(schedule.effectiveAt());
+        publicationId = UUID.randomUUID();
+        registerEvent(new AnnouncementPublishedEvent(publicationId, id, cityCode, title(),
+                schedule.effectiveAt(), schedule.occurredAt()));
     }
 
     /** 停止公开，并保留发布时间。 */
     public void withdraw() {
         publication = publication.withdrawn();
+        publicationId = null;
     }
 
     /** 后台以持久化范围校验编辑请求，空城市代表全站内容。 */

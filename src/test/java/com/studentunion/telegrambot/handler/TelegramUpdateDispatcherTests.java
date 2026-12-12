@@ -248,7 +248,8 @@ class TelegramUpdateDispatcherTests {
     }
 
     private TelegramUpdateDispatcher create(List<BotCommandHandler> handlers) {
-        return new TelegramUpdateDispatcher(handlers, List.of(listener), operators, conversations, tokens);
+        return new TelegramUpdateDispatcher(handlers, List.of(listener), operators, conversations, tokens,
+                (_, _, action) -> action.get());
     }
 
     private static TelegramUpdate message(TelegramChat chat, String text) {

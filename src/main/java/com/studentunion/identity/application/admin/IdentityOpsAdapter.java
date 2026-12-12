@@ -21,6 +21,7 @@ import com.studentunion.identity.domain.account.AccountStatus;
 import com.studentunion.identity.infrastructure.admin.AdminIdentityReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
@@ -129,7 +130,7 @@ class IdentityOpsAdapter implements IdentityOpsPort {
         if (!actor.equals(actors.resolve())) {
             throw new ForbiddenException("治理操作者与当前管理员不符");
         }
-        if (reason.isBlank() || reason.length() > 500) {
+        if (!OperationReason.valid(reason)) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "治理原因须为 1 至 500 个字符且不能全为空白");
         }
     }

@@ -61,7 +61,7 @@ class AnnouncementPublishedEventTests {
     }
 
     @Test
-    @DisplayName("即时发布在保存和审计后、事务提交前发出一次事件，省略城市参数时仍保留稿件归属")
+    @DisplayName("即时发布在仓储保存时登记一次事件，省略城市参数时仍保留稿件归属")
     void publishesWithinTransaction() {
         Announcement draft = draft(CITY);
 
@@ -74,8 +74,8 @@ class AnnouncementPublishedEventTests {
         order.verify(transactions).getTransaction(any());
         order.verify(context).changing(draft, CITY, null, 3);
         order.verify(items).save(draft);
-        order.verify(context).recorded(ID, CITY, ContentAudit.ANNOUNCEMENT_PUBLISHED, draft);
         order.verify(events).publishEvent(captured.capture());
+        order.verify(context).recorded(ID, CITY, ContentAudit.ANNOUNCEMENT_PUBLISHED, draft);
         order.verify(transactions).commit(transaction);
         verifyNoMoreInteractions(events);
 
@@ -113,7 +113,7 @@ class AnnouncementPublishedEventTests {
     }
 
     @Test
-    @DisplayName("审计写入失败时回滚发布且不发出事件")
+    @DisplayName("审计写入失败时回滚已登记事件的发布事务")
     void skipsEventOnAuditFailure() {
         Announcement draft = draft(CITY);
         when(context.recorded(ID, CITY, ContentAudit.ANNOUNCEMENT_PUBLISHED, draft))
@@ -122,7 +122,7 @@ class AnnouncementPublishedEventTests {
         assertThatThrownBy(() -> editor.publish(ID, "cd", 3, null)).isInstanceOf(IllegalStateException.class);
 
         verify(transactions).rollback(transaction);
-        verifyNoInteractions(events);
+        verify(events).publishEvent(any(AnnouncementPublishedEvent.class));
     }
 
     @Test
@@ -141,7 +141,11 @@ class AnnouncementPublishedEventTests {
         var draft = new Announcement(ID, city, AnnouncementCategory.OFFICIAL, article, null, "编辑", null,
                 new String[0], new String[0], List.of(), false, 0, Publication.draft());
         when(items.findById(ID)).thenReturn(Optional.of(draft));
-        when(items.save(draft)).thenReturn(draft);
+        when(items.save(draft)).thenAnswer(_ -> {
+            draft.domainEvents().forEach(events::publishEvent);
+            draft.clearEvents();
+            return draft;
+        });
         when(context.recorded(ID, city, ContentAudit.ANNOUNCEMENT_PUBLISHED, draft)).thenReturn(SAVED);
         return draft;
     }
@@ -151,7 +155,7 @@ class AnnouncementPublishedEventTests {
         var interceptor = new TransactionInterceptor();
         interceptor.setTransactionManager(transactions);
         interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
-        var proxy = new ProxyFactory(new AnnouncementEditor(items, context, events));
+        var proxy = new ProxyFactory(new AnnouncementEditor(items, context));
         proxy.addAdvice(interceptor);
         return (AnnouncementEditor) proxy.getProxy();
     }

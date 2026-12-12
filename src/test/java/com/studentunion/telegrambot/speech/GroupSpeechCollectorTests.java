@@ -20,10 +20,12 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -43,14 +45,16 @@ class GroupSpeechCollectorTests {
     private static final String BODY = "不应出现在日志里的文本";
 
     private final BotSpeechCounterStore counters = mock();
-    private final TelegramBotProperties settings = properties(Map.of(BOT, "true", SPEECH, "true", GROUPS, "-55,-66"));
+    private final TelegramBotProperties settings = properties(
+            Map.of(BOT, "true", "app.telegram-bot.bot-token", "test", SPEECH, "true", GROUPS, "-55,-66"));
     private final GroupSpeechCollector collector = new GroupSpeechCollector(settings, counters, CLOCK);
 
     @ParameterizedTest
     @ValueSource(strings = {BOT, SPEECH})
     @DisplayName("总开关和采集开关缺少任意一个均不计数")
     void requiresBothSwitches(String enabled) {
-        TelegramBotProperties partial = properties(Map.of(enabled, "true", GROUPS, "-55"));
+        TelegramBotProperties partial = properties(
+                Map.of(enabled, "true", "app.telegram-bot.bot-token", "test", GROUPS, "-55"));
 
         new GroupSpeechCollector(partial, counters, CLOCK).onGroupMessage(message(GROUP));
 
@@ -76,30 +80,31 @@ class GroupSpeechCollectorTests {
 
         assertThat(incoming.toString()).doesNotContain(BODY, USER.username());
 
-        verify(counters).increment(USER.id(), MIDNIGHT);
+        verify(counters).collect(new GroupSpeechMessage(GROUP.id(), 12, USER.id(), MIDNIGHT));
         verifyNoMoreInteractions(counters);
         assertThat(output.getAll()).doesNotContain(BODY, USER.username());
     }
 
     @Test
-    @DisplayName("同群重投只计一次，另一白名单群的相同消息编号独立计数")
+    @DisplayName("所有重投均委派持久层按群与消息号原子裁决")
     void deduplicatesWithinChat() {
         collector.onGroupMessage(message(GROUP));
         collector.onGroupMessage(message(GROUP));
         collector.onGroupMessage(message(new TelegramChat(-66, "supergroup")));
 
-        verify(counters, times(2)).increment(USER.id(), MIDNIGHT);
+        verify(counters, times(2)).collect(new GroupSpeechMessage(-55, 12, USER.id(), MIDNIGHT));
+        verify(counters).collect(new GroupSpeechMessage(-66, 12, USER.id(), MIDNIGHT));
     }
 
     @Test
     @DisplayName("原子计数失败后仍能接受同一消息的重投")
     void retriesAfterWriteFailure() {
-        doThrow(new IllegalStateException()).doNothing().when(counters).increment(USER.id(), MIDNIGHT);
+        doThrow(new IllegalStateException()).doNothing().when(counters).collect(any(GroupSpeechMessage.class));
 
         assertThatThrownBy(() -> collector.onGroupMessage(message(GROUP))).isInstanceOf(IllegalStateException.class);
         collector.onGroupMessage(message(GROUP));
 
-        verify(counters, times(2)).increment(USER.id(), MIDNIGHT);
+        verify(counters, times(2)).collect(any(GroupSpeechMessage.class));
     }
 
     private static Stream<TelegramMessage> ignoredMessages() {

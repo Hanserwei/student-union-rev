@@ -193,6 +193,23 @@ public class AdminAuctionReader {
         }
     }
 
+    /** 同一场次每人仅一个持仓，关闭后仍保留。只聚合当前页，避免逐场查询和依赖审计结构。 */
+    public Map<UUID, Long> bidderCounts(List<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return jdbc.sql("""
+                SELECT auction_id, count(*) AS bidders FROM auction_participant_hold
+                WHERE auction_id IN (:ids) GROUP BY auction_id
+                """).param("ids", ids).query(rs -> {
+            Map<UUID, Long> result = new HashMap<>();
+            while (rs.next()) {
+                result.put(rs.getObject("auction_id", UUID.class), rs.getLong("bidders"));
+            }
+            return result;
+        });
+    }
+
     private static AdminAuctionSummary summary(ResultSet rs) throws SQLException {
         return new AdminAuctionSummary(rs.getObject("id", UUID.class), rs.getString("title"),
                 AuctionStatus.valueOf(rs.getString("status")), rs.getTimestamp("starts_at").toInstant(),

@@ -36,6 +36,7 @@ import com.studentunion.telegrambot.client.TelegramText;
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,7 +44,8 @@ import static org.mockito.Mockito.when;
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext
 @ActiveProfiles("test")
-@SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.health-alerts.enabled=true",
+@SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.bot-token=test",
+        "app.telegram-bot.health-alerts.enabled=true",
         "app.telegram-bot.health-alerts.cooldown=90s"})
 // 由测试时钟驱动每次巡检，避免启动时的首次自动检查在独立事务中抢先领取通知资格。
 @Import(NoOpTaskScheduler.class)
@@ -109,5 +111,33 @@ class OpsHealthAlertPersistenceTests {
 
     private static IncentiveStatsSnapshot rankings(long unsettledDays) {
         return new IncentiveStatsSnapshot(0, BigInteger.ZERO, BigInteger.ZERO, 0, 0, unsettledDays, null);
+    }
+
+    @Test
+    @DisplayName("全部失败不消耗正常冷却，下次巡检即可重试")
+    void retriesWhenNobodyReceived() {
+        when(incentives.stats()).thenReturn(rankings(1));
+        doThrow(new IllegalStateException()).doReturn(null).when(api).sendMessage(eq(ADMIN), any(TelegramText.class));
+        scheduler.check();
+
+        when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+        scheduler.check();
+
+        verify(api, times(2)).sendMessage(eq(ADMIN), any(TelegramText.class));
+    }
+
+    @Test
+    @DisplayName("部分失败时只重试未送达的管理员")
+    void retriesPartial() {
+        when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(ADMIN, 8002L));
+        when(incentives.stats()).thenReturn(rankings(1));
+        doThrow(new IllegalStateException()).doReturn(null).when(api).sendMessage(eq(8002L), any(TelegramText.class));
+        scheduler.check();
+
+        when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+        scheduler.check();
+
+        verify(api).sendMessage(eq(ADMIN), any(TelegramText.class));
+        verify(api, times(2)).sendMessage(eq(8002L), any(TelegramText.class));
     }
 }

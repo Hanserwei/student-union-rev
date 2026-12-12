@@ -12,8 +12,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import com.studentunion.incentive.infrastructure.ranking.SpeechRankingStore;
-
 /** UTC 跨日后补结尚未完成的日期，各日独立提交，重启不会重复发奖。 */
 @Component
 @EnableScheduling
@@ -22,19 +20,17 @@ class SpeechRankingScheduler {
 
     private static final Logger LOG = LoggerFactory.getLogger(SpeechRankingScheduler.class);
     private final Clock clock;
-    private final SpeechRankingStore store;
     private final SpeechRankingService service;
 
-    SpeechRankingScheduler(Clock clock, SpeechRankingStore store, SpeechRankingService service) {
+    SpeechRankingScheduler(Clock clock, SpeechRankingService service) {
         this.clock = clock;
-        this.store = store;
         this.service = service;
     }
 
     @Scheduled(cron = "0 5 0 * * *", zone = "UTC")
     void settlePastDays() {
         LocalDate today = LocalDate.now(clock);
-        Set<LocalDate> outstanding = new LinkedHashSet<>(store.outstandingBefore(today));
+        Set<LocalDate> outstanding = new LinkedHashSet<>(service.outstandingBefore(today));
         outstanding.add(today.minusDays(1));
         for (LocalDate date : outstanding) {
             try {

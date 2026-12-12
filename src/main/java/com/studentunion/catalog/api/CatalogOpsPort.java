@@ -1,5 +1,6 @@
 package com.studentunion.catalog.api;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -105,4 +106,10 @@ public interface CatalogOpsPort {
      */
     CatalogCollectionBrief setCollectionPublished(UUID id, long expectedVersion, boolean published,
             @Nullable String cityCode, CurrentUser actor);
+
+    /**
+     * 按同城 UUID 直接读取待核验摘要，其他状态或未找到时返回空。
+     * @throws ForbiddenException 当前审核员没有该城权限
+     */
+    Optional<CatalogListingBrief> pendingListing(CurrentUser actor, CityCode city, UUID id);
 }

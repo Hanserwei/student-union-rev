@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.identity.PublicAuthorSummary;
 import com.studentunion.identity.UserProfileLookup;
+import com.studentunion.incentive.api.SpeechDaySource;
 import com.studentunion.incentive.application.reward.IncentiveRewards;
 import com.studentunion.incentive.domain.SpeechObservation;
 import com.studentunion.incentive.infrastructure.ranking.SpeechRank;
@@ -28,15 +31,17 @@ public class SpeechRankingService {
     private final IncentiveRewards rewards;
     private final SpeechRankingProperties rules;
     private final Clock clock;
+    private final List<SpeechDaySource> sources;
 
     SpeechRankingService(SpeechRankingStore store, SpeechStandings standings, UserProfileLookup profiles,
-            IncentiveRewards rewards, SpeechRankingProperties rules, Clock clock) {
+            IncentiveRewards rewards, SpeechRankingProperties rules, Clock clock, List<SpeechDaySource> sources) {
         this.store = store;
         this.standings = standings;
         this.profiles = profiles;
         this.rewards = rewards;
         this.rules = rules;
         this.clock = clock;
+        this.sources = List.copyOf(sources);
     }
 
     /**
@@ -64,7 +69,10 @@ public class SpeechRankingService {
             throw new BusinessException("只能结算已结束的 UTC 统计日");
         }
         store.lockDay(statDate);
-        if (store.isClosed(statDate)) {
+        // 日结与人工补结使用同一屏障。持有日期排他锁后，所有已开始的计数均已提交。
+        boolean closed = store.isClosed(statDate);
+        sources.forEach(source -> source.finish(statDate, closed));
+        if (closed) {
             return false;
         }
         store.clearProvisionalRanks(statDate);
@@ -82,5 +90,12 @@ public class SpeechRankingService {
         }
         store.close(statDate, now);
         return true;
+    }
+
+    /** 即使尚无任何会员采样，也要补结停机期间已被采集器记录的日期。 */
+    Set<LocalDate> outstandingBefore(LocalDate today) {
+        Set<LocalDate> days = new LinkedHashSet<>(store.outstandingBefore(today));
+        sources.forEach(source -> days.addAll(source.outstandingBefore(today)));
+        return days;
     }
 }

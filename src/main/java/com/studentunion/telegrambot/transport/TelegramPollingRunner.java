@@ -1,5 +1,7 @@
 package com.studentunion.telegrambot.transport;
 
+import java.time.Duration;
+
 import jakarta.annotation.PreDestroy;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import com.studentunion.shared.web.trace.RequestIdFilter;
 import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.client.TelegramApiException;
 import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.config.PollingProperties;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
@@ -53,6 +56,11 @@ class TelegramPollingRunner {
         stopping = true;
         if (worker != null) {
             worker.interrupt();
+            try {
+                worker.join(Duration.ofSeconds(10));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -81,7 +89,11 @@ class TelegramPollingRunner {
                 }
                 log.error("Telegram 轮询失败，将从上次确认位置重试，请求号 {}", RequestIdFilter.currentOrNew(), failure);
                 try {
-                    Thread.sleep(polling.retryDelay());
+                    Duration delay = failure instanceof TelegramApiException apiFailure
+                            && apiFailure.retryAfter().compareTo(polling.retryDelay()) > 0
+                                    ? apiFailure.retryAfter()
+                                    : polling.retryDelay();
+                    Thread.sleep(delay);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 }

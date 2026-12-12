@@ -37,15 +37,13 @@ final class AuctionCards {
     private static final int PAGE_SIZE = 5;
 
     private final AuctionOpsPort auctions;
-    private final AuctionBidderCounts bidders;
     private final BotCallbackStore callbacks;
     private final ConsoleLinkBuilder links;
     private final Clock clock;
 
-    AuctionCards(AuctionOpsPort auctions, AuctionBidderCounts bidders, BotCallbackStore callbacks,
+    AuctionCards(AuctionOpsPort auctions, BotCallbackStore callbacks,
             ConsoleLinkBuilder links, Clock clock) {
         this.auctions = auctions;
-        this.bidders = bidders;
         this.callbacks = callbacks;
         this.links = links;
         this.clock = clock;
@@ -62,7 +60,7 @@ final class AuctionCards {
             int number = rows.size() + 1;
             text.append("\n%d. %s · %s\n最高价 %s · 出价人数 %s（%d 笔）\n实际截止 %s UTC\n".formatted(
                     number, title(auction.title()), auction.status(), price(auction.highestBidAmount()),
-                    bidders.describe(auction), auction.bidCount(), auction.effectiveEndsAt()));
+                    auction.bidderCount(), auction.bidCount(), auction.effectiveEndsAt()));
             rows.add(List.of(button(operator, "查看详情 " + number,
                     new BotCallbackAction(DETAIL, target(auction.auctionId()), null, null))));
         }

@@ -1,5 +1,7 @@
 package com.studentunion.telegrambot.handler.review;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ class ReviewCommandComplianceTests extends ReviewCommandFixture {
 
         TelegramText response = command("/report " + REPORT);
 
+        verify(reports, never()).pendingQueue(any(), any(), any());
         assertThat(response.text()).contains("cd", "A12", "小雪", "环境舒适", "可审阅凭证 2", "版本 9", SUBMITTED.toString())
                 .doesNotContain(operator.username(), operator.userId().toString(), LISTING.toString(), "https://");
         assertThat(buttons()).extracting(InlineKeyboardButton::text)
@@ -47,7 +50,7 @@ class ReviewCommandComplianceTests extends ReviewCommandFixture {
     void hidesSensitiveText() {
         when(reports.reviewDetail(operator.actor(), CD, REPORT)).thenReturn(new ReportReviewSnapshot(
                 REPORT, LISTING, "A12", "@hidden", "材料 https://private.example.org/image", 1,
-                true, true, "APPROVED", "REVOKED", false, 15));
+                true, true, "APPROVED", "REVOKED", false, SUBMITTED, 15));
 
         TelegramText response = command("/report " + REPORT);
 
@@ -56,10 +59,11 @@ class ReviewCommandComplianceTests extends ReviewCommandFixture {
     }
 
     @Test
-    @DisplayName("普通审核员只通过待核验队列读取档案，核验入口只有 Web 链接")
+    @DisplayName("普通审核员按同城标识读取待审摘要，核验入口只有 Web 链接")
     void reviewerSeesNoMediaOrVerificationButton() {
         PageQuery query = PageQuery.of(0, PageQuery.MAX_SIZE);
-        when(catalog.reviewQueue(operator.actor(), CD, query)).thenReturn(pendingListings(query));
+        when(catalog.pendingListing(operator.actor(), CD, LISTING))
+                .thenReturn(Optional.of(pendingListings(query).items().getFirst()));
 
         TelegramText response = command("/listing_review " + LISTING);
 
@@ -67,5 +71,6 @@ class ReviewCommandComplianceTests extends ReviewCommandFixture {
         assertThat(buttons()).containsExactly(new InlineKeyboardButton("去 Web 后台核验通过", null,
                 "https://console.example.org/app/review/listings/" + LISTING));
         verify(catalog, never()).listingDetail(any(), any());
+        verify(catalog, never()).reviewQueue(any(), any(), any());
     }
 }

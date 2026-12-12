@@ -13,16 +13,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 import com.studentunion.auction.api.AuctionBrief;
 import com.studentunion.auction.api.AuctionCancellationSnapshot;
 import com.studentunion.auction.api.AuctionChangeSnapshot;
 import com.studentunion.auction.api.AuctionDetailSnapshot;
 import com.studentunion.auction.api.AuctionOpsPort;
-import com.studentunion.shared.audit.AdminAuditFilter;
 import com.studentunion.shared.audit.AdminAuditQueryService;
-import com.studentunion.shared.audit.AdminAuditRecord;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ConflictException;
@@ -96,7 +93,7 @@ class AuctionCommandHandlerTests {
         void pagesByStatusAndShowsHolders() {
             var first = PageQuery.of(0, 5);
             var second = PageQuery.of(1, 5);
-            var item = new AuctionBrief(ID, "春季场", "ACTIVE", 7, 600L, 5, NOW, FUTURE);
+            var item = new AuctionBrief(ID, "春季场", "ACTIVE", 7, 600L, 5, 2, NOW, FUTURE);
             when(auctions.listAuctions("ACTIVE", first)).thenReturn(new PageResult<>(List.of(item), first, 6));
             when(auctions.listAuctions("ACTIVE", second)).thenReturn(new PageResult<>(List.of(item), second, 6));
             when(auctions.auctionDetail(ID)).thenReturn(detail("ACTIVE", FUTURE, 7));
@@ -112,34 +109,24 @@ class AuctionCommandHandlerTests {
         }
 
         @Test
-        @DisplayName("已取消场次从同版本审计提取实际退款人数，不展示审计原因和角色")
+        @DisplayName("已取消场次直接显示去重参拍人数，无需读取审计")
         void usesRefundCountOnly() {
             var page = PageQuery.of(0, 5);
-            var cancelled = new AuctionBrief(ID, "夏季场", "CANCELLED", 8, 600L, 5, NOW, FUTURE);
+            var cancelled = new AuctionBrief(ID, "夏季场", "CANCELLED", 8, 600L, 5, 3, NOW, FUTURE);
             when(auctions.listAuctions("CANCELLED", page))
                     .thenReturn(new PageResult<>(List.of(cancelled), page, 1));
-            var filter = new AdminAuditFilter(null, "auction", "AUCTION_CANCELLED", "AUCTION",
-                    ID.toString(), null, null, null);
-            var latest = PageQuery.of(0, 1);
-            AdminAuditRecord record = mock();
-            when(record.detailJson()).thenReturn(JsonNodeFactory.instance.objectNode()
-                    .put("version", 8).put("refundedCount", 3));
-            when(audit.search(filter, latest)).thenReturn(new PageResult<>(List.of(record), latest, 1));
-
             assertThat(chat.send("/auctions CANCELLED")).contains("出价人数 3", "5 笔");
-            verify(record, never()).reason();
-            verify(record, never()).actorUserId();
-            verify(record, never()).actorRoles();
+            verifyNoInteractions(audit);
         }
 
         @Test
         @DisplayName("已交割多笔场次不会把出价笔数或剩余持仓冒充历史人数")
-        void reportsUnknownHistoricCount() {
+        void reportsHistoricCount() {
             var page = PageQuery.of(0, 5);
-            var closed = new AuctionBrief(ID, "春季场", "SETTLED", 8, 600L, 5, NOW.minusSeconds(600), NOW);
+            var closed = new AuctionBrief(ID, "春季场", "SETTLED", 8, 600L, 5, 3, NOW.minusSeconds(600), NOW);
             when(auctions.listAuctions(null, page)).thenReturn(new PageResult<>(List.of(closed), page, 1));
 
-            assertThat(chat.send("/auctions")).contains("历史人数未提供", "5 笔");
+            assertThat(chat.send("/auctions")).contains("出价人数 3", "5 笔");
             verify(auctions, never()).auctionDetail(any());
             verifyNoInteractions(audit);
         }

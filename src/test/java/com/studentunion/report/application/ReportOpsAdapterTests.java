@@ -143,7 +143,8 @@ class ReportOpsAdapterTests {
             ReportReviewSnapshot snapshot = port.reviewDetail(REVIEWER, CITY, REPORT);
 
             assertThat(snapshot).isEqualTo(new ReportReviewSnapshot(
-                    REPORT, LISTING, "A1", "示例", prefix, 1, true, false, "PENDING_REVIEW", "PENDING", false, 3L));
+                    REPORT, LISTING, "A1", "示例", prefix, 1, true, false, "PENDING_REVIEW", "PENDING", false,
+                    Instant.EPOCH, 3L));
         }
 
         @ParameterizedTest

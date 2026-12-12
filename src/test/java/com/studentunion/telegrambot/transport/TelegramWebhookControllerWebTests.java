@@ -81,7 +81,8 @@ class TelegramWebhookControllerWebTests {
     }
 
     @Nested
-    @TestPropertySource(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.webhook.secret-token="})
+    @TestPropertySource(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.bot-token=test",
+            "app.telegram-bot.webhook.secret-token="})
     @DisplayName("未配置 Webhook 密钥")
     class Unconfigured {
         @Test
@@ -151,6 +152,15 @@ class TelegramWebhookControllerWebTests {
             expectProblem(mvc, post(TELEGRAM_WEBHOOK).header(HEADER, SECRET).content("{"),
                     HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED);
 
+            verifyNoInteractions(dispatcher);
+        }
+
+        @Test
+        @DisplayName("已认证的 JSON 超过容量上限时按 413 返回，分发器不接收部分更新")
+        void limitsJsonSize() throws Exception {
+            expectProblem(mvc, post(TELEGRAM_WEBHOOK).header(HEADER, SECRET)
+                    .contentType(MediaType.APPLICATION_JSON).content(new byte[TelegramWebhookController.MAX_BYTES + 1]),
+                    HttpStatus.CONTENT_TOO_LARGE, ErrorCode.CONTENT_TOO_LARGE);
             verifyNoInteractions(dispatcher);
         }
 

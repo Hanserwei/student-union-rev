@@ -1,5 +1,6 @@
 package com.studentunion.report.api;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -16,6 +17,7 @@ import java.util.UUID;
  * @param reviewStatus 审核结论编码，取 PENDING_REVIEW、APPROVED 或 REJECTED
  * @param complianceStatus 当前合规结论编码，撤销后为 REVOKED
  * @param pinned 当前是否在所属档案的公开列表置顶
+ * @param createdAt 报告初次提交的 UTC 时间，读取详情时一并返回
  * @param version 本次读取的报告版本，提交决策时须原样回传
  */
 public record ReportReviewSnapshot(
@@ -30,4 +32,5 @@ public record ReportReviewSnapshot(
         String reviewStatus,
         String complianceStatus,
         boolean pinned,
+        Instant createdAt,
         long version) {}

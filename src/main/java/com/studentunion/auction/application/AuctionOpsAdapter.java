@@ -1,11 +1,14 @@
 package com.studentunion.auction.application;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.auction.api.AuctionBrief;
 import com.studentunion.auction.api.AuctionCancellationSnapshot;
@@ -22,6 +25,7 @@ import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.auction.infrastructure.AdminAuctionReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
@@ -52,9 +56,13 @@ class AuctionOpsAdapter implements AuctionOpsPort {
     /** {@inheritDoc} */
     @Override
     @PreAuthorize(ADMIN_ONLY)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<AuctionBrief> listAuctions(@Nullable String status, PageQuery page) {
         PageResult<AdminAuctionSummary> result = reader.list(parseStatus(status), null, null, page);
-        List<AuctionBrief> items = result.items().stream().map(AuctionOpsAdapter::brief).toList();
+        Map<UUID, Long> counts = reader
+                .bidderCounts(result.items().stream().map(AdminAuctionSummary::auctionId).toList());
+        List<AuctionBrief> items = result.items().stream()
+                .map(row -> brief(row, counts.getOrDefault(row.auctionId(), 0L))).toList();
         return new PageResult<>(items, result.query(), result.totalElements());
     }
 
@@ -111,7 +119,7 @@ class AuctionOpsAdapter implements AuctionOpsPort {
     }
 
     private static void requireReason(String reason) {
-        if (reason.isBlank() || reason.codePointCount(0, reason.length()) > 500) {
+        if (!OperationReason.valid(reason)) {
             throw new BusinessException("竞拍操作原因须为 1 至 500 个字符且不能全为空白");
         }
     }
@@ -124,9 +132,9 @@ class AuctionOpsAdapter implements AuctionOpsPort {
         }
     }
 
-    private static AuctionBrief brief(AdminAuctionSummary row) {
+    private static AuctionBrief brief(AdminAuctionSummary row, long bidderCount) {
         return new AuctionBrief(row.auctionId(), row.title(), row.status().name(), row.version(),
-                row.highestBidAmount(), row.bidCount(), row.startsAt(), row.effectiveEndsAt());
+                row.highestBidAmount(), row.bidCount(), bidderCount, row.startsAt(), row.effectiveEndsAt());
     }
 
     private static AuctionChangeSnapshot change(AuctionChangeReceipt receipt) {

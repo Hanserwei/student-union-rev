@@ -1,11 +1,13 @@
 package com.studentunion.telegrambot.state;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
-/** 按用户和 UTC 自然日累计群发言。调用方负责选择可计数消息并处理重复投递。 */
+/** 按用户和 UTC 自然日累计群发言。外部消息通过 collect 持久去重，原始计数仅用于受控快照验证。 */
 public interface BotSpeechCounterStore {
     /** 按采集方提供的计数时刻归日，原子增加一条，乱序写入不会倒退最后计数时刻。 */
     void increment(long telegramUserId, Instant sentAt);
@@ -18,4 +20,16 @@ public interface BotSpeechCounterStore {
 
     /** 只确认已成功同步的这份快照。迟到的确认不会覆盖新进度，也不会吞掉在途新增消息。 */
     void markSynced(BotSpeechCounter snapshot);
+
+    /** 按群内消息号持久认领并累计，同一投递跨实例、跨日也只计一次。 */
+    void collect(GroupSpeechMessage message);
+
+    /** 读取指定日期尚未同步的首批计数，按用户标识续读。 */
+    List<BotSpeechCounter> pendingDay(LocalDate day, long afterUser, int limit);
+
+    /** 返回尚未跟随榜单一起归档的统计日。 */
+    Set<LocalDate> openDays(LocalDate before);
+
+    /** 只在日结事务中归档整日计数，未绑定等跳过项保留真实确认数。 */
+    void finishDay(LocalDate day);
 }

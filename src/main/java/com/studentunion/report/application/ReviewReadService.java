@@ -74,6 +74,7 @@ public class ReviewReadService {
     }
 
     /** 读取指定报告的原文与尚未过期的凭证元数据，并写入访问审计。 */
+    @Transactional(isolation = Isolation.REPEATABLE_READ, noRollbackFor = ResourceNotFoundException.class)
     public ReviewReportDetail detail(UUID id, CityCode city, CurrentUser actor) {
         Report report = requireReport(id, city, actor);
         ListingIdentitySummary listing = Objects.requireNonNull(

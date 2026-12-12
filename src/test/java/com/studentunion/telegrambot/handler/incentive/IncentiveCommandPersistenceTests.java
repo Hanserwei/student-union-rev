@@ -5,6 +5,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -47,8 +53,11 @@ import com.studentunion.telegrambot.state.BotCallbackStore;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -61,7 +70,7 @@ class IncentiveCommandPersistenceTests {
     private static final TelegramUser SENDER = new TelegramUser(5001, false, null);
     private static final TelegramChat PRIVATE = new TelegramChat(SENDER.id(), "private");
     private static final String REASON = "核对差额";
-    private static final UUID MEMBER = UUID.randomUUID();
+    private final UUID memberId = UUID.randomUUID();
 
     @Container
     @ServiceConnection
@@ -97,21 +106,64 @@ class IncentiveCommandPersistenceTests {
                 """).params(data.substring(BotCallbackStore.PREFIX.length()), admin.userId())
                 .query(String.class).single();
         assertThat(key).isNotBlank();
-        security.run(admin, () -> assertThat(incentives.accountSnapshot(MEMBER).availablePoints()).isZero());
+        security.run(admin, () -> assertThat(incentives.accountSnapshot(memberId).availablePoints()).isZero());
 
         dispatcher.dispatch(click(3, data));
         dispatcher.dispatch(click(4, data));
 
         verify(api).editMessageText(any(), any());
         security.run(admin, () -> {
-            IncentiveAccountSnapshot posted = incentives.accountSnapshot(MEMBER);
+            IncentiveAccountSnapshot posted = incentives.accountSnapshot(memberId);
             assertThat(posted.availablePoints()).isEqualTo(25);
             assertThat(posted.recentPointsEntries()).hasSize(1);
             var retry = new AccountAdjustmentCommand("POINTS", "CREDIT", 25, key, REASON);
-            ManualAdjustmentSnapshot receipt = incentives.adjustAccount(MEMBER, retry, admin.actor());
+            ManualAdjustmentSnapshot receipt = incentives.adjustAccount(memberId, retry, admin.actor());
             assertThat(receipt.ledgerEntryId()).isEqualTo(posted.recentPointsEntries().getFirst().id());
-            assertThat(incentives.accountSnapshot(MEMBER)).isEqualTo(posted);
+            assertThat(incentives.accountSnapshot(memberId)).isEqualTo(posted);
         });
+    }
+
+    @Test
+    @DisplayName("账本查询暂时失败后原始更新可重试，最终只有一条新分录")
+    void retriesRolledBackAdjustment() {
+        stubAdminAndMember();
+        dispatcher.dispatch(message(19, "/adjust autumn points + 25"));
+        dispatcher.dispatch(message(20, REASON));
+        String data = confirmationData();
+        when(profiles.accountExists(memberId)).thenThrow(new TransientDataAccessResourceException("临时失败"))
+                .thenReturn(true);
+        int before = entries();
+
+        assertThatThrownBy(() -> dispatcher.dispatch(click(21, data)))
+                .isInstanceOf(TransientDataAccessResourceException.class);
+        dispatcher.dispatch(click(21, data));
+        dispatcher.dispatch(click(22, data));
+
+        assertThat(entries()).isEqualTo(before + 1);
+        verify(api).editMessageText(any(), any());
+    }
+
+    @Test
+    @DisplayName("提示仍在发送时取消对话，旧调用返回后不能恢复步骤")
+    void cancelsDuringPrompt() throws Exception {
+        stubAdminAndMember();
+        var sent = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        doAnswer(_ -> {
+            sent.countDown();
+            resume.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(api).sendMessage(eq(SENDER.id()), contains("请回复"));
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> task = executor.submit(() -> dispatcher.dispatch(message(45, "/adjust autumn points + 25")));
+            assertThat(sent.await(5, TimeUnit.SECONDS)).isTrue();
+            dispatcher.dispatch(message(46, "/cancel"));
+            resume.countDown();
+            task.get();
+
+            assertThat(jdbc.sql("SELECT count(*) FROM telegram_bot_conversation WHERE telegram_user_id = ?")
+                    .param(SENDER.id()).query(Integer.class).single()).isZero();
+        }
     }
 
     /** 身份端口返回固定账号，分发、状态存储、激励账本与审计走真实 Spring Bean。 */
@@ -120,8 +172,8 @@ class IncentiveCommandPersistenceTests {
         var actor = new CurrentUser(id.toString(), Set.of(ActorRole.MEMBER, ActorRole.ADMIN));
         var admin = new TelegramOperator(id, "admin", "管理员", actor, SENDER.id());
         when(operators.findActiveOperator(SENDER.id())).thenReturn(Optional.of(admin));
-        when(profiles.accountExists(MEMBER)).thenReturn(true);
-        var member = new IdentityUserBrief(MEMBER, "autumn", "小秋", "ACTIVE", Set.of(ActorRole.MEMBER), true, 1);
+        when(profiles.accountExists(memberId)).thenReturn(true);
+        var member = new IdentityUserBrief(memberId, "autumn", "小秋", "ACTIVE", Set.of(ActorRole.MEMBER), true, 1);
         var filter = new IdentityUserFilter(member.username(), null, null);
         when(identity.searchUsers(eq(filter), any(PageQuery.class)))
                 .thenAnswer(invocation -> new PageResult<>(List.of(member), invocation.getArgument(1), 1));
@@ -143,5 +195,10 @@ class IncentiveCommandPersistenceTests {
     private static TelegramUpdate click(long id, String data) {
         var original = new TelegramMessage(12, PRIVATE, new TelegramUser(71, true, null), 100, "确认");
         return new TelegramUpdate(id, null, new TelegramCallbackQuery("q" + id, SENDER, original, data));
+    }
+
+    private int entries() {
+        return jdbc.sql("SELECT count(*) FROM points_ledger WHERE user_id = ?").param(memberId).query(Integer.class)
+                .single();
     }
 }

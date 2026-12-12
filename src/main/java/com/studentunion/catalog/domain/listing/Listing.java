@@ -19,6 +19,7 @@ import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
 
 import com.studentunion.catalog.AvailabilityStatus;
+import com.studentunion.catalog.ListingPendingReviewEvent;
 import com.studentunion.catalog.domain.CatalogPath;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.profile.ListingContact;
@@ -33,11 +34,11 @@ import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
-import com.studentunion.shared.jdbc.AuditedAggregate;
+import com.studentunion.shared.jdbc.EventfulAggregate;
 
 /** 人物档案是资料、报价、联系方式、媒体及审核结论的并发边界。公开资料变更后必须重新核验。 */
 @Table("listing")
-public final class Listing extends AuditedAggregate {
+public final class Listing extends EventfulAggregate {
 
     /** 同次原子删除可解除关联的会员实拍数量上限。 */
     public static final int MAX_REAL_SHOT_DELETIONS = 50;
@@ -82,6 +83,14 @@ public final class Listing extends AuditedAggregate {
     /** 建立待核验草稿。首次保存使用预分配标识和空乐观锁版本。 */
     public static Listing draft(CityCode city, String displayCode, DistrictId district, ListingProfile profile) {
         return new Listing(UUID.randomUUID(), city, displayCode, district, profile);
+    }
+
+    /** 首次入队或从已核验、已撤销重新入队时，记录本次修订后的编号与花名。 */
+    public void recordReviewTransition(@Nullable ComplianceStatus previous, Instant now) {
+        if (previous != ComplianceStatus.PENDING && complianceStatus == ComplianceStatus.PENDING) {
+            registerEvent(new ListingPendingReviewEvent(UUID.randomUUID(), id, cityCode, displayCode,
+                    profile.stageName(), now));
+        }
     }
 
     /** 仅变更营业状态，已通过审核的资料、授权与发布状态可继续使用。 */

@@ -1,6 +1,5 @@
-package com.studentunion.incentive.application;
+package com.studentunion.incentive.application.operations;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -36,27 +35,26 @@ import com.studentunion.incentive.domain.adjustment.ManualAdjustment;
 import com.studentunion.incentive.infrastructure.operations.IncentiveStatsReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ForbiddenException;
 
-/** 核账与日榜操作需要管理员身份。后台巡检和可信采集不依赖交互式操作员上下文。 */
+/** 核账与日榜操作需要管理员身份。后台巡检不依赖交互式操作员上下文。 */
 @Service
 class IncentiveOpsAdapter implements IncentiveOpsPort {
     private static final String ADMIN_ONLY = "hasRole(T(com.studentunion.shared.domain.ActorRole).ADMIN.roleName())";
     private static final PageQuery RECENT_POINTS = PageQuery.of(0, 5);
 
     private final IncentiveStatsReader statsReader;
-    private final IncentiveSyncService sync;
     private final AdminAccountQueries accounts;
     private final ManualAdjustmentService adjustments;
     private final RankingAdminService rankings;
 
-    IncentiveOpsAdapter(IncentiveStatsReader statsReader, IncentiveSyncService sync, AdminAccountQueries accounts,
+    IncentiveOpsAdapter(IncentiveStatsReader statsReader, AdminAccountQueries accounts,
             ManualAdjustmentService adjustments, RankingAdminService rankings) {
         this.statsReader = statsReader;
-        this.sync = sync;
         this.accounts = accounts;
         this.adjustments = adjustments;
         this.rankings = rankings;
@@ -70,12 +68,6 @@ class IncentiveOpsAdapter implements IncentiveOpsPort {
                 stats.totalFrozenPoints(),
                 stats.activeActivities(), stats.enabledTasks(), stats.unsettledSpeechDays(),
                 stats.latestSettledSpeechDate());
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public void syncSpeechSample(long telegramUserId, LocalDate statDate, int messageCount, Instant sampledAt) {
-        sync.speech(telegramUserId, statDate, messageCount, sampledAt);
     }
 
     /**
@@ -129,7 +121,7 @@ class IncentiveOpsAdapter implements IncentiveOpsPort {
     @Override
     @PreAuthorize(ADMIN_ONLY)
     public RankingSettlementSnapshot settleRankingDay(LocalDate statDate, String reason) {
-        if (reason.isBlank() || reason.codePointCount(0, reason.length()) > 500) {
+        if (!OperationReason.valid(reason)) {
             throw new BusinessException("补结原因须为 1 至 500 个字符且不能全为空白");
         }
         return settlement(rankings.settle(statDate, reason));

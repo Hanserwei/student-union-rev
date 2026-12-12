@@ -35,6 +35,7 @@ import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotInteraction;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
@@ -81,6 +82,7 @@ public final class AdminCommandChat {
 
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("operators", lookup);
+        beans.registerSingleton("interaction", (BotInteraction) (_, _, action) -> action.get());
         beans.registerSingleton("security", new BotSecurityContextRunner());
         beans.registerSingleton("telegram", api);
         beans.registerSingleton("conversations", conversations);
@@ -88,7 +90,7 @@ public final class AdminCommandChat {
         beans.registerSingleton("clock", Clock.fixed(NOW, ZoneOffset.UTC));
         beans.registerSingleton("settings", properties(Map.of(
                 "app.telegram-bot.console-base-url", "https://console.example.org",
-                "app.telegram-bot.enabled", "true",
+                "app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", "test",
                 "app.telegram-bot.speech.enabled", "true",
                 "app.telegram-bot.speech.group-ids", "-333")));
         for (Object port : ports) {

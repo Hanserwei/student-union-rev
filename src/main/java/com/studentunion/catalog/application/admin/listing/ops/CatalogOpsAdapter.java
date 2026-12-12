@@ -1,6 +1,7 @@
 package com.studentunion.catalog.application.admin.listing.ops;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -29,10 +30,12 @@ import com.studentunion.catalog.domain.listing.ComplianceStatus;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ForbiddenException;
+import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.CurrentUserResolver;
 
 /** 跨模块调用不经过管理路由，须在入口校验管理员角色。审核分城、对象归属、版本和审计仍由原用例处理。 */
@@ -114,6 +117,21 @@ class CatalogOpsAdapter implements CatalogOpsPort {
     }
 
     @Override
+    public Optional<CatalogListingBrief> pendingListing(CurrentUser actor, CityCode city, UUID id) {
+        try {
+            AdminListingDetail detail = reviews.detail(actor, city, id);
+            if (detail.complianceStatus() != ComplianceStatus.PENDING) {
+                return Optional.empty();
+            }
+            return Optional.of(new CatalogListingBrief(detail.id(), detail.cityCode(), detail.displayCode(),
+                    detail.stageName(), detail.availabilityStatus(), detail.publishStatus().name(),
+                    detail.complianceStatus().name(), detail.version()));
+        } catch (ResourceNotFoundException missing) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public CatalogListingChange revokeListingVerification(CurrentUser actor, CityCode city, UUID listingId,
             long expectedVersion, String reason) {
         requireReason(reason);
@@ -162,8 +180,8 @@ class CatalogOpsAdapter implements CatalogOpsPort {
     }
 
     private static void requireReason(String reason) {
-        if (reason.isBlank()) {
-            throw new BusinessException("下架或撤销核验须填写原因");
+        if (!OperationReason.valid(reason)) {
+            throw new BusinessException("下架或撤销核验须填写 1 至 500 字非空白原因");
         }
     }
 }

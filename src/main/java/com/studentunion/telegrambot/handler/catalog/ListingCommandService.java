@@ -25,6 +25,7 @@ import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotCommitActions;
 
 /** 档案选择与状态变更。模糊搜索只供浏览，写入须锁定所属城市、稳定标识与操作者看到的版本。 */
 @Component
@@ -147,6 +148,7 @@ final class ListingCommandService {
         } catch (ConflictException | OptimisticLockingFailureException stale) {
             return replies.conflict(operator, target.detail());
         }
+        BotCommitActions.recordWrite(target.id(), result.version());
         String receipt = "%s · %s（版本号：%d）".formatted(target.label(), outcome, result.version());
         return CatalogReplies.withButton(receipt, replies.button(operator, "刷新详情", target.detail()));
     }

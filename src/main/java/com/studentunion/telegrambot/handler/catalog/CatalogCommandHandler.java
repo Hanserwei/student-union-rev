@@ -16,6 +16,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
@@ -74,7 +75,7 @@ final class CatalogCommandHandler implements BotCommandHandler {
             case "collections" -> collections.firstPage(operator, context.arguments());
             default -> throw new BusinessException("无法识别车库指令");
         };
-        api.sendMessage(operator.telegramUserId(), result);
+        BotReplies.send(api, operator.telegramUserId(), result);
     }
 
     /** 只使用服务端动作中的目标与原始版本，忽略 Telegram 原消息中的业务文本。 */
@@ -103,7 +104,7 @@ final class CatalogCommandHandler implements BotCommandHandler {
             case CollectionPage.TOGGLE -> collections.toggle(operator, payload, version(action));
             default -> throw new BusinessException("车库按钮已失效，请重新查询");
         };
-        api.sendMessage(operator.telegramUserId(), result);
+        BotReplies.send(api, operator.telegramUserId(), result);
     }
 
     /** 理由只用于签发确认卡，误发的普通文本不能直接改变档案状态。 */
@@ -116,7 +117,7 @@ final class CatalogCommandHandler implements BotCommandHandler {
         }
         String reason = context.message().text();
         if (reason == null || OperatorText.invalidReason(reason)) {
-            api.sendMessage(operator.telegramUserId(), REASON_HINT);
+            BotReplies.send(api, operator.telegramUserId(), REASON_HINT);
             return;
         }
 
@@ -124,19 +125,19 @@ final class CatalogCommandHandler implements BotCommandHandler {
         TelegramText confirmation = listings.confirmUnpublish(operator, ListingTarget.from(payload),
                 payload.required(VERSION).longValue(), reason.strip());
         conversations.clear(operator);
-        api.sendMessage(operator.telegramUserId(), confirmation);
+        BotReplies.send(api, operator.telegramUserId(), confirmation);
     }
 
     /** 按钮可以在其他步骤期间被点击，不能让新的目标覆盖正在等待输入的操作。 */
     private void beginUnpublish(TelegramOperator operator, ListingTarget target, long expectedVersion) {
         if (conversations.findActive(operator).isPresent()) {
-            api.sendMessage(operator.telegramUserId(), "已有未完成的对话，请先完成或用 /cancel 取消，再重新选择档案。");
+            BotReplies.send(api, operator.telegramUserId(), "已有未完成的对话，请先完成或用 /cancel 取消，再重新选择档案。");
             return;
         }
         conversations.save(operator, new BotConversation(REASON_STEP, target.payload().put(VERSION, expectedVersion)));
         try {
             String prompt = "下架档案 " + target.label() + "（版本 " + expectedVersion + "）\n" + REASON_HINT;
-            api.sendMessage(operator.telegramUserId(), CatalogReplies.text(prompt));
+            BotReplies.send(api, operator.telegramUserId(), CatalogReplies.text(prompt));
         } catch (TelegramApiException failure) {
             // 分发器会确认发送失败的更新，不能遗留一个操作者可能从未看见的待输入步骤。
             conversations.clear(operator);
@@ -148,7 +149,7 @@ final class CatalogCommandHandler implements BotCommandHandler {
         if (operator.actor().hasRole(ActorRole.ADMIN)) {
             return true;
         }
-        api.sendMessage(operator.telegramUserId(), "无权限操作车库档案或专区，仅限管理员。");
+        BotReplies.send(api, operator.telegramUserId(), "无权限操作车库档案或专区，仅限管理员。");
         return false;
     }
 

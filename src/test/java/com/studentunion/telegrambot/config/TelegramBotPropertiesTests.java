@@ -53,4 +53,12 @@ class TelegramBotPropertiesTests {
         assertThatThrownBy(() -> properties(Map.of("app.telegram-bot.api-base-url", base)))
                 .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"webhook", "polling"})
+    @DisplayName("启用任一交互入口都必须提供出站凭据")
+    void requiresOutboundToken(String mode) {
+        assertThatThrownBy(() -> properties(Map.of("app.telegram-bot.enabled", "true", "app.telegram-bot.mode", mode)))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+    }
 }

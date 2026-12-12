@@ -26,6 +26,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.BotReplies;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
@@ -78,7 +79,7 @@ final class AuctionCommandHandler implements BotCommandHandler {
             case "auction" -> cards.detail(operator, auctionId(context.arguments()));
             default -> throw new BusinessException("请使用 /auctions 或 /auction 场次ID");
         };
-        api.sendMessage(operator.telegramUserId(), response);
+        BotReplies.send(api, operator.telegramUserId(), response);
     }
 
     /**
@@ -91,16 +92,16 @@ final class AuctionCommandHandler implements BotCommandHandler {
         BotCallbackAction action = context.action();
         JsonNode payload = action.payload();
         switch (action.actionType()) {
-            case AuctionCards.PAGE -> api.editMessageText(context.message(), cards.page(operator,
+            case AuctionCards.PAGE -> BotReplies.edit(api, context.message(), cards.page(operator,
                     payload.path("status").stringValueOpt().orElse(null), payload.path("page").intValue()));
-            case AuctionCards.DETAIL -> api.sendMessage(operator.telegramUserId(),
+            case AuctionCards.DETAIL -> BotReplies.send(api, operator.telegramUserId(),
                     cards.detail(operator, target(payload)));
             case AuctionCards.PREPARE -> prepare(operator, action);
             case AuctionCards.CONFIRM -> {
                 try {
                     execute(operator, action);
                 } catch (ConflictException | OptimisticLockingFailureException conflict) {
-                    api.editMessageText(context.message(), cards.conflict(operator, target(payload)));
+                    BotReplies.edit(api, context.message(), cards.conflict(operator, target(payload)));
                 }
             }
             default -> throw new ConflictException("竞拍按钮已失效");
@@ -115,7 +116,7 @@ final class AuctionCommandHandler implements BotCommandHandler {
         AuctionOperation operation = AuctionOperation.valueOf(payload.required("operation").asString());
         String reason = context.message().text();
         if (reason == null || OperatorText.invalidReason(reason)) {
-            api.sendMessage(operator.telegramUserId(), reasonHint(operation));
+            BotReplies.send(api, operator.telegramUserId(), reasonHint(operation));
             return;
         }
 
@@ -123,9 +124,10 @@ final class AuctionCommandHandler implements BotCommandHandler {
         UUID id = target(payload);
         try {
             AuctionDetailSnapshot detail = checkedDetail(id, payload.path("expectedVersion").longValue(-1));
-            api.sendMessage(operator.telegramUserId(), cards.confirmation(operator, detail, operation, reason.strip()));
+            BotReplies.send(api, operator.telegramUserId(),
+                    cards.confirmation(operator, detail, operation, reason.strip()));
         } catch (ConflictException conflict) {
-            api.sendMessage(operator.telegramUserId(), cards.conflict(operator, id));
+            BotReplies.send(api, operator.telegramUserId(), cards.conflict(operator, id));
         }
     }
 
@@ -138,7 +140,7 @@ final class AuctionCommandHandler implements BotCommandHandler {
         AuctionOperation operation = operation(action);
         ObjectNode payload = JsonNodeFactory.instance.objectNode().put("auctionId", id.toString())
                 .put("operation", operation.name()).put("expectedVersion", expectedVersion(action));
-        api.sendMessage(operator.telegramUserId(), operation.label() + " · " + id + "\n" + reasonHint(operation));
+        BotReplies.send(api, operator.telegramUserId(), operation.label() + " · " + id + "\n" + reasonHint(operation));
         conversations.save(operator, new BotConversation(REASON, payload));
     }
 
@@ -161,7 +163,7 @@ final class AuctionCommandHandler implements BotCommandHandler {
                         result.refundedCount(), result.refundedPointsTotal());
             }
         };
-        api.sendMessage(operator.telegramUserId(), receipt);
+        BotReplies.send(api, operator.telegramUserId(), receipt);
     }
 
     private AuctionDetailSnapshot checkedDetail(UUID id, long expectedVersion) {

@@ -10,14 +10,16 @@ import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.Table;
 
+import com.studentunion.auction.AuctionActivatedEvent;
+import com.studentunion.auction.AuctionSettledEvent;
 import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
-import com.studentunion.shared.jdbc.AuditedAggregate;
+import com.studentunion.shared.jdbc.EventfulAggregate;
 
 /** 场次是串行化出价与结算的聚合根；时间区间左闭右开，所有判断使用取得行锁后的时刻。 */
 @Table("auction_session")
-public final class AuctionSession extends AuditedAggregate {
+public final class AuctionSession extends EventfulAggregate {
     @Id
     private final UUID id;
     private String title;
@@ -85,6 +87,8 @@ public final class AuctionSession extends AuditedAggregate {
             throw new ConflictException("只有尚未到期的待上架场次可激活");
         }
         status = AuctionStatus.ACTIVE;
+        registerEvent(
+                new AuctionActivatedEvent(UUID.randomUUID(), id, title, rules.startingPrice(), effectiveEndsAt, now));
     }
 
     /**
@@ -191,7 +195,14 @@ public final class AuctionSession extends AuditedAggregate {
         }
         status = AuctionStatus.SETTLED;
         settledAt = now;
+        registerEvent(new AuctionSettledEvent(UUID.randomUUID(), id, title, highestBidderUserId(),
+                winningAmount(), now));
         return true;
+    }
+
+    /** 实际交割应核销的最高出价，空场为零。 */
+    public long winningAmount() {
+        return Objects.requireNonNullElse(highestBidAmount, 0L);
     }
 
     /** 返回场次稳定标识。 */

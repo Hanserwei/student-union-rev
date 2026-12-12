@@ -20,6 +20,7 @@ import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotInteraction;
 
 /** 共享的更新入口。群聊与私聊在读取任何管理状态前隔离，处理器注册表在构造完成后只读。 */
 @Component
@@ -36,14 +37,17 @@ public final class TelegramUpdateDispatcher {
     private final BotOperatorExecutor operators;
     private final BotConversationStore conversations;
     private final BotCallbackStore tokens;
+    private final BotInteraction interactions;
 
     /** @throws IllegalStateException 重复注册、占用保留命令或声明非法路由 */
     TelegramUpdateDispatcher(List<BotCommandHandler> handlers, List<BotGroupMessageListener> listeners,
-            BotOperatorExecutor operators, BotConversationStore conversations, BotCallbackStore tokens) {
+            BotOperatorExecutor operators, BotConversationStore conversations, BotCallbackStore tokens,
+            BotInteraction interactions) {
         this.listeners = List.copyOf(listeners);
         this.operators = operators;
         this.conversations = conversations;
         this.tokens = tokens;
+        this.interactions = interactions;
         for (BotCommandHandler handler : handlers) {
             handler.commands().forEach(name -> register(commands, commandName(name), handler));
             handler.callbackActions().forEach(name -> register(callbacks, name, handler));
@@ -54,13 +58,13 @@ public final class TelegramUpdateDispatcher {
     /** 同步分发一条更新。忽略频道、内联及其他不支持的类型，运行时故障交由传输层决定重试。 */
     public void dispatch(TelegramUpdate update) {
         if (update.message() != null) {
-            dispatchMessage(update.message());
+            dispatchMessage(update, update.message());
         } else if (update.callbackQuery() != null) {
-            dispatchCallback(update.callbackQuery());
+            dispatchCallback(update, update.callbackQuery());
         }
     }
 
-    private void dispatchMessage(TelegramMessage message) {
+    private void dispatchMessage(TelegramUpdate update, TelegramMessage message) {
         if (message.chat().group()) {
             // 群聊绝不进入命令解析器，也不把管理指令作为普通发言计数。
             if (message.text() == null || !message.text().stripLeading().startsWith("/")) {
@@ -70,7 +74,8 @@ public final class TelegramUpdateDispatcher {
         }
         TelegramUser sender = message.from();
         if (sender != null && message.chat().privateWith(sender)) {
-            operators.execute(sender.id(), null, operator -> routeInput(operator, message));
+            operators.execute(sender.id(), null,
+                    operator -> interactions.handle(operator, update, () -> routeInput(operator, message)));
         }
     }
 
@@ -105,12 +110,12 @@ public final class TelegramUpdateDispatcher {
     }
 
     /** 只接受本人私聊按钮。先核验最新权限，再用归属、时效和消费状态一次性认领。 */
-    private void dispatchCallback(TelegramCallbackQuery query) {
+    private void dispatchCallback(TelegramUpdate update, TelegramCallbackQuery query) {
         TelegramMessage message = query.message();
         if (message == null || !message.chat().privateWith(query.from())) {
             return;
         }
-        operators.execute(query.from().id(), query, operator -> {
+        operators.execute(query.from().id(), query, operator -> interactions.handle(operator, update, () -> {
             String data = query.data();
             if (data == null || !data.startsWith(BotCallbackStore.PREFIX)) {
                 return INVALID_BUTTON;
@@ -126,7 +131,7 @@ public final class TelegramUpdateDispatcher {
             }
             handler.handleCallback(new BotCallbackContext(operator, query, message, action.orElseThrow()));
             return null;
-        });
+        }));
     }
 
     private static String commandName(String name) {

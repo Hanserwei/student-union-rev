@@ -1,5 +1,6 @@
 package com.studentunion.telegrambot.handler.content;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +47,7 @@ class ContentCommandReportPinTests extends ContentCommandFixture {
     @DisplayName("审核或合规任一状态不满足时不签发置顶按钮")
     void requiresApprovalAndCompliance(String review, String compliance) {
         var detail = new ReportReviewSnapshot(ID, UUID.randomUUID(), "A12", "花名", "正文", 0,
-                false, false, review, compliance, false, 11);
+                false, false, review, compliance, false, Instant.EPOCH, 11);
         when(queries.report(operator.actor(), ID)).thenReturn(new ReviewReport(CD, detail));
 
         TelegramText prompt = command("/report_pin " + ID);
@@ -73,7 +74,7 @@ class ContentCommandReportPinTests extends ContentCommandFixture {
         when(queries.report(operator.actor(), ID)).thenReturn(compliant(false));
         when(reports.pinReport(ID, true, 11, "cd", operator.actor())).thenThrow(new ConflictException("报告已变更"));
         var revoked = new ReportReviewSnapshot(ID, UUID.randomUUID(), "A12", "花名", "正文", 0,
-                true, false, "APPROVED", "REVOKED", false, 12);
+                true, false, "APPROVED", "REVOKED", false, Instant.EPOCH, 12);
         when(queries.report(operator.actor(), CD, ID)).thenReturn(new ReviewReport(CD, revoked));
 
         command("/report_pin " + ID);
@@ -86,6 +87,6 @@ class ContentCommandReportPinTests extends ContentCommandFixture {
 
     private static ReviewReport compliant(boolean pinned) {
         return new ReviewReport(CD, new ReportReviewSnapshot(ID, UUID.randomUUID(), "A12", "花名", "正文", 0,
-                true, false, "APPROVED", "VERIFIED", pinned, 11));
+                true, false, "APPROVED", "VERIFIED", pinned, Instant.EPOCH, 11));
     }
 }

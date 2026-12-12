@@ -1,6 +1,5 @@
 package com.studentunion.telegrambot.handler.review;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -12,8 +11,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.studentunion.catalog.AvailabilityStatus;
 import com.studentunion.catalog.PublishedListingRef;
 import com.studentunion.shared.domain.CityCode;
-import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
@@ -98,8 +95,7 @@ class ReviewCommandPublishedListingTests extends ReviewCommandFixture {
     @Test
     @DisplayName("待核验队列和公开引用均无法确认目标时仅引导前往 Web")
     void offersNoActionOnMissingVersionOrStatus() {
-        PageQuery query = PageQuery.of(0, PageQuery.MAX_SIZE);
-        when(catalog.reviewQueue(operator.actor(), CD, query)).thenReturn(new PageResult<>(List.of(), query, 0));
+        when(catalog.pendingListing(operator.actor(), CD, LISTING)).thenReturn(Optional.empty());
 
         TelegramText result = command("/listing_review " + LISTING);
 

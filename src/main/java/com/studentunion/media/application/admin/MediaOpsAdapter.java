@@ -18,6 +18,7 @@ import com.studentunion.media.infrastructure.admin.MediaOpsReader;
 import com.studentunion.media.infrastructure.admin.MediaOpsStatsReader;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
@@ -77,7 +78,7 @@ class MediaOpsAdapter implements MediaOpsPort {
         if (!actor.equals(actors.resolve())) {
             throw new ForbiddenException("运维操作者与当前管理员不符");
         }
-        if (reason.isBlank() || reason.length() > 500) {
+        if (!OperationReason.valid(reason)) {
             throw new BusinessException("运维原因须为 1 至 500 个字符且不能全为空白");
         }
     }

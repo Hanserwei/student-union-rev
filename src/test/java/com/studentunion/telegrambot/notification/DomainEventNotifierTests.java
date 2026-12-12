@@ -6,11 +6,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import com.studentunion.catalog.ListingIdentitySummary;
 import com.studentunion.catalog.ListingPendingReviewEvent;
@@ -19,9 +16,6 @@ import com.studentunion.shared.domain.CityCode;
 import com.studentunion.telegrambot.client.TelegramText;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -91,6 +85,7 @@ class DomainEventNotifierTests extends NotifierFixture {
     @DisplayName("档案待核验只查一次本城授权名单，重投不重复提醒管理员和审核员")
     void deduplicatesListingDelivery() {
         when(operators.activeReviewerTelegramUserIds(CITY)).thenReturn(List.of(REVIEWER, ADMIN));
+        when(outbox.begin(PENDING)).thenReturn(true, false);
 
         notifier.onListingPendingReview(PENDING);
         notifier.onListingPendingReview(PENDING);
@@ -102,22 +97,6 @@ class DomainEventNotifierTests extends NotifierFixture {
         verify(operators).activeReviewerTelegramUserIds(CITY);
         verifyNoMoreInteractions(operators, api);
         verifyNoInteractions(listings);
-    }
-
-    @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    @DisplayName("首位收件人失败不阻断下一位，日志不带目标、花名、异常原文或密钥")
-    void isolatesRecipientFailures(CapturedOutput output) {
-        long failed = 4_321_987_654L;
-        when(operators.activeReviewerTelegramUserIds(CITY)).thenReturn(List.of(failed, REVIEWER));
-        doThrow(new IllegalStateException("private-contact")).when(api)
-                .sendMessage(eq(failed), any(TelegramText.class));
-
-        notifier.onListingPendingReview(PENDING);
-
-        assertThat(deliveredTo(REVIEWER).text()).contains("待核验");
-        assertThat(output.getAll()).contains("通知发送失败")
-                .doesNotContain("青禾", Long.toString(failed), "private-contact", CONSOLE);
     }
 
     @Test

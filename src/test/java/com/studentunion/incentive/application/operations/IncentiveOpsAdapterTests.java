@@ -1,4 +1,4 @@
-package com.studentunion.incentive.application;
+package com.studentunion.incentive.application.operations;
 
 import java.math.BigInteger;
 import java.time.Instant;
@@ -47,7 +47,6 @@ import com.studentunion.shared.error.ForbiddenException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -59,11 +58,10 @@ class IncentiveOpsAdapterTests {
     private final UUID userId = UUID.randomUUID();
     private final CurrentUser admin = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
     private final IncentiveStatsReader stats = mock();
-    private final IncentiveSyncService sync = mock();
     private final AdminAccountQueries accounts = mock();
     private final ManualAdjustmentService adjustments = mock();
     private final RankingAdminService rankings = mock();
-    private final IncentiveOpsPort port = new IncentiveOpsAdapter(stats, sync, accounts, adjustments, rankings);
+    private final IncentiveOpsPort port = new IncentiveOpsAdapter(stats, accounts, adjustments, rankings);
 
     @Test
     @DisplayName("汇总保留跨账户积分精度和尚无日结的空日期")
@@ -115,7 +113,8 @@ class IncentiveOpsAdapterTests {
         @CsvSource({"FROZEN,CREDIT", "points,DEBIT", "0,CREDIT", "POINTS,ADD", "REPUTATION,debit", "POINTS,1"})
         @DisplayName("账本或方向不在白名单内时拒绝记账")
         void rejectsInvalidNames(String kind, String direction) {
-            assertThatThrownBy(() -> port.adjustAccount(userId, kind, direction, 25, "adj-31", "差额核对", admin))
+            assertThatThrownBy(() -> port.adjustAccount(userId,
+                    new AccountAdjustmentCommand(kind, direction, 25, "adj-31", "差额核对"), admin))
                     .isInstanceOf(BusinessException.class);
 
             verifyNoInteractions(adjustments);
@@ -126,7 +125,8 @@ class IncentiveOpsAdapterTests {
         void rejectsReviewer() {
             var reviewer = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
 
-            assertThatThrownBy(() -> port.adjustAccount(userId, "POINTS", "CREDIT", 1, "adj-31", "差额核对", reviewer))
+            assertThatThrownBy(() -> port.adjustAccount(userId,
+                    new AccountAdjustmentCommand("POINTS", "CREDIT", 1, "adj-31", "差额核对"), reviewer))
                     .isInstanceOf(ForbiddenException.class);
 
             verifyNoInteractions(adjustments);
@@ -136,14 +136,6 @@ class IncentiveOpsAdapterTests {
     @Nested
     @DisplayName("发言采样与日榜")
     class Rankings {
-        @Test
-        @DisplayName("透传 Telegram 长整型标识、统计日、累计量和跨日采样时间")
-        void syncSpeechSample() {
-            port.syncSpeechSample(5_000_000_001L, DAY, 89, NOW);
-
-            verify(sync).speech(5_000_000_001L, DAY, 89, NOW);
-        }
-
         @Test
         @DisplayName("关键词分页保留全榜名次和人数，分页总数单独取匹配量")
         void filteredRanking() {

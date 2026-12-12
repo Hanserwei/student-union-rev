@@ -41,10 +41,15 @@ class AuctionSettlementEventTests {
     private final PointsAccountPort points = mock();
     private final List<Object> events = new ArrayList<>();
     private final AuctionSettlementService service = new AuctionSettlementService(sessions, participants, points,
-            Clock.fixed(END, ZoneOffset.UTC), events::add);
+            Clock.fixed(END, ZoneOffset.UTC));
 
     @BeforeEach
     void lockSession() {
+        when(sessions.save(session)).thenAnswer(_ -> {
+            events.addAll(session.domainEvents());
+            session.clearEvents();
+            return session;
+        });
         when(sessions.lockById(session.id())).thenReturn(Optional.of(session));
     }
 

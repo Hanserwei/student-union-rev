@@ -167,4 +167,17 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
         handler.handleConversation(reply(REASON));
         return action("确认执行");
     }
+
+    @Test
+    @DisplayName("理由按 Unicode 码点保留 500 字，额外一个字符即拒绝")
+    void countsCodePoints() {
+        start();
+        String reason = "核".repeat(499) + "🌲";
+        assertThatThrownBy(() -> handler.handleConversation(reply(reason + "字")))
+                .isInstanceOf(BusinessException.class);
+
+        handler.handleConversation(reply(reason));
+
+        assertThat(action("确认执行").payload().get("reason").stringValue()).isEqualTo(reason);
+    }
 }

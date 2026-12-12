@@ -3,6 +3,7 @@ package com.studentunion.incentive.domain.adjustment;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+import com.studentunion.shared.domain.OperationReason;
 import com.studentunion.shared.error.BusinessException;
 
 /**
@@ -23,7 +24,7 @@ public record ManualAdjustment(
 
     private static final Pattern SENSITIVE_REASON = Pattern.compile(
             "(?i)password|passwd|token|secret|bearer|cookie|authorization|密码|令牌|密钥|"
-            + "[@/\\\\{}]|[0-9]{7,}|[a-z0-9_-]{24,}");
+                    + "[@/\\\\{}]|[0-9]{7,}|[a-z0-9_-]{24,}");
 
     /**
      * 阻止控制字符进入数据库键，且避免运营人员误填的凭据、地址和联系方式进入会员账单。
@@ -39,10 +40,11 @@ public record ManualAdjustment(
                 || idempotencyKey.chars().anyMatch(Character::isISOControl)) {
             throw new BusinessException("幂等键须为 1 至 80 个字符且不能含控制字符");
         }
-        if (reason.isBlank() || reason.length() > 500) {
+        if (!OperationReason.valid(reason)) {
             throw new BusinessException("调账原因须为 1 至 500 个字符");
         }
-        reason = SENSITIVE_REASON.matcher(reason).find() ? "运营核账（详情已隐去）"
+        reason = SENSITIVE_REASON.matcher(reason).find()
+                ? "运营核账（详情已隐去）"
                 : reason.replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]", " ").strip();
         if (reason.isEmpty()) {
             throw new BusinessException("调账原因不能为空");
