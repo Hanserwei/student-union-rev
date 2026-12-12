@@ -9,9 +9,11 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.auction.AuctionActivatedEvent;
 import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
 import com.studentunion.auction.application.admin.AuctionChangeReceipt;
 import com.studentunion.auction.domain.AuctionConfiguration;
@@ -39,15 +41,18 @@ public class AuctionAdminService {
     private final AuctionSettlementService settlement;
     private final AdminAuditRecorder audit;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     AuctionAdminService(AuctionSessions sessions, AuctionParticipation participants, PointsAccountPort points,
-            AuctionSettlementService settlement, AdminAuditRecorder audit, Clock clock) {
+            AuctionSettlementService settlement, AdminAuditRecorder audit, Clock clock,
+            ApplicationEventPublisher events) {
         this.sessions = sessions;
         this.participants = participants;
         this.points = points;
         this.settlement = settlement;
         this.audit = audit;
         this.clock = clock;
+        this.events = events;
     }
 
     /**
@@ -58,13 +63,11 @@ public class AuctionAdminService {
             @Nullable Long expectedVersion, CurrentUser actor) {
         AggregateVersions.requireNew(expectedVersion);
         AuctionSession session = AuctionSession.schedule(config);
-        switch (initialStatus) {
-            case ACTIVE -> session.activate(clock.instant());
-            case SCHEDULED -> {
-            }
+        return switch (initialStatus) {
+            case ACTIVE -> activateAndSave(session, AuctionAudit.AUCTION_CREATED, actor);
+            case SCHEDULED -> save(session, AuctionAudit.AUCTION_CREATED, actor);
             default -> throw new BusinessException("新建场次只能选择待上架或已上架");
-        }
-        return save(session, AuctionAudit.AUCTION_CREATED, actor);
+        };
     }
 
     /**
@@ -83,8 +86,7 @@ public class AuctionAdminService {
      */
     public AuctionChangeReceipt activate(UUID id, long expectedVersion, CurrentUser actor) {
         AuctionSession session = locked(id, expectedVersion);
-        session.activate(clock.instant());
-        return save(session, AuctionAudit.AUCTION_ACTIVATED, actor);
+        return activateAndSave(session, AuctionAudit.AUCTION_ACTIVATED, actor);
     }
 
     /**
@@ -166,6 +168,16 @@ public class AuctionAdminService {
         AuctionSession session = sessions.lockById(id).orElseThrow(() -> new ResourceNotFoundException("找不到拍卖场次"));
         AggregateVersions.require(session, expectedVersion);
         return session;
+    }
+
+    /** 仅在实际激活的事务中登记事件，避免修订已上架场次时再次通知。 */
+    private AuctionChangeReceipt activateAndSave(AuctionSession session, AuditAction action, CurrentUser actor) {
+        Instant now = clock.instant();
+        session.activate(now);
+        AuctionChangeReceipt receipt = save(session, action, actor);
+        events.publishEvent(new AuctionActivatedEvent(UUID.randomUUID(), receipt.auctionId(), session.title(),
+                session.rules().startingPrice(), session.effectiveEndsAt(), now));
+        return receipt;
     }
 
     private AuctionChangeReceipt save(AuctionSession session, AuditAction action, CurrentUser actor) {
