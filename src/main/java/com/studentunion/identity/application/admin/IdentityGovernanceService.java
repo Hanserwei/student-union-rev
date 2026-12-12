@@ -145,10 +145,11 @@ public class IdentityGovernanceService {
 
     /**
      * 风控解绑只删除外部身份，保留邀请及发奖历史。
-     * @throws ConflictException 账号版本已经变化
+     * @throws ConflictException 管理员尝试解绑自身或账号版本已经变化
      * @throws ResourceNotFoundException 账号不存在或尚未绑定 Telegram
      */
     public void unbindTelegram(UUID id, long expectedVersion, String reason, CurrentUser actor) {
+        rejectSelf(id, actor);
         UserAccount account = locked(id, expectedVersion);
         store.unbindTelegram(id);
         accounts.save(account);

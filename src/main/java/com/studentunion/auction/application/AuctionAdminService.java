@@ -64,7 +64,7 @@ public class AuctionAdminService {
         AggregateVersions.requireNew(expectedVersion);
         AuctionSession session = AuctionSession.schedule(config);
         return switch (initialStatus) {
-            case ACTIVE -> activateAndSave(session, AuctionAudit.AUCTION_CREATED, actor);
+            case ACTIVE -> activateAndSave(session, AuctionAudit.AUCTION_CREATED, actor, null);
             case SCHEDULED -> save(session, AuctionAudit.AUCTION_CREATED, actor);
             default -> throw new BusinessException("新建场次只能选择待上架或已上架");
         };
@@ -85,8 +85,16 @@ public class AuctionAdminService {
      * @throws ConflictException 版本、状态或截止时间不满足上架条件
      */
     public AuctionChangeReceipt activate(UUID id, long expectedVersion, CurrentUser actor) {
+        return activate(id, expectedVersion, null, actor);
+    }
+
+    /**
+     * 保留调用方提供的上架理由，未收集理由的既有入口留空。
+     * @throws ConflictException 版本、状态或截止时间不满足上架条件
+     */
+    public AuctionChangeReceipt activate(UUID id, long expectedVersion, @Nullable String reason, CurrentUser actor) {
         AuctionSession session = locked(id, expectedVersion);
-        return activateAndSave(session, AuctionAudit.AUCTION_ACTIVATED, actor);
+        return activateAndSave(session, AuctionAudit.AUCTION_ACTIVATED, actor, reason);
     }
 
     /**
@@ -135,6 +143,15 @@ public class AuctionAdminService {
      * @throws ConflictException 版本已变化、场次未到期或已关闭
      */
     public AuctionChangeReceipt settleNow(UUID auctionId, long expectedVersion, CurrentUser actor) {
+        return settleNow(auctionId, expectedVersion, null, actor);
+    }
+
+    /**
+     * 在交割事务内记录人工操作原因，未收集理由的既有入口留空。
+     * @throws ConflictException 版本已变化、场次未到期或已关闭
+     */
+    public AuctionChangeReceipt settleNow(UUID auctionId, long expectedVersion, @Nullable String reason,
+            CurrentUser actor) {
         AuctionSession session = locked(auctionId, expectedVersion);
         if (session.status() != AuctionStatus.ACTIVE) {
             throw new ConflictException("只有已上架且尚未结算的场次可结算");
@@ -148,7 +165,7 @@ public class AuctionAdminService {
         if (winner != null) {
             detail.put("winnerUserId", winner);
         }
-        audit.record(actor, AuctionAudit.AUCTION_SETTLED, auctionId.toString(), null, null, detail);
+        audit.record(actor, AuctionAudit.AUCTION_SETTLED, auctionId.toString(), null, reason, detail);
         return receipt;
     }
 
@@ -171,18 +188,24 @@ public class AuctionAdminService {
     }
 
     /** 仅在实际激活的事务中登记事件，避免修订已上架场次时再次通知。 */
-    private AuctionChangeReceipt activateAndSave(AuctionSession session, AuditAction action, CurrentUser actor) {
+    private AuctionChangeReceipt activateAndSave(AuctionSession session, AuditAction action, CurrentUser actor,
+            @Nullable String reason) {
         Instant now = clock.instant();
         session.activate(now);
-        AuctionChangeReceipt receipt = save(session, action, actor);
+        AuctionChangeReceipt receipt = save(session, action, actor, reason);
         events.publishEvent(new AuctionActivatedEvent(UUID.randomUUID(), receipt.auctionId(), session.title(),
                 session.rules().startingPrice(), session.effectiveEndsAt(), now));
         return receipt;
     }
 
     private AuctionChangeReceipt save(AuctionSession session, AuditAction action, CurrentUser actor) {
+        return save(session, action, actor, null);
+    }
+
+    private AuctionChangeReceipt save(AuctionSession session, AuditAction action, CurrentUser actor,
+            @Nullable String reason) {
         AuctionChangeReceipt receipt = receipt(sessions.save(session));
-        audit.record(actor, action, receipt.auctionId().toString(), null, null,
+        audit.record(actor, action, receipt.auctionId().toString(), null, reason,
                 Map.of("version", receipt.version(), "auctionStatus", receipt.status().name()));
         return receipt;
     }

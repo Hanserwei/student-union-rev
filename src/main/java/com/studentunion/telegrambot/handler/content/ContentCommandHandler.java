@@ -13,7 +13,7 @@ import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
-import com.studentunion.telegrambot.handler.review.OperatorText;
+import com.studentunion.telegrambot.handler.OperatorText;
 
 /** 仅为当前仍持有管理员角色的私聊操作员开放内容运营，每次按钮点击都须复核角色。 */
 @Component

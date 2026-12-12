@@ -24,7 +24,9 @@ flowchart LR
     incentive --> identity
     auction --> identity
     auction --> incentive
-    telegrambot --> shared & region & catalog & content & media & identity & report & incentive & auction
+    telegrambot["telegrambot · 运营集成"] --> shared
+    telegrambot --> region & catalog & content & media
+    telegrambot --> identity & report & incentive & auction
 ```
 
 | 模块 | 职责 | 允许依赖 |
@@ -38,7 +40,7 @@ flowchart LR
 | `report` | 公开报告与人工审核 | `shared`、`catalog`、`media`、`identity` |
 | `incentive` | 积分账本、信誉、徽章、任务活动与排行 | `shared`、`report`、`identity` |
 | `auction` | 积分竞拍 | `shared`、`identity`、`incentive` |
-| `telegrambot` | Telegram 更新、操作员交互及集成状态 | `shared` 和八个业务模块的根包及各自的 `api` 命名接口 |
+| `telegrambot` | 第十个模块，负责私聊运营、群发言同步、事件通知、健康告警及交互状态 | 单向消费开放模块 `shared` 和八个业务模块根包的公开端口、事件及 `api` 命名接口，其他模块对它零依赖 |
 
 `shared` 是开放模块，供业务模块使用公共原语和基础设施。八个业务模块和 Telegram Bot 集成模块均为封闭模块，禁止反向依赖、循环依赖和引用其他业务模块的内部包。跨模块读取经对方根包的门面或命名接口进行。使用 `@NamedInterface("api")` 或 `@NamedInterface("events")` 时，在调用方白名单中声明所需的 `模块 :: api` 或 `模块 :: events`。`ModularityTests` 校验全部十个模块均被发现，调用 `ApplicationModules.verify()` 并通过 `Documenter` 生成 `target/spring-modulith-docs`。 [Spring Modulith 模块边界](https://docs.spring.io/spring-modulith/reference/fundamentals.html)
 
@@ -79,59 +81,89 @@ flowchart LR
 - 每次访问在服务端检查角色、资源归属、地区和审核授权。公开及匿名投影执行字段白名单，剥离账号标识、联系方式和审核信息。会员内容需要有效登录。
 - `PRIVATE_REVIEW_EVIDENCE` 使用独立的私有存储边界和严格的对象级鉴权。下载前验证当前审核权限，敏感凭证、会话密钥和访问令牌不进入公开响应、事件载荷或服务端日志。
 
-## Telegram Bot 集成
+## Telegram Bot 运营集成
 
-`telegrambot` 是第十个模块。Wave 0 提供更新接收、操作员身份、状态存储和处理器 SPI。业务命令、群发言采集与同步、通知和健康检查由后续功能注册。其他模块不依赖 Bot 包。处理器仅通过业务模块根包及 `api` 命名接口协作，不能直接访问其内部服务、仓储或表。
-
-### Wave 1 运营端口与事件
-
-Bot 白名单对每个业务模块分别声明根包和 `模块 :: api`。下表列出 Wave 1 新增的契约。既有的 `identity.TelegramOperatorLookup` 和 `region.RegionQueryPort` 等根包契约继续可用。
-
-| 模块 | `api` 运营端口 | 根包事件 |
-| --- | --- | --- |
-| `identity` | `IdentityOpsPort` | 无新增 |
-| `region` | `RegionOpsPort` | 无新增 |
-| `catalog` | `CatalogOpsPort` | `ListingPendingReviewEvent` |
-| `report` | `ReportOpsPort` | `ReportSubmittedEvent` |
-| `content` | `ContentOpsPort` | `AnnouncementPublishedEvent` |
-| `media` | `MediaOpsPort` | 无新增 |
-| `incentive` | `IncentiveOpsPort` | 无新增 |
-| `auction` | `AuctionOpsPort` | `AuctionActivatedEvent`、`AuctionSettledEvent` |
-
-账号检索和人工调账可分别传入 `IdentityUserFilter` 和 `AccountAdjustmentCommand`，原分项签名仍可用。账号治理须核对当前站内管理员及审计原因。运营端口不提供密码重置、会话令牌、实拍原件、私有凭证内容及其存储地址。档案核验通过和报告审批通过仍须在 Web 工作台完成。
-
-事件按 `eventId` 去重。预约公告的 `publishedAt` 可以晚于 `occurredAt`。空场交割的 `winnerUserId` 为空且 `winningAmount` 为零。
+`telegrambot` 是第十个模块，也是独立的运营入口。它只向外消费 `shared` 的通用能力和八个业务模块的公开契约。其他模块无需感知 Telegram。处理器不得访问其他业务模块的内部服务、仓储或表，运维统计和事件重投复用 `shared.system`。`ModularityTests` 同时校验十个模块、Bot 白名单、无环依赖与文档生成。
 
 ### 接收模式和部署
 
-`app.telegram-bot.enabled` 默认关闭。启用时用部署环境注入 `TELEGRAM_BOT_ENABLED=true` 和 `TELEGRAM_BOT_TOKEN`，与登录组件的 `app.identity.telegram` 分开配置。Bot API 基址默认是 `https://api.telegram.org`。自定义 `TELEGRAM_BOT_API_BASE_URL` 和 `TELEGRAM_BOT_CONSOLE_BASE_URL` 只接受不带凭据、查询或片段的 HTTPS 地址。管理台基址留空时，`ConsoleLinkBuilder.link` 返回空，处理器可省略跳转按钮。
+总开关默认关闭。Bot 收发凭据与登录组件 `app.identity.telegram` 分开配置。一个 Bot 同时只用一种接收方式。
 
-| `TELEGRAM_BOT_MODE` | 入口与确认方式 |
+| 模式 | 入口与处理 |
 | --- | --- |
-| `webhook`（默认） | 向 Telegram 注册 HTTPS 入口 `POST /api/v1/integrations/telegram/webhook`，将 `secret_token` 与 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN` 设为相同的独立随机值。先核验唯一的 `X-Telegram-Bot-Api-Secret-Token`，再解析正文，同步分发后返回 200。[Webhook 协议](https://core.telegram.org/bots/api#setwebhook) |
-| `polling` | 先在 Telegram 移除已注册的 Webhook。每个 Bot 只启用一个轮询实例。用非敏感的 `TELEGRAM_BOT_POLLING_BOT_KEY` 区分 Bot，重启沿用，换 Bot 时更换。虚拟线程按顺序分发，逐条保存成功的更新号，从上一条加一继续。默认每批 100 条、等待 30 秒、失败后等待 5 秒。[长轮询协议](https://core.telegram.org/bots/api#getupdates) |
+| `webhook`（默认） | 部署方注册 HTTPS 入口 `POST /api/v1/integrations/telegram/webhook`，`secret_token` 与 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN` 使用同一独立随机值。先校验唯一的 `X-Telegram-Bot-Api-Secret-Token`，再读取 JSON，同步分发成功返回 200。[Webhook 协议](https://core.telegram.org/bots/api#setwebhook) |
+| `polling`（Long Polling） | 先从 Telegram 移除 Webhook，每个 Bot 只运行一个轮询实例。虚拟线程顺序处理 `message` 和 `callback_query`。`BotPollingCursorStore` 按非敏感别名保存已成功分发的更新号，单调推进，重启从上一条加一继续。失败时中断该批，退避后重读游标。[长轮询协议](https://core.telegram.org/bots/api#getupdates) |
 
-独立无状态安全链精确匹配 Webhook 的 POST。该入口忽略浏览器 Cookie、CSRF 和城市头，也不进入前端 OpenAPI 快照。关闭、轮询模式或服务端密钥格式无效时返回 404，缺少、重复或不匹配的密钥头返回 403，认证通过但更新格式错误返回 400。错误沿用 RFC 9457。API 令牌会出现在出站请求路径中，代理和监控应屏蔽该路径及密钥头。
+无状态安全链只豁免 Webhook 的精确 POST 路径，忽略浏览器 Cookie、CSRF 和城市头。其他浏览器请求仍执行原有认证和 CSRF 校验。此入口从前端 OpenAPI 快照中排除。关闭、轮询模式或服务端密钥格式无效时返回 404，密钥头缺少、重复或不匹配时返回 403，认证成功后更新格式错误返回 400。错误遵循 RFC 9457。配置对象的 `toString()` 隐去密钥，代理与监控也应屏蔽入站密钥头和含 Bot Token 的出站路径。
 
-### 处理器接入约定
+### 运营端口与事件
 
-在 `com.studentunion.telegrambot` 下为各功能注册独立的 Spring Bean，无须编辑分发器。注册名在各自类别内必须唯一，冲突会阻止启动。
+依赖白名单对每个业务模块分别声明根包和 `模块 :: api`。根包的 `TelegramOperatorLookup`、`PublicListingLookup` 和 `ListingReferenceLookup` 等只提供所需的身份或档案引用。
 
-| 扩展点 | 路由和处理职责 |
-| --- | --- |
-| `BotCommandHandler.commands()` | 返回命令名集合，如 `Set.of("review")`。忽略大小写及注册名开头的斜线。`handleCommand` 接收规范化命令名、去掉首尾空白的参数原文、消息和操作员。 |
-| `conversationSteps()` | 区分大小写。`BotConversationStore.save` 开始或推进步骤，默认每次保存后 10 分钟有效。`/cancel` 保留给分发器。其余私聊消息先交给活跃步骤的 `handleConversation`，完成时调用 `clear`。没有活跃步骤时才查命令表。 |
-| `callbackActions()` | 区分大小写。`BotCallbackStore.issue` 返回可直接放入按钮的 `cb:<token>`，默认 15 分钟有效。仅私聊按钮点击可触发 `handleCallback`，由分发器统一调用 `answerCallbackQuery`。[按钮协议](https://core.telegram.org/bots/api#inlinekeyboardbutton) |
-| `BotGroupMessageListener.onGroupMessage` | 群和超级群的斜线指令直接忽略，其他消息仅交给群监听器。监听器自行检查允许的群、消息类型及发送者，不继承操作员身份。 |
+| 模块 | `api` 运营端口 | 订阅的根包事件 |
+| --- | --- | --- |
+| `identity` | `IdentityOpsPort` | — |
+| `region` | `RegionOpsPort` | — |
+| `catalog` | `CatalogOpsPort` | `ListingPendingReviewEvent` |
+| `report` | `ReportOpsPort` | `ReportSubmittedEvent` |
+| `content` | `ContentOpsPort` | `AnnouncementPublishedEvent` |
+| `media` | `MediaOpsPort` | — |
+| `incentive` | `IncentiveOpsPort` | — |
+| `auction` | `AuctionOpsPort` | `AuctionActivatedEvent`、`AuctionSettledEvent` |
 
-每次私聊和按钮点击都通过 `TelegramOperatorLookup` 重新查询绑定、ACTIVE 状态和全部站内角色。仅 ADMIN 或 REVIEWER 可进入处理器。业务用例通过 `CurrentUserResolver` 取得实际站内 UUID 与角色，并继续检查具体城市、资源归属和权限。每次执行有独立的服务端请求号，结束时恢复上层安全上下文和日志字段。通知收件人通过同一端口按管理员或按城市查询，结果按 Telegram 数字标识升序去重。
+### 私聊权限、指令与菜单
 
-### 状态和重试边界
+`TelegramUpdateDispatcher` 只让发送者本人的私聊和该私聊内的按钮进入管理流程。每次命令、回复和点击均通过 `TelegramOperatorLookup` 重新读取绑定、ACTIVE 状态及站内角色。`BotSecurityContextRunner` 让原用例和审计通过 `CurrentUserResolver` 取得实际站内主体，使用独立请求号，结束后恢复上层安全上下文和日志字段。业务用例仍会独立授权。
 
-- 按钮和对话同时匹配 Telegram 标识 `telegram_user_id` 与站内账号 UUID `operator_id`。按钮只携带随机令牌，`payload_json` 保留业务数据 `data` 和可空的 `expectedVersion`。幂等键 `idempotency_key` 可空，有值时全局唯一。认领在业务调用前完成，重复、越权和过期点击不执行。处理器将版本和幂等键交给业务端口复核。发生冲突时，用户需刷新并获取新按钮。
-- 传输可能重投，业务写入按业务键去重。轮询分发和游标推进分开提交。群发言按消息原始时间归入 UTC 自然日，`increment` 每调用一次累加一条。监听器负责重投去重。同步方从 `pending(null, limit)` 开始，用上一页末项续读，传送全日累计值，成功后用原快照调用 `markSynced`，保留同步期间新增的发言。
-- `BotAlertStateStore.claim` 在首次、指纹变化、恢复后复发或冷却到期时领取通知资格，默认冷却 30 分钟。按监控项调用 `findActive` 可恢复未解决的指纹，`resolve` 仅确认同一指纹的首次恢复。领取资格与外部送达分别处理。
-- 处理器通过 `TelegramApiClient` 发送或编辑消息。动态文本按所选格式调用 `BotTextFormatter` 转义。操作员私聊也遵循字段白名单，禁止把凭据、私有审核材料、联系方式或完整更新写入通知、交互快照及日志。
+审核城市取自已启用站点。ADMIN 可访问全部启用站点，REVIEWER 仅可访问当前分城与启用站点的交集。`ReviewCityAuthorizer` 逐次检查授权，确认时继续校验对象归属和原城市。无授权时不会放宽查询范围。`/start` 与 `/help` 使用同一菜单。无需参数的查询可直接从按钮打开，需要明确目标的按钮提示填写命令。
+
+| 可见角色 | 指令 | 用途 |
+| --- | --- | --- |
+| ADMIN、REVIEWER | `/start`、`/help`、`/whoami`、`/stats [cityCode]`、`/cancel` | 菜单、身份和授权范围、统计、退出当前对话。审核员统计仅含授权城市待审量 |
+| ADMIN、REVIEWER | `/review [cityCode]`、`/report <UUID>`、`/listing_review <UUID>` | 城市工作台、待审队列、报告驳回或撤销合规、撤销档案核验 |
+| ADMIN | `/listing <编号或关键词>`、`/avail <cityCode> <displayCode> <状态>`、`/collections [cityCode]` | 档案检索及上下架、营业状态、专区上下架。状态为 `open`、`resting` 或 `unknown` |
+| ADMIN | `/notices [cityCode]`、`/announcements [cityCode]`、`/entertainments [cityCode]`、`/report_pin <UUID>` | 通知启停、公告发布和置顶、娱乐文章发布和精选、合规报告置顶 |
+| ADMIN | `/user <用户名、UUID 或 Telegram ID>`、`/account <用户名或 UUID>` | 会员治理、核对积分与信誉、最近五条积分流水 |
+| ADMIN | `/adjust <用户名或 UUID> <账本> <方向> <金额>`、`/rank [YYYY-MM-DD]` | 账本为 `points` 或 `rep`，方向为 `+` 或 `-`，金额为正整数。UTC 日榜与历史补结 |
+| ADMIN | `/auctions [状态]`、`/auction <UUID>` | 场次列表与详情、上架、到期手结、紧急取消并退款 |
+| ADMIN | `/ops` | 事件健康、单条及全部失败重投、媒体任务重试和过期或孤立凭证分批清理 |
+
+八个 `BotCommandHandler` 作为独立 Spring Bean 注册。`commands()` 按小写命令名匹配，`callbackActions()` 和 `conversationSteps()` 区分大小写。同类路由重复或占用分发器保留的 `/cancel` 会阻止启动。活跃输入步骤优先于其他命令，误发斜线命令不能作为理由。`/cancel` 只清除进行中的对话，已经完成的业务操作不会撤销。
+
+### 合规边界与交互状态
+
+- 人物档案和报告仍须在 Web 工作台人工核验成年资格、内容合法性与授权。聊天中没有 `verify`、`approve` 或密码重置入口。审核摘要仅含必要的只读字段，凭证仅展示数量。禁止发送 `PRIVATE_REVIEW_EVIDENCE` 和 `MEMBER_ONLY` 的媒体字节、对象键、预览或下载路径。公开频道不发送管理链接、账号信息或审核摘要。
+- 控制台基址指向应用根，可保留部署子目录。`ConsoleLinkBuilder` 按段编码路径，未配置基址时省略链接。审核详情为 `/review/reports/{id}` 和 `/review/listings/{id}`。管理端使用 `/admin/dashboard`、`/admin/listings/{id}`、`/admin/users/{id}`、`/admin/incentives/accounts/{id}`、`/admin/auctions/{id}`、`/admin/content/announcements/{id}` 和 `/admin/content/entertainments/{id}`。告警分别指向 `/admin/ops/events`、`/admin/ops/media`、`/admin/incentives/rankings` 和 `/admin/auctions`。打开页面仍需有效的站内登录与授权。
+- Flyway V21 管理五张 `telegram_bot_` 状态表。`BotCallbackStore` 只将随机 `cb:<token>` 交给按钮，业务参数、`expectedVersion` 和可选的 `idempotencyKey` 保存在服务端。PostgreSQL 按 Telegram 标识、站内 UUID、有效期和未消费状态原子认领，过期、重复、换绑及越权点击均不能执行。`BotConversationStore` 按同一双重身份读写，每位用户最多一个活跃步骤。到期瞬间即失效。[按钮协议](https://core.telegram.org/bots/api#inlinekeyboardbutton)
+- 档案下架、审核驳回与紧急撤销、账号治理、调账、日榜补结、竞拍变更、运维重投、重试与清理均须先提供 1–500 字非空白理由，再点确认。拒绝疑似凭据、联系方式和链接。禁止管理员自停用、自吊销全部会话和自解绑 Telegram。写入使用首次核对的版本，409 后只能刷新或重新查询，禁止自动改用新版本重放。公开档案引用缺少版本时，须先从 Web 后台核对并提供版本。
+- 调账使用 `AccountAdjustmentCommand`。以站内操作者、Telegram 标识和原命令消息编号派生固定业务键，签发确认卡时受唯一键约束，点击时原样提交给激励账本。同键同义重试返回原分录。会话全量吊销按当前账号锁执行，日结按 UTC 统计日去重。
+
+### 群发言、通知和巡检
+
+1. **发言同步**。群和超级群的斜线命令与按钮不会进入管理流程。`GroupSpeechCollector` 只统计白名单群中真人发送的非空普通文本，不保存或打印正文。按采集时刻归入 UTC 自然日，进程内最近 65,536 个群号与消息号组合去重。`BotSpeechCounterStore` 原子累计，`SpeechSyncScheduler` 按日期和用户分页，用全日累计数调用 `syncSpeechSample`。成功仅确认读到的快照，在途新增发言留给下一轮。失败保留进度，单项失败不阻塞其他用户。激励模块复核有效绑定、采样新旧及日结状态。
+2. **事件通知**。提交后由 `@ApplicationModuleListener` 接收。报告投稿和档案待核验向当前同城审核员及管理员私聊提醒，交割摘要只私聊管理员。独立配置频道后可播报公告、竞拍上架与交割结果，空场显示无人出价，成交不披露中标人。预约公告用进程内调度器延迟至 `publishedAt`。每个实例按事件类型和 `eventId` 过滤最近 16,384 次投递。发送失败仅记录脱敏告警，不重放已投递给其他人的通知。
+3. **健康巡检**。复核活跃管理员后读取 Modulith 失败或停滞、凭证任务失败、历史日榜未结算和到期竞拍未交割五项计数。`BotAlertStateStore` 在 PostgreSQL 原子认领，首次、指纹变化、冷却到期或恢复后复发才通知。只向当时仍有效的管理员发送。全部正常时按原指纹标记恢复，统计失败不能视为恢复。
+
+群消息和领域事件的近期去重仅在单个实例内生效，重启、跨实例或超出窗口后可能重复。预约公告任务不会跨重启恢复。外部通知按尽力送达处理，业务状态以站内工作台及审计为准。
+
+### 配置速查
+
+下表配置项统一使用 `app.telegram-bot.` 前缀。默认关闭所有外部投递、采集和巡检。
+
+| 配置项 | 默认值 | 环境变量或约束 |
+| --- | --- | --- |
+| `enabled`、`mode` | `false`、`webhook` | `TELEGRAM_BOT_ENABLED`、`TELEGRAM_BOT_MODE` |
+| `bot-token`、`webhook.secret-token` | 空 | `TELEGRAM_BOT_TOKEN`、`TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN`。入站密钥为 1–256 个英文字母、数字、下划线或连字符 |
+| `api-base-url`、`console-base-url` | `https://api.telegram.org`、空 | `TELEGRAM_BOT_API_BASE_URL`、`TELEGRAM_BOT_CONSOLE_BASE_URL`。只接受无凭据、查询和片段的 HTTPS 地址 |
+| `polling.bot-key` | `default` | `TELEGRAM_BOT_POLLING_BOT_KEY`。重启沿用，切换 Bot 时更换 |
+| `polling.timeout`、`polling.limit`、`polling.retry-delay` | `30s`、100、`5s` | 正整秒等待，每批 1–100 条，退避时长须为正 |
+| `interaction.callback-ttl`、`interaction.conversation-ttl` | `15m`、`10m` | 按钮自签发起计时，对话每次保存续期 |
+| `speech.enabled`、`speech.group-ids` | `false`、空 | `TELEGRAM_BOT_SPEECH_ENABLED`、`TELEGRAM_BOT_SPEECH_GROUP_IDS`。多个群标识用逗号分隔 |
+| `speech.sync-interval`、`speech.batch-size` | `1h`、500 | `TELEGRAM_BOT_SPEECH_SYNC_INTERVAL`、`TELEGRAM_BOT_SPEECH_BATCH_SIZE` |
+| `notifications.enabled` | `false` | `TELEGRAM_BOT_NOTIFICATIONS_ENABLED` 控制操作员业务私聊 |
+| `notifications.broadcast-channel-id` | 空 | `TELEGRAM_BOT_BROADCAST_CHANNEL_ID` 独立控制频道播报，使用负数标识 |
+| `health-alerts.enabled` | `false` | `TELEGRAM_BOT_HEALTH_ALERTS_ENABLED` 独立控制运维巡检 |
+| `health-alerts.check-interval`、`health-alerts.cooldown` | `1m`、`30m` | `TELEGRAM_BOT_HEALTH_CHECK_INTERVAL`、`TELEGRAM_BOT_HEALTH_COOLDOWN` |
 
 ## 成年主体合规审核
 
@@ -453,7 +485,7 @@ app:
 
 审核员的城市范围保存在 `reviewer_city_grant`。账号与城市组成主键，反向索引支持按城市查审核员。城市授权全量替换，空集合即撤回全部动态分配。写入前用共享端口 `ReviewCityDirectory` 核验城市已启用。动态授权查询每次同时检查账号为 ACTIVE、持有 REVIEWER 角色、且存在对应分城。档案、报告和私有审核材料均通过 `ReviewCityAuthorizer` 当场取得结果。撤销 REVIEWER 同事务清空动态记录，重新授予角色须重新分城。
 
-管理员停用自身、移除自身 ADMIN 角色或吊销自身全部会话时返回 409。可能减少有效管理员数的事务先取得 `identity:admin-governance` 事务锁，再锁定目标并统计其他 ACTIVE 管理员。这样两个管理员同时操作不同账号时，后取得治理锁的事务可以看到前一笔提交。停用与批量吊销共享账号锁，签发会话时也与该锁协调。恢复账号后原设备须重新登录。Telegram 风控解绑对未绑定账号返回 404，保留既有邀请资格事件及奖励流水。后台用户投影仅选择账号资料、绑定摘要、权限、统计和版本。
+管理员停用自身、移除自身 ADMIN 角色、吊销自身全部会话或解绑自身 Telegram 时返回 409。可能减少有效管理员数的事务先取得 `identity:admin-governance` 事务锁，再锁定目标并统计其他 ACTIVE 管理员。这样两个管理员同时操作不同账号时，后取得治理锁的事务可以看到前一笔提交。停用与批量吊销共享账号锁，签发会话时也与该锁协调。恢复账号后原设备须重新登录。Telegram 风控解绑对未绑定账号返回 404，保留既有邀请资格事件及奖励流水。后台用户投影仅选择账号资料、绑定摘要、权限、统计和版本。
 
 ### 运营配置与人工记账
 

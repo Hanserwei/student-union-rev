@@ -70,7 +70,7 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
     @DisplayName("历史空榜也要二次确认，按原统计日补结并区分首次结算和并发重放")
     void confirmsSettlement(boolean alreadySettled) {
         when(incentives.rankingDay(PAST, null, TOP_TEN)).thenReturn(unsettledDay());
-        when(incentives.settleRankingDay(PAST))
+        when(incentives.settleRankingDay(PAST, "日结补发"))
                 .thenReturn(new RankingSettlementSnapshot(PAST, alreadySettled, NOW, 0));
         handler.handleCommand(command("rank", PAST.toString()));
         BotCallbackAction review = action("补结该日日榜");
@@ -78,13 +78,16 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
 
         handler.handleCallback(click(review));
 
-        assertThat(card().text()).contains("确认补结", "2026-05-01", "0 人", "不再接受");
-        verify(incentives, never()).settleRankingDay(any());
-        BotCallbackAction confirm = action("确认补结");
+        verify(incentives, never()).settleRankingDay(any(), any());
+        handler.handleConversation(reply("日结补发"));
+
+        assertThat(card().text()).contains("日结补发", "确认补结", "2026-05-01", "0 人", "不再接受");
+        verify(incentives, never()).settleRankingDay(any(), any());
+        BotCallbackAction confirm = action("确认执行");
         assertThat(handler.callbackActions()).contains(confirm.actionType());
         handler.handleCallback(click(confirm));
 
-        verify(incentives).settleRankingDay(PAST);
+        verify(incentives).settleRankingDay(PAST, "日结补发");
         ArgumentCaptor<TelegramText> receipt = ArgumentCaptor.forClass(TelegramText.class);
         verify(api).editMessageText(any(), receipt.capture());
         assertThat(receipt.getValue().text()).contains(alreadySettled ? "未重复发奖" : "补结完成");
@@ -100,7 +103,7 @@ class IncentiveCommandRankingTests extends IncentiveCommandFixture {
         handler.handleCallback(click(action("补结该日日榜")));
 
         verify(callbacks).issue(any(), any());
-        verify(incentives, never()).settleRankingDay(any());
+        verify(incentives, never()).settleRankingDay(any(), any());
         verify(api).editMessageText(any(), any());
     }
 

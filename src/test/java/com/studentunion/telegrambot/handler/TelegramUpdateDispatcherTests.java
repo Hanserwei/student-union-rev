@@ -68,7 +68,7 @@ class TelegramUpdateDispatcherTests {
     @BeforeEach
     void registerRoutes() {
         when(handler.commands()).thenReturn(Set.of("review"));
-        when(handler.callbackActions()).thenReturn(Set.of("approve"));
+        when(handler.callbackActions()).thenReturn(Set.of("review.confirm"));
         when(handler.conversationSteps()).thenReturn(Set.of("reason"));
         when(lookup.findActiveOperator(USER.id())).thenReturn(Optional.of(OPERATOR));
         dispatcher = create(List.of(handler));
@@ -220,7 +220,7 @@ class TelegramUpdateDispatcherTests {
         @Test
         @DisplayName("点击者取自回调而非原消息，动作及版本仅从服务端恢复")
         void dispatchesStoredAction() {
-            var action = new BotCallbackAction("approve", JsonNodeFactory.instance.objectNode(), 6L, "key");
+            var action = new BotCallbackAction("review.confirm", JsonNodeFactory.instance.objectNode(), 6L, "key");
             when(tokens.consume(OPERATOR, "t")).thenReturn(Optional.of(action));
             TelegramUpdate update = callback(PRIVATE, "cb:t");
 
@@ -239,7 +239,7 @@ class TelegramUpdateDispatcherTests {
         BotCommandHandler other = mock();
         switch (type) {
             case "command" -> when(other.commands()).thenReturn(Set.of("/REVIEW"));
-            case "action" -> when(other.callbackActions()).thenReturn(Set.of("approve"));
+            case "action" -> when(other.callbackActions()).thenReturn(Set.of("review.confirm"));
             case "step" -> when(other.conversationSteps()).thenReturn(Set.of("reason"));
             case "cancel" -> when(other.commands()).thenReturn(Set.of("cancel"));
         }

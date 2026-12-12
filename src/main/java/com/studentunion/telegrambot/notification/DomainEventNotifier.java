@@ -2,7 +2,6 @@ package com.studentunion.telegrambot.notification;
 
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +19,7 @@ import com.studentunion.identity.TelegramOperatorLookup;
 import com.studentunion.report.ReportSubmittedEvent;
 import com.studentunion.shared.domain.DomainEvent;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.handler.BotTextFormatter;
+import com.studentunion.telegrambot.handler.OperatorText;
 
 /**
  * 始终注册提交后监听器，Bot 关闭时正常完成投递。外部请求不占用业务事务的数据库连接。
@@ -30,9 +29,6 @@ import com.studentunion.telegrambot.handler.BotTextFormatter;
 class DomainEventNotifier {
     private static final Logger log = LoggerFactory.getLogger(DomainEventNotifier.class);
     private static final int RECENT_EVENT_LIMIT = 16_384;
-    private static final Pattern SENSITIVE = Pattern.compile(
-            "(?i)password|passwd|token|secret|bearer|cookie|密码|令牌|密钥|微信|电话|https?:|www\\.|t\\.me/|@|[0-9]{7,}");
-
     private final TelegramBotProperties properties;
     private final TelegramOperatorLookup operators;
     private final ListingReferenceLookup listings;
@@ -104,7 +100,7 @@ class DomainEventNotifier {
             if (properties.notifications().enabled()) {
                 sender.sendPrivate(operators.activeAdminTelegramUserIds(),
                         "竞拍交割完成 · " + summary + "\n交割时间 " + event.occurredAt(),
-                        "auctions", event.auctionId().toString());
+                        "admin", "auctions", event.auctionId().toString());
             }
         });
     }
@@ -149,9 +145,6 @@ class DomainEventNotifier {
 
     /** 标题与花名均为自由文本，限制为单行，避免把联系方式、链接和凭据带入通知。 */
     private static String label(String value) {
-        if (SENSITIVE.matcher(value).find()) {
-            return "（已隐去）";
-        }
-        return BotTextFormatter.truncate(value.replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ").strip(), 120);
+        return OperatorText.summary(value, 120);
     }
 }

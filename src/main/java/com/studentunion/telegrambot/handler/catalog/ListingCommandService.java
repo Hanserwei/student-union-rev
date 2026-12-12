@@ -23,6 +23,7 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 
 /** 档案选择与状态变更。模糊搜索只供浏览，写入须锁定所属城市、稳定标识与操作者看到的版本。 */
@@ -31,6 +32,7 @@ final class ListingCommandService {
     static final String AVAILABILITY = "catalog.listing.availability";
     static final String PUBLISH = "catalog.listing.publish";
     static final String UNPUBLISH = "catalog.listing.unpublish";
+    static final String CONFIRM_UNPUBLISH = "catalog.listing.confirm_unpublish";
     private static final int SEARCH_LIMIT = 5;
 
     private final CatalogOpsPort catalog;
@@ -65,7 +67,7 @@ final class ListingCommandService {
             int index = rows.size() + 1;
             ListingTarget target = ListingTarget.of(item);
             message.append("\n%d. %s · %s".formatted(index, BotTextFormatter.truncate(target.label(), 100),
-                    BotTextFormatter.truncate(item.stageName(), 100)));
+                    OperatorText.summary(item.stageName(), 100)));
             rows.add(List.of(replies.button(operator, "查看详情 " + index, target.detail())));
         }
         return CatalogReplies.withButtons(message.toString(), rows);
@@ -75,8 +77,8 @@ final class ListingCommandService {
     TelegramText detail(TelegramOperator operator, ListingTarget target) {
         CatalogListingSnapshot listing = catalog.listingDetail(target.id(), target.city());
         String card = String.join("\n",
-                "编号：" + BotTextFormatter.truncate(listing.displayCode(), 256),
-                "花名：" + BotTextFormatter.truncate(listing.stageName(), 256),
+                "编号：" + OperatorText.summary(listing.displayCode(), 256),
+                "花名：" + OperatorText.summary(listing.stageName(), 256),
                 "城市：" + listing.cityCode(),
                 "营业状态：" + listing.availabilityStatus(),
                 "发布状态：" + listing.publishStatus(),
@@ -109,6 +111,13 @@ final class ListingCommandService {
     TelegramText publish(TelegramOperator operator, ListingTarget target, long version) {
         return update(operator, target, "档案已发布",
                 () -> catalog.publishListing(target.id(), version, target.city(), operator.actor()));
+    }
+
+    /** 确认卡固定最初查阅的城市、档案和版本，不能在收到理由后重读版本覆盖并发修改。 */
+    TelegramText confirmUnpublish(TelegramOperator operator, ListingTarget target, long version, String reason) {
+        var action = new BotCallbackAction(CONFIRM_UNPUBLISH, target.payload().put("reason", reason), version, null);
+        String summary = "确认下架档案 " + target.label() + "（版本 " + version + "）\n原因 " + reason;
+        return CatalogReplies.withButton(summary, replies.button(operator, "确认下架", action));
     }
 
     TelegramText unpublish(TelegramOperator operator, ListingTarget target, long version, String reason) {

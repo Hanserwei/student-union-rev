@@ -46,7 +46,7 @@ class TelegramWebhookControllerWebTests {
     private static final String SECRET = "example_secret";
     private static final String UPDATE = """
             {"update_id":42,"message":{"message_id":17,"date":1770000000,"from":{"id":4312345678,"is_bot":false,
-             "language_code":"zh"},"chat":{"id":4312345678,"type":"private"},"text":"/menu","entities":[]}}
+             "language_code":"zh"},"chat":{"id":4312345678,"type":"private"},"text":"/start","entities":[]}}
             """;
 
     @Autowired
@@ -113,6 +113,7 @@ class TelegramWebhookControllerWebTests {
             assertThat(update.getValue().updateId()).isEqualTo(42);
             TelegramMessage message = update.getValue().message();
             assertThat(message.messageId()).isEqualTo(17);
+            assertThat(message.text()).isEqualTo("/start");
             assertThat(message.from().id()).isEqualTo(4312345678L);
             assertThat(message.from().isBot()).isFalse();
             verifyNoInteractions(sessions);

@@ -44,7 +44,7 @@ record GovernanceRequest(MemberTarget member, GovernanceOperation operation, @Nu
                 operator);
     }
 
-    /** 仅在最终确认时调用。版本过时交由底座提示刷新，禁止改用新版本自动重试。 */
+    /** 仅在最终确认时调用。版本过时交由处理器提示刷新，禁止改用新版本自动重试。 */
     String execute(IdentityOpsPort identity, String reason, CurrentUser actor) {
         UUID id = member.userId();
         String result = switch (operation) {

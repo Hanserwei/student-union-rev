@@ -1,16 +1,17 @@
-package com.studentunion.telegrambot.handler.review;
+package com.studentunion.telegrambot.handler;
 
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-import com.studentunion.shared.error.BusinessException;
-import com.studentunion.telegrambot.handler.BotCommandContext;
-import com.studentunion.telegrambot.handler.BotTextFormatter;
+import org.jspecify.annotations.Nullable;
 
-/** 审核和内容运营私聊共用的文本边界。过滤可能在纯文本中被识别为联系方式、凭据或链接的字段。 */
+import com.studentunion.shared.error.BusinessException;
+
+/** 各处理器和事件提醒共用的文本边界。过滤可能在纯文本中被识别为联系方式、凭据或链接的字段。 */
 public final class OperatorText {
     private static final Pattern SENSITIVE = Pattern.compile(
-            "(?i)password|passwd|token|secret|bearer|cookie|authorization|密码|口令|令牌|密钥|微信|电话|手机|QQ|"
+            "(?i)private_review_evidence|member_only|"
+                    + "password|passwd|token|secret|bearer|cookie|authorization|密码|口令|令牌|密钥|微信|电话|手机|QQ|"
                     + "https?:|www\\.|[@/\\\\]|[a-z0-9-]+\\.[a-z]{2,}|(?:\\p{Nd}[- +()]*){7}");
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
 
@@ -42,9 +43,21 @@ public final class OperatorText {
         return BotTextFormatter.truncate(SENSITIVE.matcher(line).find() ? "（已隐去）" : line, limit);
     }
 
-    /** 理由会写入决策和审计，遇到敏感信息应要求重新输入，避免把掩码作为实际理由。 */
-    static boolean invalidReason(String reason) {
-        return reason.isBlank() || reason.length() > 1000 || reason.startsWith("/")
-                || CONTROL.matcher(reason).find() || SENSITIVE.matcher(reason).find();
+    /** 拒绝全空白、误发指令和疑似敏感内容，避免把私密数据写入按钮快照和业务审计。 */
+    public static boolean invalidReason(@Nullable String input) {
+        return input == null || input.codePointCount(0, input.length()) > 500
+                || input.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
+                || CONTROL.matcher(input).find() || SENSITIVE.matcher(input).find();
+    }
+
+    /**
+     * 在最终提交时复核服务端快照，旧版按钮也必须满足当前理由约束。
+     * @throws BusinessException 理由为空、超过 500 字或包含敏感文本
+     */
+    public static String requireReason(@Nullable String input) {
+        if (input == null || invalidReason(input)) {
+            throw new BusinessException("请提供 1 至 500 字非空白理由，勿含指令、联系方式、链接或凭据。");
+        }
+        return input.strip();
     }
 }

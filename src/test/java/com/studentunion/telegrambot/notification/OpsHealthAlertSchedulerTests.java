@@ -57,7 +57,7 @@ import static org.mockito.Mockito.when;
 
 @DisplayName("Telegram 运维健康告警")
 class OpsHealthAlertSchedulerTests {
-    private static final String CONSOLE = "https://console.example.org/admin";
+    private static final String CONSOLE = "https://console.example.org/console";
     private static final long ADMIN = 301;
     private static final long REVIEWER = 302;
     private static final BotAlert ACTIVE = new BotAlert("ops-health", "1/2/3/4/5");
@@ -74,7 +74,7 @@ class OpsHealthAlertSchedulerTests {
     private final ConsoleLinkBuilder links = new ConsoleLinkBuilder(
             properties(Map.of("app.telegram-bot.console-base-url", CONSOLE)));
     private final BotNotificationSender sender = new BotNotificationSender(api, links,
-            Clock.systemUTC(), mock(TaskScheduler.class), -100L);
+            Clock.systemUTC(), mock(TaskScheduler.class), properties(Map.of()));
     private final OpsHealthAlertScheduler scheduler = new OpsHealthAlertScheduler(
             operators, security, reader, alerts, sender);
 
@@ -132,7 +132,8 @@ class OpsHealthAlertSchedulerTests {
                 "待交割竞拍 5 场", "/ops", "/rank", "/auctions");
         assertThat(card.getValue().replyMarkup().inlineKeyboard().getFirst())
                 .extracting(InlineKeyboardButton::url)
-                .containsExactly(CONSOLE + "/ops", CONSOLE + "/rank", CONSOLE + "/auctions");
+                .containsExactly(CONSOLE + "/admin/ops/events", CONSOLE + "/admin/ops/media",
+                        CONSOLE + "/admin/incentives/rankings", CONSOLE + "/admin/auctions");
         verifyNoMoreInteractions(api);
     }
 

@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -22,6 +23,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
@@ -29,6 +31,7 @@ import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
 
@@ -116,7 +119,7 @@ final class IdentityCommandHandler implements BotCommandHandler {
             case CONFIRM -> {
                 GovernanceRequest request = GovernanceRequest.from(action, operator);
                 String reason = MemberAdminChat.reason(action.payload().path("reason").stringValue(null));
-                chat.finish(context, request.execute(identity, reason, operator.actor()));
+                execute(context, request, reason);
             }
             default -> throw new BusinessException("无效的会员操作，请重新查询。");
         }
@@ -134,13 +137,28 @@ final class IdentityCommandHandler implements BotCommandHandler {
         chat.confirmReason(operator, action, "请确认以下操作\n" + request.summary() + "\n理由 " + reason);
     }
 
+    /** 账号治理冲突时只能按原 UUID 重读详情，不能沿用旧理由或自动提交新版本。 */
+    private void execute(BotCallbackContext context, GovernanceRequest request, String reason) {
+        TelegramOperator operator = context.operator();
+        try {
+            chat.finish(context, request.execute(identity, reason, operator.actor()));
+        } catch (ConflictException | OptimisticLockingFailureException conflict) {
+            ObjectNode target = JsonNodeFactory.instance.objectNode().put("userId",
+                    request.member().userId().toString());
+            var action = new BotCallbackAction(DETAIL, target, null, null);
+            chat.send(operator, "账号操作冲突（409），请刷新后核对版本和状态。",
+                    List.of(List.of(chat.button(operator, "刷新会员", action))));
+        }
+    }
+
     /** 候选按钮只保存站内 UUID，选择后才读取余额、治理版本与授权快照。 */
     private void showCandidates(TelegramOperator operator, PageResult<IdentityUserBrief> matches) {
         var rows = new ArrayList<List<InlineKeyboardButton>>();
         for (IdentityUserBrief user : matches.items()) {
             ObjectNode data = JsonNodeFactory.instance.objectNode().put("userId", user.userId().toString());
             var action = new BotCallbackAction(DETAIL, data, null, null);
-            String label = BotTextFormatter.truncate(user.username() + " · " + user.displayName(), 60);
+            String label = BotTextFormatter
+                    .truncate(user.username() + " · " + OperatorText.summary(user.displayName(), 128), 60);
             rows.add(List.of(chat.button(operator, label, action)));
         }
         String hint = matches.hasNext() ? "仅展示前 " + rows.size() + " 位，可缩小搜索范围。" : "";
@@ -178,7 +196,7 @@ final class IdentityCommandHandler implements BotCommandHandler {
                 Telegram %s · 有效会话 %d
                 可用积分 %d · 冻结积分 %d · 信誉 %d
                 审核分城 %s""".formatted(
-                user.username(), user.displayName(), user.userId(),
+                user.username(), OperatorText.summary(user.displayName(), 128), user.userId(),
                 user.status(), user.version(), roles,
                 user.telegramBound() ? "已绑定" : "未绑定", user.activeSessionCount(),
                 account.availablePoints(), account.frozenPoints(), account.reputationScore(), cities);

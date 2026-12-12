@@ -17,6 +17,7 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
@@ -92,11 +93,7 @@ final class ReviewDecisionService {
         if (!INPUT.equals(conversation.stepType())) {
             throw new BusinessException("请点击确认按钮或发送 /cancel 取消");
         }
-        String text = context.message().text();
-        String reason = text == null ? "" : text.strip().replaceAll("\\R+", " ");
-        if (OperatorText.invalidReason(reason)) {
-            throw new BusinessException("请重新输入 1 至 1000 字的文字理由，勿包含联系方式、链接或私密信息。发送 /cancel 可取消");
-        }
+        String reason = OperatorText.requireReason(context.message().text());
         return confirm(operator, ReviewDecision.restore(data), reason);
     }
 
@@ -126,7 +123,7 @@ final class ReviewDecisionService {
 
     private TelegramText requestReason(TelegramOperator operator, ReviewDecision decision) {
         conversations.save(operator, new BotConversation(INPUT, decision.snapshot()));
-        return new TelegramText(decision.summary() + "\n请回复 1 至 1000 字的文字理由，勿包含联系方式、链接或私密信息。"
+        return new TelegramText(decision.summary() + "\n请回复 1 至 500 字的文字理由，勿包含联系方式、链接或私密信息。"
                 + "\n下一步将请您确认，发送 /cancel 可取消。", null, null);
     }
 
@@ -165,7 +162,7 @@ final class ReviewDecisionService {
         requireActiveCity(operator, decision.city());
         conversations.clear(operator);
         try {
-            execute(operator.actor(), decision, saved.required("reason").asString());
+            execute(operator.actor(), decision, OperatorText.requireReason(saved.path("reason").stringValue(null)));
         } catch (ConflictException | OptimisticLockingFailureException conflict) {
             ReviewKeyboard keyboard = cards.keyboard(operator);
             ReviewAction refresh = switch (decision.action()) {

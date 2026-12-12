@@ -19,7 +19,7 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.TelegramText;
-import com.studentunion.telegrambot.handler.BotTextFormatter;
+import com.studentunion.telegrambot.handler.OperatorText;
 
 /** 专区上下架与档案下架使用不同流程。专区操作不需要原因，按当前按钮确认的目标状态提交。 */
 @Component
@@ -80,7 +80,7 @@ final class CollectionCommandService {
         for (CatalogCollectionBrief item : result.items()) {
             int index = rows.size() + 1;
             text.append("\n%d. %s / %s · %s（版本 %d）".formatted(index, item.cityCode(),
-                    BotTextFormatter.truncate(item.title(), 100), item.publishStatus(), item.version()));
+                    OperatorText.summary(item.title(), 100), item.publishStatus(), item.version()));
             rows.add(List.of(toggleButton(operator, page, item, index + ". ")));
         }
         var navigation = new ArrayList<InlineKeyboardButton>();
@@ -112,8 +112,8 @@ final class CollectionCommandService {
 
     private TelegramText detail(TelegramOperator operator, CollectionPage page, CatalogCollectionBrief item,
             String heading) {
-        String text = String.join("\n", heading, "标题：" + BotTextFormatter.truncate(item.title(), 256),
-                "城市：" + item.cityCode(), "路径：" + BotTextFormatter.truncate(item.slug(), 256),
+        String text = String.join("\n", heading, "标题：" + OperatorText.summary(item.title(), 256),
+                "城市：" + item.cityCode(), "路径：" + OperatorText.summary(item.slug(), 256),
                 "发布状态：" + item.publishStatus(), "版本号：" + item.version());
         return CatalogReplies.withButtons(text, List.of(List.of(toggleButton(operator, page, item, ""),
                 replies.button(operator, "返回列表", page.open()))));
@@ -122,7 +122,7 @@ final class CollectionCommandService {
     private InlineKeyboardButton toggleButton(TelegramOperator operator, CollectionPage page,
             CatalogCollectionBrief item, String prefix) {
         boolean publish = !"PUBLISHED".equals(item.publishStatus());
-        String label = prefix + (publish ? "发布 " : "下架 ") + BotTextFormatter.truncate(item.title(), 18);
+        String label = prefix + (publish ? "发布 " : "下架 ") + OperatorText.summary(item.title(), 18);
         return replies.button(operator, label, page.toggle(item, publish));
     }
 }

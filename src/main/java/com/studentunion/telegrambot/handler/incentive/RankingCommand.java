@@ -21,13 +21,16 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
+import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.identity.MemberAdminChat;
 import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotConversation;
 
 /** 发言日榜交互。统计日始终取 UTC，补结关闭整个统计日，展示的前十名不限定发奖范围。 */
 @Component
 final class RankingCommand {
     static final String REVIEW = "incentive.rank.review";
+    static final String REASON = "incentive.rank.reason";
     static final String SETTLE = "incentive.rank.settle";
     private static final PageQuery TOP_TEN = PageQuery.of(0, 10);
 
@@ -64,15 +67,27 @@ final class RankingCommand {
             chat.finish(context, date + " UTC 日榜已结算，无需补结。");
             return;
         }
-        String summary = "确认补结 " + date + " UTC 日榜？\n当前全榜 " + day.participantCount()
-                + " 人。将按结算时的成绩发放奖励，结算后不再接受该日采样。";
-        InlineKeyboardButton confirm = chat.button(context.operator(), "确认补结", action(SETTLE, date));
-        chat.send(context.operator(), summary, List.of(List.of(confirm)));
+        ObjectNode data = JsonNodeFactory.instance.objectNode()
+                .put("statDate", date.toString()).put("participantCount", day.participantCount());
+        chat.requestReason(context.operator(), new BotConversation(REASON, data), "补结 " + date + " UTC 日榜");
+    }
+
+    /** 结算会发奖并关闭当日采样，必须确认目标统计日、全榜影响和审计理由。 */
+    void confirm(BotConversationContext context) {
+        String reason = MemberAdminChat.reason(context.message().text());
+        LocalDate date = parseDate(context.conversation().payload().required("statDate").asString());
+        long count = context.conversation().payload().required("participantCount").longValue();
+        String summary = "确认补结 " + date + " UTC 日榜？\n当前全榜 " + count
+                + " 人。将按结算时的成绩发放奖励，结算后不再接受该日采样。\n理由 " + reason;
+        ObjectNode data = JsonNodeFactory.instance.objectNode().put("statDate", date.toString()).put("reason", reason);
+        chat.confirmReason(context.operator(), new BotCallbackAction(SETTLE, data, null, null), summary);
     }
 
     /** 由激励端口在日期锁内最终判断是否已经结算，调度器抢先结算时沿用首次回执。 */
     void settle(BotCallbackContext context) {
-        RankingSettlementSnapshot result = incentives.settleRankingDay(endedDay(context.action()));
+        LocalDate date = endedDay(context.action());
+        String reason = MemberAdminChat.reason(context.action().payload().path("reason").stringValue(null));
+        RankingSettlementSnapshot result = incentives.settleRankingDay(date, reason);
         String status = result.alreadySettled() ? "已结算，未重复发奖" : "补结完成";
         chat.finish(context, result.statDate() + " UTC 日榜" + status + "\n结算人数 " + result.settledCount()
                 + " · 结算时间 " + result.settledAt());

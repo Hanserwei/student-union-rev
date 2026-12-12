@@ -39,16 +39,17 @@ app:
       callback-ttl: 15m
       conversation-ttl: 10m
     speech:
-      enabled: false
-      group-ids: []
-      sync-interval: 1h
-      batch-size: 500
+      enabled: ${TELEGRAM_BOT_SPEECH_ENABLED:false}
+      group-ids: ${TELEGRAM_BOT_SPEECH_GROUP_IDS:}
+      sync-interval: ${TELEGRAM_BOT_SPEECH_SYNC_INTERVAL:1h}
+      batch-size: ${TELEGRAM_BOT_SPEECH_BATCH_SIZE:500}
     notifications:
-      enabled: false
+      enabled: ${TELEGRAM_BOT_NOTIFICATIONS_ENABLED:false}
+      broadcast-channel-id: ${TELEGRAM_BOT_BROADCAST_CHANNEL_ID:}
     health-alerts:
-      enabled: false
-      check-interval: 1m
-      cooldown: 30m
+      enabled: ${TELEGRAM_BOT_HEALTH_ALERTS_ENABLED:false}
+      check-interval: ${TELEGRAM_BOT_HEALTH_CHECK_INTERVAL:1m}
+      cooldown: ${TELEGRAM_BOT_HEALTH_COOLDOWN:30m}
   transfer:
     max-upload-size: ${APP_TRANSFER_MAX_UPLOAD_SIZE:512MB}
   media:

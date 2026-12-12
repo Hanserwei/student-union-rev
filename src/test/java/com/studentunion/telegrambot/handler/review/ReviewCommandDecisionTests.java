@@ -1,5 +1,6 @@
 package com.studentunion.telegrambot.handler.review;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,7 +66,7 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
     @NullAndEmptySource
     @ValueSource(strings = {"  ", "/report", "电话 13800000000", "https://private.example.org", "token=private"})
     @DisplayName("非文字、空白、误发命令或敏感输入不能进入确认步骤")
-    void rejectsInvalidReason(String reason) {
+    void rejectsInvalidReason(@Nullable String reason) {
         rejectOptions();
         click("自定义理由");
 
@@ -75,6 +76,16 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
             assertThat(step.stepType()).isEqualTo(ReviewDecisionService.INPUT);
             assertThat(step.payload().has("reason")).isFalse();
         });
+        noReject();
+    }
+
+    @Test
+    @DisplayName("超过 500 字的审核理由不得生成确认卡")
+    void rejectsLongReason() {
+        rejectOptions();
+        click("自定义理由");
+
+        assertThatThrownBy(() -> reply("文".repeat(501))).isInstanceOf(BusinessException.class);
         noReject();
     }
 

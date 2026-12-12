@@ -19,7 +19,7 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
-import com.studentunion.telegrambot.handler.review.OperatorText;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 

@@ -9,7 +9,6 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +16,7 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 
 /** 私聊只给正数用户标识，管理台路径仅放在按钮中，公开频道一律接收无键盘的纯文本。 */
@@ -31,12 +31,12 @@ class BotNotificationSender {
     private final @Nullable Long channelId;
 
     BotNotificationSender(TelegramApiClient api, ConsoleLinkBuilder links, Clock clock, TaskScheduler scheduler,
-            @Value("${app.telegram-bot.notifications.broadcast-channel-id:}") @Nullable Long channelId) {
+            TelegramBotProperties properties) {
         this.api = api;
         this.links = links;
         this.clock = clock;
         this.scheduler = scheduler;
-        this.channelId = channelId;
+        this.channelId = properties.notifications().broadcastChannelId();
     }
 
     /** 审核和交割提醒仅提供当前对象的管理台入口。 */
@@ -44,10 +44,11 @@ class BotNotificationSender {
         sendCard(recipients, text, button("打开管理台", path).stream().toList());
     }
 
-    /** 巡检的三个命令入口各有对应的管理台页面，未配置基址时仍保留命令提示。 */
+    /** 事件与媒体分属不同的管理台页面，未配置基址时仍保留命令提示。 */
     void sendHealthAlert(List<Long> recipients, OpsHealthSnapshot snapshot) {
         List<InlineKeyboardButton> buttons = Stream.of(
-                button("运维", "ops"), button("发言日榜", "rank"), button("竞拍", "auctions"))
+                button("事件", "admin", "ops", "events"), button("媒体", "admin", "ops", "media"),
+                button("发言日榜", "admin", "incentives", "rankings"), button("竞拍", "admin", "auctions"))
                 .flatMap(Optional::stream).toList();
         sendCard(recipients, snapshot.message(), buttons);
     }

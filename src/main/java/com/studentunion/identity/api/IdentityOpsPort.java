@@ -81,7 +81,7 @@ public interface IdentityOpsPort {
      * 按已读版本解除 Telegram 绑定，保留已生效的邀请及奖励历史。
      * @throws ForbiddenException 审计操作者与当前管理员不符
      * @throws BusinessException 审计原因空白或超过 500 字
-     * @throws ConflictException 账号版本已变化
+     * @throws ConflictException 解绑目标为操作者本人或账号版本已变化
      * @throws ResourceNotFoundException 账号不存在或尚未绑定 Telegram
      */
     void unbindTelegram(UUID userId, long expectedVersion, String reason, CurrentUser actor);

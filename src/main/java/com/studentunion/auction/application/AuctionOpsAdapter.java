@@ -79,6 +79,14 @@ class AuctionOpsAdapter implements AuctionOpsPort {
 
     /** {@inheritDoc} */
     @Override
+    public AuctionChangeSnapshot activate(UUID auctionId, long expectedVersion, String reason, CurrentUser actor) {
+        requireAdmin(actor);
+        requireReason(reason);
+        return change(service.activate(auctionId, expectedVersion, reason, actor));
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public AuctionChangeSnapshot settleNow(UUID auctionId, long expectedVersion, CurrentUser actor) {
         requireAdmin(actor);
         return change(service.settleNow(auctionId, expectedVersion, actor));
@@ -86,14 +94,26 @@ class AuctionOpsAdapter implements AuctionOpsPort {
 
     /** {@inheritDoc} */
     @Override
+    public AuctionChangeSnapshot settleNow(UUID auctionId, long expectedVersion, String reason, CurrentUser actor) {
+        requireAdmin(actor);
+        requireReason(reason);
+        return change(service.settleNow(auctionId, expectedVersion, reason, actor));
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public AuctionCancellationSnapshot cancel(UUID auctionId, long expectedVersion, String reason, CurrentUser actor) {
         requireAdmin(actor);
-        if (reason.isBlank() || reason.length() > 1000) {
-            throw new BusinessException("取消原因须为 1 至 1000 个字符且不能全为空白");
-        }
+        requireReason(reason);
         AuctionCancellationReceipt receipt = service.cancel(auctionId, expectedVersion, reason, actor);
         return new AuctionCancellationSnapshot(receipt.auctionId(), receipt.status().name(), receipt.version(),
                 receipt.refundedCount(), receipt.refundedPointsTotal());
+    }
+
+    private static void requireReason(String reason) {
+        if (reason.isBlank() || reason.codePointCount(0, reason.length()) > 500) {
+            throw new BusinessException("竞拍操作原因须为 1 至 500 个字符且不能全为空白");
+        }
     }
 
     private static @Nullable AuctionStatus parseStatus(@Nullable String status) {

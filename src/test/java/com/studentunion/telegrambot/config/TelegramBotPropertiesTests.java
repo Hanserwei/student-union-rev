@@ -23,7 +23,16 @@ class TelegramBotPropertiesTests {
         assertThat(properties.speech().enabled()).isFalse();
         assertThat(properties.speech().groupIds()).isEmpty();
         assertThat(properties.notifications().enabled()).isFalse();
+        assertThat(properties.notifications().broadcastChannelId()).isNull();
         assertThat(properties.healthAlerts().enabled()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "123"})
+    @DisplayName("公开频道不得误配成私人账号或零标识")
+    void rejectsPrivateBroadcastTarget(String id) {
+        assertThatThrownBy(() -> properties(Map.of("app.telegram-bot.notifications.broadcast-channel-id", id)))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

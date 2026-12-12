@@ -1,7 +1,6 @@
 package com.studentunion.telegrambot.handler.identity;
 
 import java.util.List;
-import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -9,6 +8,7 @@ import org.springframework.stereotype.Component;
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
@@ -16,6 +16,7 @@ import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
@@ -25,8 +26,6 @@ import com.studentunion.telegrambot.state.BotConversationStore;
 @Component
 public final class MemberAdminChat {
     private static final String PROMPT = "请回复 1–500 字操作理由，勿含凭据或联系方式。发送 /cancel 可取消。";
-    private static final Pattern SENSITIVE = Pattern.compile(
-            "(?i)password|passwd|token|secret|bearer|cookie|authorization|密码|令牌|密钥|@|https?://|[0-9]{7,}");
 
     private final TelegramApiClient api;
     private final BotConversationStore conversations;
@@ -55,20 +54,22 @@ public final class MemberAdminChat {
      * @throws BusinessException 无正文、长度不符或疑似包含敏感信息
      */
     public static String reason(@Nullable String input) {
-        if (input == null || input.length() > 500) {
+        if (input == null || input.length() > 500 || OperatorText.invalidReason(input)) {
             throw new BusinessException(PROMPT);
         }
-        String text = input.replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]", " ").strip();
-        if (text.isBlank() || text.startsWith("/") || SENSITIVE.matcher(text).find()) {
-            throw new BusinessException(PROMPT);
-        }
-        return text;
+        return input.strip();
     }
 
-    /** 记录本轮已选的目标和操作，等待下一条私聊消息输入理由。 */
+    /**
+     * 提示成功后才记录本轮操作，避免把下一条无关消息当成理由。
+     * @throws ConflictException 当前操作员已有未完成的输入
+     */
     public void requestReason(TelegramOperator operator, BotConversation step, String summary) {
-        conversations.save(operator, step);
+        if (conversations.findActive(operator).isPresent()) {
+            throw new ConflictException("请先完成当前对话或发送 /cancel 退出");
+        }
         api.sendMessage(operator.telegramUserId(), summary + "\n" + PROMPT);
+        conversations.save(operator, step);
     }
 
     /**

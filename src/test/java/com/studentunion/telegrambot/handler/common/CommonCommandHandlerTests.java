@@ -104,10 +104,13 @@ class CommonCommandHandlerTests {
             handler.handleCommand(command(REVIEWER, name));
 
             assertThat(chat.last().text()).contains("/stats", "/whoami", "/cancel", "授权城市")
-                    .doesNotContain("/listing", "/avail", "/collections");
-            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("我的身份", "待审统计");
+                    .contains("/review", "/report ", "/listing_review")
+                    .doesNotContain("/listing ", "/avail", "/collections");
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("我的身份", "待审统计", "审核工作台",
+                    "报告摘要", "档案核验摘要");
             assertThat(handler.callbackActions()).containsExactlyInAnyOrder(
-                    chat.action("我的身份").actionType(), chat.action("待审统计").actionType());
+                    chat.action("我的身份").actionType(), chat.action("待审统计").actionType(),
+                    chat.action("审核工作台").actionType());
         }
 
         @Test
@@ -243,6 +246,6 @@ class CommonCommandHandlerTests {
 
     private CommonCommandHandler handlerWithConsole(String url) {
         var links = new ConsoleLinkBuilder(properties(Map.of("app.telegram-bot.console-base-url", url)));
-        return new CommonCommandHandler(chat.api(), chat.callbacks(), links, cities, site);
+        return new CommonCommandHandler(chat.api(), chat.callbacks(), links, cities, site, List.of());
     }
 }

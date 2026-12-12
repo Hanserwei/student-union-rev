@@ -108,7 +108,7 @@ class BroadcastNotifierTests extends NotifierFixture {
         assertThat(broadcast.replyMarkup()).isNull();
         TelegramText summary = deliveredTo(ADMIN);
         assertThat(summary.text()).contains("交割完成", "630", NOW.toString()).doesNotContain(WINNER.toString());
-        assertButton(summary, "/auctions/" + AUCTION);
+        assertButton(summary, "/admin/auctions/" + AUCTION);
         verify(operators).activeAdminTelegramUserIds();
         verifyNoMoreInteractions(operators, api);
     }

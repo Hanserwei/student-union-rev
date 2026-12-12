@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -25,6 +26,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
@@ -32,8 +34,8 @@ import com.studentunion.telegrambot.state.BotConversationStore;
 /** 竞拍应急入口。每轮都使用分发器刚核验的管理员身份，只有二次确认按钮可以提交场次变更。 */
 @Component
 final class AuctionCommandHandler implements BotCommandHandler {
-    private static final String CANCEL_REASON = "auction.cancel.reason";
-    private static final String REASON_HINT = "请回复 1 至 1000 字的取消原因，或发送 /cancel 退出。";
+    private static final String REASON = "auction.reason";
+    private static final String REASON_HINT = "请回复 1 至 500 字的%s，或发送 /cancel 退出。";
     private static final Set<String> STATUSES = Set.of("SCHEDULED", "ACTIVE", "SETTLED", "CANCELLED");
 
     private final AuctionOpsPort auctions;
@@ -64,7 +66,7 @@ final class AuctionCommandHandler implements BotCommandHandler {
     /** {@inheritDoc} */
     @Override
     public Set<String> conversationSteps() {
-        return Set.of(CANCEL_REASON);
+        return Set.of(REASON);
     }
 
     /** 查询首屏或指定场次，非法的筛选条件和标识在访问端口前拒绝。 */
@@ -80,7 +82,7 @@ final class AuctionCommandHandler implements BotCommandHandler {
     }
 
     /**
-     * 只处理服务端已认领的按钮。冲突透传给分发器，统一回复 409 和刷新提示。
+     * 只处理服务端已认领的按钮，写入冲突后只签发只读刷新入口。
      * @throws ConflictException 按钮版本失效或业务端口拒绝当前状态
      */
     @Override
@@ -94,7 +96,13 @@ final class AuctionCommandHandler implements BotCommandHandler {
             case AuctionCards.DETAIL -> api.sendMessage(operator.telegramUserId(),
                     cards.detail(operator, target(payload)));
             case AuctionCards.PREPARE -> prepare(operator, action);
-            case AuctionCards.CONFIRM -> execute(operator, action);
+            case AuctionCards.CONFIRM -> {
+                try {
+                    execute(operator, action);
+                } catch (ConflictException | OptimisticLockingFailureException conflict) {
+                    api.editMessageText(context.message(), cards.conflict(operator, target(payload)));
+                }
+            }
             default -> throw new ConflictException("竞拍按钮已失效");
         }
     }
@@ -103,48 +111,50 @@ final class AuctionCommandHandler implements BotCommandHandler {
     @Override
     public void handleConversation(BotConversationContext context) {
         TelegramOperator operator = requireAdmin(context.operator());
+        JsonNode payload = context.conversation().payload();
+        AuctionOperation operation = AuctionOperation.valueOf(payload.required("operation").asString());
         String reason = context.message().text();
-        if (reason == null || reason.isBlank() || reason.length() > 1000 || reason.stripLeading().startsWith("/")) {
-            api.sendMessage(operator.telegramUserId(), REASON_HINT);
+        if (reason == null || OperatorText.invalidReason(reason)) {
+            api.sendMessage(operator.telegramUserId(), reasonHint(operation));
             return;
         }
 
         conversations.clear(operator);
-        JsonNode payload = context.conversation().payload();
-        AuctionDetailSnapshot detail = checkedDetail(target(payload), payload.path("expectedVersion").longValue(-1));
-        api.sendMessage(operator.telegramUserId(),
-                cards.confirmation(operator, detail, AuctionOperation.CANCEL, reason));
+        UUID id = target(payload);
+        try {
+            AuctionDetailSnapshot detail = checkedDetail(id, payload.path("expectedVersion").longValue(-1));
+            api.sendMessage(operator.telegramUserId(), cards.confirmation(operator, detail, operation, reason.strip()));
+        } catch (ConflictException conflict) {
+            api.sendMessage(operator.telegramUserId(), cards.conflict(operator, id));
+        }
     }
 
-    /** 取消的输入步骤只保留场次与原版本，避免在用户回复前冻结一份过时的退款预估。 */
+    /** 仅保存操作、场次与原版本。收到理由后复核当前资格和退款预估，避免覆盖期间的出价。 */
     private void prepare(TelegramOperator operator, BotCallbackAction action) {
-        UUID id = target(action.payload());
-        long version = expectedVersion(action);
-        AuctionOperation operation = operation(action);
-        if (operation == AuctionOperation.CANCEL) {
-            if (conversations.findActive(operator).isPresent()) {
-                throw new ConflictException("请先完成当前对话或发送 /cancel 退出");
-            }
-            ObjectNode payload = JsonNodeFactory.instance.objectNode()
-                    .put("auctionId", id.toString()).put("expectedVersion", version);
-            api.sendMessage(operator.telegramUserId(), "紧急取消场次 " + id + "\n" + REASON_HINT);
-            conversations.save(operator, new BotConversation(CANCEL_REASON, payload));
-            return;
+        if (conversations.findActive(operator).isPresent()) {
+            throw new ConflictException("请先完成当前对话或发送 /cancel 退出");
         }
-        AuctionDetailSnapshot detail = checkedDetail(id, version);
-        api.sendMessage(operator.telegramUserId(), cards.confirmation(operator, detail, operation, null));
+        UUID id = target(action.payload());
+        AuctionOperation operation = operation(action);
+        ObjectNode payload = JsonNodeFactory.instance.objectNode().put("auctionId", id.toString())
+                .put("operation", operation.name()).put("expectedVersion", expectedVersion(action));
+        api.sendMessage(operator.telegramUserId(), operation.label() + " · " + id + "\n" + reasonHint(operation));
+        conversations.save(operator, new BotConversation(REASON, payload));
+    }
+
+    private static String reasonHint(AuctionOperation operation) {
+        return REASON_HINT.formatted(operation == AuctionOperation.CANCEL ? "取消原因" : "操作原因");
     }
 
     /** 提交确认卡上的版本，回执只采用业务事务实际返回的状态、退款人数与积分。 */
     private void execute(TelegramOperator operator, BotCallbackAction action) {
         UUID id = target(action.payload());
         long version = expectedVersion(action);
+        String reason = OperatorText.requireReason(action.payload().path("reason").stringValue(null));
         String receipt = switch (operation(action)) {
-            case ACTIVATE -> changeReceipt(auctions.activate(id, version, operator.actor()));
-            case SETTLE -> changeReceipt(auctions.settleNow(id, version, operator.actor()));
+            case ACTIVATE -> changeReceipt(auctions.activate(id, version, reason, operator.actor()));
+            case SETTLE -> changeReceipt(auctions.settleNow(id, version, reason, operator.actor()));
             case CANCEL -> {
-                String reason = action.payload().path("reason").stringValueOpt()
-                        .orElseThrow(() -> new ConflictException("缺少取消原因"));
                 AuctionCancellationSnapshot result = auctions.cancel(id, version, reason, operator.actor());
                 yield "场次 %s 已取消 · %s · 版本 %d\n实际退款 %d 人，共 %d 积分。".formatted(
                         result.auctionId(), result.status(), result.version(),

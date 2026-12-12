@@ -1,22 +1,28 @@
 package com.studentunion.telegrambot.handler.ops;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.telegrambot.client.InlineKeyboardButton;
+import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
 
-/** 运维回复本身会触发写入。对话读取和清理分开执行，需再用一次性令牌防止并发回复重复清理或重投。 */
+/** 运维理由与执行确认分开认领，防止并发回复签发多张清理或重投确认卡。 */
 @Component
 final class OpsReasonStep {
     static final String STEP = "ops.reason";
+    static final String CONFIRM = "ops.confirm";
 
     private final BotConversationStore conversations;
     private final BotCallbackStore callbacks;
@@ -56,5 +62,16 @@ final class OpsReasonStep {
         Optional<BotCallbackAction> action = callbacks.consume(operator, token);
         conversations.clear(operator);
         return action.orElseThrow(() -> new ConflictException("运维请求已处理或过期"));
+    }
+
+    /** 按钮只暴露随机令牌，目标和理由均取自本次已认领的回复。 */
+    void confirm(TelegramOperator operator, BotCallbackAction action, String reason, String impact) {
+        ObjectNode data = JsonNodeFactory.instance.objectNode()
+                .put("operation", action.actionType()).put("reason", reason);
+        data.set("target", action.payload());
+        String token = callbacks.issue(operator, new BotCallbackAction(CONFIRM, data, null, null));
+        var button = new InlineKeyboardButton("确认执行", token, null);
+        var keyboard = new InlineKeyboardMarkup(List.of(List.of(button)));
+        api.sendMessage(operator.telegramUserId(), new TelegramText(impact + "\n原因 " + reason, null, keyboard));
     }
 }

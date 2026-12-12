@@ -113,7 +113,7 @@ class BotInteractionPersistenceTests {
     @DisplayName("相同幂等键不能被新按钮覆盖")
     void rejectsDuplicateKey() {
         TelegramOperator owner = operator(303);
-        var action = new BotCallbackAction("approve", PAYLOAD, 3L, "approve:3");
+        var action = new BotCallbackAction("incentive.adjust.confirm", PAYLOAD, 3L, "tg-adjust:3");
         tokens.issue(owner, action);
 
         assertThatThrownBy(() -> tokens.issue(owner, action)).isInstanceOf(ConflictException.class);

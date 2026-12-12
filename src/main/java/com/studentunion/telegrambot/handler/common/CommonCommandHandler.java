@@ -1,6 +1,7 @@
 package com.studentunion.telegrambot.handler.common;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -11,6 +12,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramApiClient;
@@ -20,6 +23,7 @@ import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.catalog.CatalogMenu;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
@@ -29,6 +33,7 @@ import com.studentunion.telegrambot.state.BotCallbackStore;
 final class CommonCommandHandler implements BotCommandHandler {
     private static final String WHOAMI = "common.whoami";
     private static final String STATS = "common.stats";
+    private static final String OPEN = "common.open";
     private static final int MESSAGE_LIMIT = 4096;
 
     private final TelegramApiClient api;
@@ -36,14 +41,17 @@ final class CommonCommandHandler implements BotCommandHandler {
     private final ConsoleLinkBuilder links;
     private final CityStatsQueryService cities;
     private final SiteStatsQueryService site;
+    private final List<BotCommandHandler> businessHandlers;
 
     CommonCommandHandler(TelegramApiClient api, BotCallbackStore callbacks, ConsoleLinkBuilder links,
-            CityStatsQueryService cities, SiteStatsQueryService site) {
+            CityStatsQueryService cities, SiteStatsQueryService site, List<BotCommandHandler> businessHandlers) {
         this.api = api;
         this.callbacks = callbacks;
         this.links = links;
         this.cities = cities;
         this.site = site;
+        // Spring 聚合注入排除本 Bean，业务菜单只委派给其他已注册的处理器。
+        this.businessHandlers = List.copyOf(businessHandlers);
     }
 
     /** 取消命令保留给分发器，确保对话期间也能退出。 */
@@ -55,7 +63,7 @@ final class CommonCommandHandler implements BotCommandHandler {
     /** 专区快捷入口直接路由给车库处理器。 */
     @Override
     public Set<String> callbackActions() {
-        return Set.of(WHOAMI, STATS);
+        return Set.of(WHOAMI, STATS, OPEN);
     }
 
     /** 按当前站内角色分流私聊指令，城市参数只影响统计范围。 */
@@ -75,6 +83,7 @@ final class CommonCommandHandler implements BotCommandHandler {
         switch (context.action().actionType()) {
             case WHOAMI -> identity(context.operator());
             case STATS -> stats(context.operator(), "");
+            case OPEN -> open(context);
         }
     }
 
@@ -90,12 +99,40 @@ final class CommonCommandHandler implements BotCommandHandler {
         var rows = new ArrayList<List<InlineKeyboardButton>>();
         rows.add(List.of(shortcut(operator, "我的身份", WHOAMI),
                 shortcut(operator, admin ? "运营统计" : "待审统计", STATS)));
-        if (admin) {
-            text += "\n\n" + CatalogMenu.help();
-            String token = callbacks.issue(operator, CatalogMenu.collections());
-            rows.add(List.of(new InlineKeyboardButton("浏览专区", token, null)));
+        var help = new StringBuilder(text).append("\n\n按按钮打开列表或查看指令用法");
+        List<MenuEntry> entries = Arrays.stream(MenuEntry.values())
+                .filter(entry -> entry.visibleTo(operator.actor())).toList();
+        for (int index = 0; index < entries.size(); index += 3) {
+            var row = new ArrayList<InlineKeyboardButton>();
+            for (MenuEntry entry : entries.subList(index, Math.min(index + 3, entries.size()))) {
+                help.append('\n').append(entry.help());
+                BotCallbackAction action = entry == MenuEntry.COLLECTIONS
+                        ? CatalogMenu.collections()
+                        : new BotCallbackAction(OPEN, JsonNodeFactory.instance.objectNode()
+                                .put("command", entry.command()), null, null);
+                row.add(new InlineKeyboardButton(entry.label(), callbacks.issue(operator, action), null));
+            }
+            rows.add(row);
         }
-        api.sendMessage(operator.telegramUserId(), new TelegramText(text, null, new InlineKeyboardMarkup(rows)));
+        api.sendMessage(operator.telegramUserId(),
+                new TelegramText(help.toString(), null, new InlineKeyboardMarkup(rows)));
+    }
+
+    /** 只允许服务端菜单声明的只读入口，复用命令处理器的实时角色和目标城市授权。 */
+    private void open(BotCallbackContext context) {
+        TelegramOperator operator = context.operator();
+        MenuEntry entry = MenuEntry.from(context.action().payload().path("command").stringValue(""));
+        if (!entry.visibleTo(operator.actor())) {
+            throw new ForbiddenException("当前角色不能使用此菜单");
+        }
+        if (!entry.opensDirectly()) {
+            api.sendMessage(operator.telegramUserId(), "请按以下格式发送指令\n" + entry.help());
+            return;
+        }
+        BotCommandHandler handler = businessHandlers.stream()
+                .filter(candidate -> candidate.commands().contains(entry.command())).findFirst()
+                .orElseThrow(() -> new BusinessException("菜单已失效，请重新发送 /start"));
+        handler.handleCommand(new BotCommandContext(operator, context.message(), entry.command(), ""));
     }
 
     private InlineKeyboardButton shortcut(TelegramOperator operator, String label, String action) {
@@ -109,7 +146,7 @@ final class CommonCommandHandler implements BotCommandHandler {
                 .collect(Collectors.joining("、"));
         sendLines(operator, String.join("\n",
                 "站内用户名：" + operator.username(),
-                "昵称：" + operator.displayName(),
+                "昵称：" + OperatorText.summary(operator.displayName(), 128),
                 "角色：" + roles,
                 "授权审核城市", cities.reviewCities(operator.actor())));
     }

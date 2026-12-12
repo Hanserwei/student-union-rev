@@ -20,6 +20,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 
 /** 管理员的事件与媒体运维入口。按当前请求同步执行，使事件审计能取得分发器绑定的站内主体和请求号。 */
@@ -53,7 +54,7 @@ final class OpsCommandHandler implements BotCommandHandler {
     @Override
     public Set<String> callbackActions() {
         return Set.of(OpsPanels.EVENTS, OpsPanels.MEDIA, OpsPanels.RESUBMIT,
-                OpsPanels.RESUBMIT_FAILED, OpsPanels.RETRY, OpsPanels.PURGE);
+                OpsPanels.RESUBMIT_FAILED, OpsPanels.RETRY, OpsPanels.PURGE, OpsReasonStep.CONFIRM);
     }
 
     /** {@inheritDoc} */
@@ -69,7 +70,7 @@ final class OpsCommandHandler implements BotCommandHandler {
         api.sendMessage(operator.telegramUserId(), panels.events(operator));
     }
 
-    /** 按钮只切换面板或开始输入，操作员可在回复原因前用 /cancel 放弃。 */
+    /** 只在最终确认时执行写入，原面板上的操作按钮只能发起理由输入。 */
     @Override
     public void handleCallback(BotCallbackContext context) {
         TelegramOperator operator = requireAdmin(context.operator());
@@ -77,6 +78,7 @@ final class OpsCommandHandler implements BotCommandHandler {
         switch (action.actionType()) {
             case OpsPanels.EVENTS -> api.editMessageText(context.message(), panels.events(operator));
             case OpsPanels.MEDIA -> api.editMessageText(context.message(), panels.media(operator));
+            case OpsReasonStep.CONFIRM -> execute(operator, action);
             default -> reasons.begin(operator, action, prompt(action) + "\n" + REASON_HINT);
         }
     }
@@ -89,12 +91,20 @@ final class OpsCommandHandler implements BotCommandHandler {
     public void handleConversation(BotConversationContext context) {
         TelegramOperator operator = requireAdmin(context.operator());
         String reason = context.message().text();
-        if (reason == null || reason.isBlank() || reason.length() > 500 || reason.stripLeading().startsWith("/")) {
+        if (reason == null || reason.length() > 500 || OperatorText.invalidReason(reason)) {
             api.sendMessage(operator.telegramUserId(), REASON_HINT);
             return;
         }
 
         BotCallbackAction action = reasons.claim(operator, context.conversation());
+        reasons.confirm(operator, action, reason.strip(), prompt(action));
+    }
+
+    /** 先校验已认领确认卡的理由和动作，避免运维任务执行后才因审计失败报错。 */
+    private void execute(TelegramOperator operator, BotCallbackAction confirmation) {
+        String reason = OperatorText.requireReason(confirmation.payload().path("reason").stringValue(null));
+        var action = new BotCallbackAction(confirmation.payload().required("operation").asString(),
+                confirmation.payload().required("target"), null, null);
         String receipt = switch (action.actionType()) {
             case OpsPanels.RESUBMIT -> {
                 PublicationMetadata event = events.resubmit(target(action), reason);

@@ -23,7 +23,13 @@ public record TelegramMessage(long messageId, TelegramChat chat, @Nullable Teleg
         Objects.requireNonNull(chat, "缺少消息所属的聊天");
     }
 
-    /** 返回原始发送时刻，避免延迟投递把发言计入接收日。 */
+    /** 框架或诊断工具输出消息对象时也不应带出群聊正文和私聊输入。 */
+    @Override
+    public String toString() {
+        return "TelegramMessage[messageId=" + messageId + "]";
+    }
+
+    /** 返回 Telegram 原始发送时刻。群统计独立使用采集时刻，避免重投改写已结算日。 */
     public Instant sentAt() {
         return Instant.ofEpochSecond(date);
     }

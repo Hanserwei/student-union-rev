@@ -16,6 +16,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
@@ -50,7 +51,8 @@ final class CatalogCommandHandler implements BotCommandHandler {
     @Override
     public Set<String> callbackActions() {
         return Set.of(ListingTarget.DETAIL, ListingCommandService.AVAILABILITY, ListingCommandService.PUBLISH,
-                ListingCommandService.UNPUBLISH, CollectionPage.PAGE, CollectionPage.TOGGLE);
+                ListingCommandService.UNPUBLISH, ListingCommandService.CONFIRM_UNPUBLISH, CollectionPage.PAGE,
+                CollectionPage.TOGGLE);
     }
 
     /** 仅档案下架需要额外的审计原因。 */
@@ -95,6 +97,8 @@ final class CatalogCommandHandler implements BotCommandHandler {
                     AvailabilityStatus.valueOf(payload.required("availabilityStatus").asString()));
             case ListingCommandService.PUBLISH ->
                 listings.publish(operator, ListingTarget.from(payload), version(action));
+            case ListingCommandService.CONFIRM_UNPUBLISH -> listings.unpublish(operator, ListingTarget.from(payload),
+                    version(action), OperatorText.requireReason(payload.path("reason").stringValue(null)));
             case CollectionPage.PAGE -> collections.page(operator, payload);
             case CollectionPage.TOGGLE -> collections.toggle(operator, payload, version(action));
             default -> throw new BusinessException("车库按钮已失效，请重新查询");
@@ -102,7 +106,7 @@ final class CatalogCommandHandler implements BotCommandHandler {
         api.sendMessage(operator.telegramUserId(), result);
     }
 
-    /** 无效原因允许原步骤内重填。角色降级、完成或冲突后均结束步骤，防止下一条消息误作原因。 */
+    /** 理由只用于签发确认卡，误发的普通文本不能直接改变档案状态。 */
     @Override
     public void handleConversation(BotConversationContext context) {
         TelegramOperator operator = context.operator();
@@ -111,22 +115,16 @@ final class CatalogCommandHandler implements BotCommandHandler {
             return;
         }
         String reason = context.message().text();
-        if (reason == null || reason.codePointCount(0, reason.length()) > 500
-                || reason.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+        if (reason == null || OperatorText.invalidReason(reason)) {
             api.sendMessage(operator.telegramUserId(), REASON_HINT);
             return;
         }
 
         JsonNode payload = context.conversation().payload();
-        TelegramText result;
-        try {
-            result = listings.unpublish(operator, ListingTarget.from(payload),
-                    payload.required(VERSION).longValue(), reason.strip());
-        } finally {
-            // 目标删除或授权失效时同样结束本轮，避免把下一条普通消息当作下架原因。
-            conversations.clear(operator);
-        }
-        api.sendMessage(operator.telegramUserId(), result);
+        TelegramText confirmation = listings.confirmUnpublish(operator, ListingTarget.from(payload),
+                payload.required(VERSION).longValue(), reason.strip());
+        conversations.clear(operator);
+        api.sendMessage(operator.telegramUserId(), confirmation);
     }
 
     /** 按钮可以在其他步骤期间被点击，不能让新的目标覆盖正在等待输入的操作。 */

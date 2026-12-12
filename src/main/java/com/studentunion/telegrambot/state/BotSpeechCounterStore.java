@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /** 按用户和 UTC 自然日累计群发言。调用方负责选择可计数消息并处理重复投递。 */
 public interface BotSpeechCounterStore {
-    /** 按消息实际时间归日，原子增加一条，迟到消息不会倒退最后发言时刻。 */
+    /** 按采集方提供的计数时刻归日，原子增加一条，乱序写入不会倒退最后计数时刻。 */
     void increment(long telegramUserId, Instant sentAt);
 
     /**

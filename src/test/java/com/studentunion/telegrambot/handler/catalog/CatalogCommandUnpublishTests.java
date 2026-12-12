@@ -84,7 +84,7 @@ class CatalogCommandUnpublishTests {
     }
 
     static Stream<String> invalidReasons() {
-        return Stream.of("", "\n \t　", "\u00a0", "超".repeat(501));
+        return Stream.of("/ops", "私有路径 /private/asset", "", "\n \t　", "\u00a0", "超".repeat(501));
     }
 
     @ParameterizedTest
@@ -115,6 +115,12 @@ class CatalogCommandUnpublishTests {
 
         fixture.handler.handleConversation(new BotConversationContext(ADMIN, input(text), step));
 
+        verify(fixture.catalog, never()).unpublishListing(any(), anyLong(), any(), any(), any());
+        assertThat(chat.action("确认下架").expectedVersion()).isEqualTo(7L);
+        assertThat(chat.last().text()).contains("A01", text.strip());
+
+        fixture.click("确认下架");
+
         verify(fixture.catalog).unpublishListing(ID, 7, text.strip(), CITY, ADMIN.actor());
         verify(fixture.conversations).clear(ADMIN);
         assertThat(chat.last().text()).contains("已下架", "版本号：8").doesNotContain(text.strip());
@@ -140,7 +146,8 @@ class CatalogCommandUnpublishTests {
                 .thenThrow(new ResourceNotFoundException("档案不存在"));
         var context = new BotConversationContext(ADMIN, input("撤下"), step);
 
-        assertThatThrownBy(() -> fixture.handler.handleConversation(context))
+        fixture.handler.handleConversation(context);
+        assertThatThrownBy(() -> fixture.click("确认下架"))
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verify(fixture.conversations).clear(ADMIN);
@@ -154,6 +161,7 @@ class CatalogCommandUnpublishTests {
                 .thenThrow(new ConflictException("版本过时"));
 
         fixture.handler.handleConversation(new BotConversationContext(ADMIN, input("运营调整"), step));
+        fixture.click("确认下架");
 
         verify(fixture.conversations).clear(ADMIN);
         assertThat(chat.last().text()).contains("409", "已被他人修改");

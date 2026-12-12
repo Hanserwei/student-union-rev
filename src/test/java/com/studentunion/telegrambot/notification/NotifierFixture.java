@@ -26,7 +26,7 @@ import static org.mockito.Mockito.verify;
 /** 复用实际链接构建和投递逻辑，仅替换外部接口与调度器，避免测试接触真实 Telegram。 */
 abstract class NotifierFixture {
     static final Instant NOW = Instant.parse("2026-05-01T12:00:00Z");
-    static final String CONSOLE = "https://console.example.org/admin";
+    static final String CONSOLE = "https://console.example.org/console";
     static final long CHANNEL = -1001234567890L;
     static final long ADMIN = 95;
     static final TelegramBotProperties ENABLED = properties(Map.of("app.telegram-bot.enabled", "true",
@@ -41,8 +41,11 @@ abstract class NotifierFixture {
     final DomainEventNotifier notifier = notifier(ENABLED, CHANNEL);
 
     DomainEventNotifier notifier(TelegramBotProperties settings, @Nullable Long channel) {
+        TelegramBotProperties channelSettings = properties(channel == null
+                ? Map.of()
+                : Map.of("app.telegram-bot.notifications.broadcast-channel-id", channel.toString()));
         var sender = new BotNotificationSender(api, new ConsoleLinkBuilder(settings),
-                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, channel);
+                Clock.fixed(NOW, ZoneOffset.UTC), scheduler, channelSettings);
         return new DomainEventNotifier(settings, operators, listings, sender);
     }
 

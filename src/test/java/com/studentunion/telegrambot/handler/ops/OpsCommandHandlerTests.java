@@ -30,8 +30,9 @@ import com.studentunion.shared.system.PublicationMetadata;
 import com.studentunion.shared.system.PublicationStats;
 import com.studentunion.shared.system.resubmission.FailedResubmissionResult;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
+import com.studentunion.telegrambot.testsupport.AdminCommandChat;
 
-import static com.studentunion.telegrambot.handler.ops.AdminCommandChat.NOW;
+import static com.studentunion.telegrambot.testsupport.AdminCommandChat.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -139,6 +140,18 @@ class OpsCommandHandlerTests {
         }
 
         @Test
+        @DisplayName("确认前被撤销管理员角色时拒绝操作，不接受旧确认卡的权限")
+        void deniesConfirmation() {
+            showEvents();
+            chat.click(ALL);
+            chat.send(REASON);
+            chat.revokeAdmin();
+
+            assertThat(chat.click("确认执行")).contains("权限不足");
+            verify(events, never()).resubmitFailed(anyInt(), anyString());
+        }
+
+        @Test
         @DisplayName("取消输入后普通文本不能再执行先前的清理")
         void cancelsPendingPurge() {
             showEvents();
@@ -214,7 +227,9 @@ class OpsCommandHandlerTests {
                         FAILED.publicationDate(), NOW, 2);
             });
 
-            assertThat(chat.send(reason)).contains(FAILED.id().toString(), "RESUBMITTED");
+            assertThat(chat.send(reason)).contains(reason);
+            verify(events, never()).resubmit(any(), anyString());
+            assertThat(chat.click("确认执行")).contains(FAILED.id().toString(), "RESUBMITTED");
             verify(events).resubmit(FAILED.id(), reason);
             assertThat(resolver.resolve().isGuest()).isTrue();
         }
@@ -229,7 +244,8 @@ class OpsCommandHandlerTests {
             when(events.resubmitFailed(0, REASON)).thenReturn(new FailedResubmissionResult(100, 100, true),
                     new FailedResubmissionResult(3, 2, false));
 
-            assertThat(chat.send(REASON)).contains("选中 103 条", "实际受理重投 102 条");
+            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.click("确认执行")).contains("选中 103 条", "实际受理重投 102 条");
         }
 
         @Test
@@ -239,7 +255,8 @@ class OpsCommandHandlerTests {
             chat.click(ALL);
             when(events.resubmitFailed(0, REASON)).thenReturn(new FailedResubmissionResult(100, 0, true));
 
-            assertThat(chat.send(REASON)).contains("实际受理重投 0 条", "刷新");
+            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.click("确认执行")).contains("实际受理重投 0 条", "刷新");
             verify(events).resubmitFailed(0, REASON);
         }
 
@@ -251,7 +268,8 @@ class OpsCommandHandlerTests {
             when(events.stats()).thenReturn(new PublicationStats(101, 101, 0, 0, 0));
             when(events.resubmitFailed(0, REASON)).thenReturn(new FailedResubmissionResult(100, 100, true));
 
-            assertThat(chat.send(REASON)).contains("实际受理重投 100 条", "刷新");
+            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.click("确认执行")).contains("实际受理重投 100 条", "刷新");
             verify(events).resubmitFailed(0, REASON);
         }
     }
@@ -280,7 +298,8 @@ class OpsCommandHandlerTests {
             assertThat(chat.send("  ")).contains("操作原因");
             when(media.retryJob(JOB, REASON, chat.actor())).thenReturn(job("PENDING"));
 
-            assertThat(chat.send(REASON)).contains(JOB.toString(), "PENDING").doesNotContain("private/key");
+            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.click("确认执行")).contains(JOB.toString(), "PENDING").doesNotContain("private/key");
             verify(media).retryJob(JOB, REASON, chat.actor());
         }
 
@@ -293,7 +312,9 @@ class OpsCommandHandlerTests {
             when(media.purgeExpired(50, true, REASON, chat.actor()))
                     .thenReturn(new MediaPurgeSnapshot(15, 8, false, true));
 
-            assertThat(chat.send(REASON)).contains("过期凭证 15 份", "孤立凭证 8 份", "仍有待清理");
+            assertThat(chat.send(REASON)).contains(REASON);
+            verify(media, never()).purgeExpired(anyInt(), anyBoolean(), any(), any());
+            assertThat(chat.click("确认执行")).contains("过期凭证 15 份", "孤立凭证 8 份", "仍有待清理");
             verify(media).purgeExpired(50, true, REASON, chat.actor());
         }
 
@@ -305,7 +326,8 @@ class OpsCommandHandlerTests {
             chat.click(RETRY);
             when(media.retryJob(JOB, REASON, chat.actor())).thenThrow(new ConflictException("凭证已过期"));
 
-            assertThat(chat.send(REASON)).contains("409", "刷新");
+            assertThat(chat.send(REASON)).contains(REASON);
+            assertThat(chat.click("确认执行")).contains("409", "刷新");
             assertThat(chat.send(REASON)).contains("无法识别");
             verify(media).retryJob(JOB, REASON, chat.actor());
         }

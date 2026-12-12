@@ -28,6 +28,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.studentunion.incentive.PointsAccountPort;
+import com.studentunion.incentive.api.IncentiveOpsPort;
 import com.studentunion.incentive.application.IncentiveAudit;
 import com.studentunion.incentive.application.IncentiveSyncService;
 import com.studentunion.incentive.application.ranking.RankingAdminService;
@@ -60,6 +61,8 @@ class SpeechRankingPersistenceTests {
     private static final LocalDate TODAY = LocalDate.of(2026, 1, 10);
     @Autowired
     RankingAdminService admin;
+    @Autowired
+    IncentiveOpsPort operations;
     @Autowired
     SpeechRankingService ranking;
     @Autowired
@@ -246,6 +249,20 @@ class SpeechRankingPersistenceTests {
         assertThat(accounts.getStanding(speaker).availablePoints()).isEqualTo(100);
         assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE action=? AND target_id=?")
                 .params(IncentiveAudit.RANKING_SETTLED.code(), date.toString()).query(Integer.class).single()).isOne();
+    }
+
+    @Test
+    @WithMockUser(username = "00000000-0000-0000-0000-000000000123", roles = "ADMIN")
+    @DisplayName("运营端口重复补结不追加或改写首次理由")
+    void recordsOnlyOriginalReason() {
+        LocalDate date = TODAY.minusDays(32);
+
+        operations.settleRankingDay(date, "补结已核对的日榜");
+        operations.settleRankingDay(date, "重试");
+
+        assertThat(jdbc.sql("SELECT reason FROM admin_audit_log WHERE action = ? AND target_id = ?")
+                .params(IncentiveAudit.RANKING_SETTLED.code(), date.toString()).query(String.class).list())
+                .containsExactly("补结已核对的日榜");
     }
 
     @Test

@@ -15,4 +15,10 @@ public record TelegramText(String text, @Nullable String parseMode, @Nullable In
             throw new IllegalArgumentException("Telegram 消息不能为空");
         }
     }
+
+    /** 回复可能包含审核摘要、操作原因和一次性令牌，日志仅允许识别载荷类型。 */
+    @Override
+    public String toString() {
+        return "TelegramText[redacted]";
+    }
 }

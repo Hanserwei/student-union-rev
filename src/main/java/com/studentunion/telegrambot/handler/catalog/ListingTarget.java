@@ -9,6 +9,7 @@ import tools.jackson.databind.node.ObjectNode;
 import com.studentunion.catalog.api.CatalogListingBrief;
 import com.studentunion.catalog.api.CatalogListingSnapshot;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 
 /**
@@ -47,6 +48,6 @@ record ListingTarget(UUID id, CityCode city, String displayCode) {
     }
 
     String label() {
-        return city.value() + " / " + displayCode;
+        return city.value() + " / " + OperatorText.summary(displayCode, 256);
     }
 }

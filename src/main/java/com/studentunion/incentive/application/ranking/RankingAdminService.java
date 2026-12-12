@@ -51,13 +51,22 @@ public class RankingAdminService {
      */
     @Transactional
     public RankingSettlement settle(LocalDate date) {
+        return settle(date, null);
+    }
+
+    /**
+     * 将调用方已核对的理由与首次人工日结提交，未收集理由的既有入口留空。
+     * @throws ConflictException 该 UTC 日期尚未结束
+     */
+    @Transactional
+    public RankingSettlement settle(LocalDate date, @Nullable String reason) {
         if (!date.isBefore(LocalDate.now(clock))) {
             throw new ConflictException("只能补结已结束的 UTC 自然日");
         }
         boolean completed = ranking.settleDailyRanking(date);
         int count = store.settledCount(date);
         if (completed) {
-            audit.record(actors.resolve(), IncentiveAudit.RANKING_SETTLED, date.toString(), null, null,
+            audit.record(actors.resolve(), IncentiveAudit.RANKING_SETTLED, date.toString(), null, reason,
                     Map.of("statDate", date, "settledCount", count));
         }
         return new RankingSettlement(date, !completed, store.settledAt(date).orElseThrow(), count);

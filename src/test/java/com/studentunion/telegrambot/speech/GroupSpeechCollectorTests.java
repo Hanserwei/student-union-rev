@@ -71,7 +71,10 @@ class GroupSpeechCollectorTests {
     @ExtendWith(OutputCaptureExtension.class)
     @DisplayName("跨 UTC 午夜延迟到达的发言只按接收时钟计数，不记录正文或昵称")
     void usesReceptionTime(String type, CapturedOutput output) {
-        collector.onGroupMessage(message(new TelegramChat(GROUP.id(), type)));
+        TelegramMessage incoming = message(new TelegramChat(GROUP.id(), type));
+        collector.onGroupMessage(incoming);
+
+        assertThat(incoming.toString()).doesNotContain(BODY, USER.username());
 
         verify(counters).increment(USER.id(), MIDNIGHT);
         verifyNoMoreInteractions(counters);

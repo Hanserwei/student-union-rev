@@ -14,6 +14,7 @@ import com.studentunion.auction.AuctionActivatedEvent;
 import com.studentunion.auction.AuctionSettledEvent;
 import com.studentunion.auction.api.AuctionChangeSnapshot;
 import com.studentunion.auction.api.AuctionOpsPort;
+import com.studentunion.auction.application.AuctionAudit;
 import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.shared.domain.DomainEvent;
 
@@ -56,6 +57,22 @@ class AuctionEventPersistenceTests extends AuctionAdminFixture {
                     assertThat(event.winnerUserId()).isEqualTo(winner);
                     assertThat(event.winningAmount()).isEqualTo(350);
                 }));
+    }
+
+    @Test
+    @DisplayName("运营上架和手动交割各自记录确认时提交的理由")
+    void recordsManualReasons() {
+        AuctionChangeSnapshot active = operations.activate(auctionId, initialVersion, "资格复核完成", admin);
+        clock.set(END);
+
+        operations.settleNow(auctionId, active.version(), "已核对截止时间", admin);
+
+        assertThat(jdbc.sql("""
+                SELECT reason FROM admin_audit_log
+                WHERE target_id = ? AND action IN (?, ?) ORDER BY action
+                """).params(auctionId.toString(), AuctionAudit.AUCTION_ACTIVATED.code(),
+                AuctionAudit.AUCTION_SETTLED.code()).query(String.class).list())
+                .containsExactly("资格复核完成", "已核对截止时间");
     }
 
     @Test

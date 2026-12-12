@@ -21,8 +21,8 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
-import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
+import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 
@@ -105,18 +105,26 @@ final class AuctionCards {
      * @throws ConflictException 当前状态或时间不再允许该操作
      */
     TelegramText confirmation(TelegramOperator operator, AuctionDetailSnapshot detail,
-            AuctionOperation operation, @Nullable String reason) {
+            AuctionOperation operation, String reason) {
         if (!operation.available(detail, clock.instant())) {
             throw new ConflictException("场次当前状态或时间不允许该操作");
         }
         ObjectNode payload = target(detail.auctionId()).put("operation", operation.name());
         String text = "请再次确认 · " + operation.label() + "\n" + summary(detail);
-        if (reason != null) {
-            payload.put("reason", reason);
+        payload.put("reason", reason);
+        text += "\n原因 " + reason;
+        if (operation == AuctionOperation.CANCEL) {
             text += "\n取消后将为 %d 人全额退回 %s 积分。".formatted(detail.heldCount(), detail.heldPointsTotal());
         }
         BotCallbackAction confirm = new BotCallbackAction(CONFIRM, payload, detail.version(), null);
         return card(text, List.of(List.of(button(operator, "确认" + operation.label(), confirm))));
+    }
+
+    /** 发生冲突时废弃旧授权，刷新按钮不能携带版本、理由和任何写入动作。 */
+    TelegramText conflict(TelegramOperator operator, UUID id) {
+        var refresh = new BotCallbackAction(DETAIL, target(id), null, null);
+        return card("操作冲突（409），场次状态或版本已变更，请刷新核对后再操作。",
+                List.of(List.of(button(operator, "刷新场次", refresh))));
     }
 
     private static BotCallbackAction pageAction(@Nullable String status, int index) {
@@ -153,7 +161,7 @@ final class AuctionCards {
     }
 
     private static String title(String title) {
-        return BotTextFormatter.truncate(title.replaceAll("\\R", " "), 160);
+        return OperatorText.summary(title, 160);
     }
 
     private static String price(@Nullable Long amount) {

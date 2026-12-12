@@ -27,9 +27,9 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
-import com.studentunion.telegrambot.handler.ops.AdminCommandChat;
+import com.studentunion.telegrambot.testsupport.AdminCommandChat;
 
-import static com.studentunion.telegrambot.handler.ops.AdminCommandChat.NOW;
+import static com.studentunion.telegrambot.testsupport.AdminCommandChat.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -69,10 +69,11 @@ class AuctionCommandHandlerTests {
         void deniesConfirmationAfterDowngrade() {
             show("SCHEDULED", FUTURE);
             chat.click("上架开拍");
+            chat.send("审核完成");
             chat.revokeAdmin();
 
             assertThat(chat.click("确认上架开拍")).contains("权限不足");
-            verify(auctions, never()).activate(any(), anyLong(), any());
+            verify(auctions, never()).activate(any(), anyLong(), any(), any());
         }
 
         @Test
@@ -168,13 +169,14 @@ class AuctionCommandHandlerTests {
         @DisplayName("上架须经二次确认，使用签发时的版本和当前管理员")
         void activatesAfterConfirmation() {
             show("SCHEDULED", FUTURE);
-            when(auctions.activate(ID, 7, chat.actor())).thenReturn(new AuctionChangeSnapshot(ID, "ACTIVE", 8));
+            when(auctions.activate(ID, 7, "审核完成", chat.actor())).thenReturn(new AuctionChangeSnapshot(ID, "ACTIVE", 8));
 
-            assertThat(chat.click("上架开拍")).contains("再次确认", "版本 7");
-            verify(auctions, never()).activate(any(), anyLong(), any());
+            assertThat(chat.click("上架开拍")).contains("操作原因");
+            assertThat(chat.send("审核完成")).contains("再次确认", "版本 7", "审核完成");
+            verify(auctions, never()).activate(any(), anyLong(), any(), any());
 
             assertThat(chat.click("确认上架开拍")).contains("ACTIVE", "版本 8");
-            verify(auctions).activate(ID, 7, chat.actor());
+            verify(auctions).activate(ID, 7, "审核完成", chat.actor());
         }
 
         @Test
@@ -190,13 +192,15 @@ class AuctionCommandHandlerTests {
         @DisplayName("实际截止瞬间允许手结，确认前不交割")
         void settlesAtDeadline() {
             show("ACTIVE", NOW);
-            when(auctions.settleNow(ID, 7, chat.actor())).thenReturn(new AuctionChangeSnapshot(ID, "SETTLED", 8));
+            when(auctions.settleNow(ID, 7, "竞拍到期", chat.actor()))
+                    .thenReturn(new AuctionChangeSnapshot(ID, "SETTLED", 8));
 
-            assertThat(chat.click("立即手结交割")).contains("再次确认", NOW.toString());
-            verify(auctions, never()).settleNow(any(), anyLong(), any());
+            assertThat(chat.click("立即手结交割")).contains("操作原因");
+            assertThat(chat.send("竞拍到期")).contains("再次确认", NOW.toString(), "竞拍到期");
+            verify(auctions, never()).settleNow(any(), anyLong(), any(), any());
 
             assertThat(chat.click("确认立即手结交割")).contains("SETTLED", "版本 8");
-            verify(auctions).settleNow(ID, 7, chat.actor());
+            verify(auctions).settleNow(ID, 7, "竞拍到期", chat.actor());
         }
 
         @Test
@@ -215,7 +219,7 @@ class AuctionCommandHandlerTests {
         }
 
         static Stream<@Nullable String> invalidReasons() {
-            return Stream.of(null, "  ", "原".repeat(1001), "/auctions");
+            return Stream.of(null, "  ", "原".repeat(501), "\u00a0", "token=private", "/auctions");
         }
 
         @ParameterizedTest
@@ -238,11 +242,11 @@ class AuctionCommandHandlerTests {
             when(auctions.auctionDetail(ID)).thenReturn(detail("ACTIVE", FUTURE, 8));
 
             assertThat(chat.send(REASON)).contains("409", "刷新");
-            assertThat(chat.buttons()).isEmpty();
+            assertThat(chat.click("刷新场次")).contains("版本 8");
         }
 
         @Test
-        @DisplayName("确认后发生写冲突时由分发器提示 409 和刷新，不自动重试")
+        @DisplayName("确认后发生写冲突时提示 409 和刷新，不自动重试")
         void reportsWriteConflict() {
             show("ACTIVE", FUTURE);
             chat.click(CANCEL);

@@ -66,7 +66,7 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     /** {@inheritDoc} */
     @Override
     public Set<String> conversationSteps() {
-        return Set.of(REASON);
+        return Set.of(REASON, RankingCommand.REASON);
     }
 
     /** 只有核账和调账接受明确的站内会员目标，日榜查询不附加任何账号筛选。 */
@@ -86,6 +86,10 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     public void handleConversation(BotConversationContext context) {
         TelegramOperator operator = context.operator();
         requireAdmin(operator);
+        if (RankingCommand.REASON.equals(context.conversation().stepType())) {
+            ranking.confirm(context);
+            return;
+        }
         String reason = MemberAdminChat.reason(context.message().text());
         JsonNode data = context.conversation().payload();
         AdjustmentDraft draft = AdjustmentDraft.from(data);

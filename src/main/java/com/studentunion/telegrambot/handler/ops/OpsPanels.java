@@ -38,7 +38,7 @@ final class OpsPanels {
     static final String EVENTS = "ops.events";
     static final String MEDIA = "ops.media";
     static final String RESUBMIT = "ops.events.resubmit";
-    static final String RESUBMIT_FAILED = "ops.events.resubmitFailed";
+    static final String RESUBMIT_FAILED = "ops.events.resubmit_failed";
     static final String RETRY = "ops.media.retry";
     static final String PURGE = "ops.media.purge";
 

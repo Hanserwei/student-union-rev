@@ -28,7 +28,15 @@ curl -i 'http://localhost:8080/api/v1/listings/CD-101/real-shots'
 
 后台运营和审核工作台使用独立路由。城市范围、版本校验和私有文件见[地区、档案与内容管理](docs/ARCHITECTURE.md#地区档案与内容管理)。会员治理、人工调账、运营配置和竞拍交割见[账号、激励与竞拍管理](docs/ARCHITECTURE.md#账号激励与竞拍管理)。凭证运维、事件重投及各工作台统计见[后台运维与统计](docs/ARCHITECTURE.md#后台运维与统计)。
 
-Telegram Bot 集成默认关闭。接收模式、独立密钥、状态表与模块内处理器扩展约定见 [Telegram Bot 集成](docs/ARCHITECTURE.md#telegram-bot-集成)。
+### Telegram Bot 部署
+
+Bot 默认关闭。通过部署环境设置 `TELEGRAM_BOT_ENABLED=true` 和 `TELEGRAM_BOT_TOKEN`，与站内 Telegram 登录密钥分开管理。按需设置 `TELEGRAM_BOT_CONSOLE_BASE_URL` 指向 HTTPS 控制台根地址，例如 `https://console.example.org`，不要追加 `/admin` 或 `/review`。
+
+- **Webhook** 默认使用 `TELEGRAM_BOT_MODE=webhook`。配置独立随机的 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN`，注册 `POST /api/v1/integrations/telegram/webhook` 时使用同一 `secret_token`。
+- **Long Polling** 先移除已注册的 Webhook，设置 `TELEGRAM_BOT_MODE=polling` 和稳定的 `TELEGRAM_BOT_POLLING_BOT_KEY`，每个 Bot 只启一个轮询实例。
+- **可选自动任务** 用 `TELEGRAM_BOT_SPEECH_ENABLED=true` 和 `TELEGRAM_BOT_SPEECH_GROUP_IDS`（逗号分隔）开启群发言统计。`TELEGRAM_BOT_NOTIFICATIONS_ENABLED` 和 `TELEGRAM_BOT_HEALTH_ALERTS_ENABLED` 分别启用业务私聊和健康告警。仅在需要公开播报时填写 `TELEGRAM_BOT_BROADCAST_CHANNEL_ID`。
+
+绑定 Telegram 的有效 ADMIN 或 REVIEWER 可私聊发送 `/start` 核对菜单。完整指令、权限与配置见 [Telegram Bot 运营集成](docs/ARCHITECTURE.md#telegram-bot-运营集成)。
 
 ## 浏览 API
 

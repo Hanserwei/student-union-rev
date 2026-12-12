@@ -139,7 +139,7 @@ class IdentityGovernancePersistenceTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"suspend", "roles", "revoke-all"})
+    @ValueSource(strings = {"suspend", "roles", "revoke-all", "unbind"})
     @DisplayName("存在其他管理员时，自身账号仍不能被自己锁定")
     void cannotLockSelf(String action) {
         UserAccount self = save(ActorRole.ADMIN);
@@ -152,6 +152,7 @@ class IdentityGovernancePersistenceTests {
                 case "roles" ->
                     governance.replaceRoles(self.id(), Set.of(ActorRole.MEMBER), version(self), "复核", actor);
                 case "revoke-all" -> governance.revokeSessions(self.id(), "复核", actor);
+                case "unbind" -> governance.unbindTelegram(self.id(), version(self), "复核", actor);
                 default -> throw new AssertionError(action);
             }
         }).isInstanceOf(ConflictException.class);

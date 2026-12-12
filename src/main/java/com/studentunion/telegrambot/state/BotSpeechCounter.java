@@ -8,7 +8,7 @@ import java.time.LocalDate;
  * @param statDate UTC 统计日
  * @param telegramUserId 发言者的 Telegram 标识
  * @param messageCount 读到的累计条数，含先前已同步部分
- * @param lastMessageAt 该日最新发言的原始时间，乱序到达时不回退
+ * @param lastMessageAt 该日最近一次采集时间，乱序到达时不回退
  * @param syncedCount 上一次成功确认的累计条数，首次同步前为零
  */
 public record BotSpeechCounter(LocalDate statDate, long telegramUserId, int messageCount, Instant lastMessageAt,
