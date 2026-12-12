@@ -4,9 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.auction.AuctionSettledEvent;
 import com.studentunion.auction.domain.AuctionSession;
 import com.studentunion.auction.domain.AuctionSessions;
 import com.studentunion.auction.domain.ParticipantHold;
@@ -21,13 +23,15 @@ public class AuctionSettlementService {
     private final AuctionParticipation participants;
     private final PointsAccountPort points;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     AuctionSettlementService(AuctionSessions sessions, AuctionParticipation participants, PointsAccountPort points,
-            Clock clock) {
+            Clock clock, ApplicationEventPublisher events) {
         this.sessions = sessions;
         this.participants = participants;
         this.points = points;
         this.clock = clock;
+        this.events = events;
     }
 
     /**
@@ -47,6 +51,9 @@ public class AuctionSettlementService {
         if (!session.settleIfDue(now)) {
             return false;
         }
+        // 以实际获发资格的持仓为准，成交额包含同一会员历次加价已冻结的全部积分。
+        UUID winnerUserId = null;
+        long winningAmount = 0;
         for (ParticipantHold hold : participants.held(auctionId)) {
             UUID userId = hold.userId();
             boolean winner = userId.equals(session.highestBidderUserId());
@@ -54,6 +61,8 @@ public class AuctionSettlementService {
                 points.settleAuctionWin(userId, auctionId, hold.bidId(), hold.frozenPoints(),
                         "auction-win:" + auctionId + ":" + userId);
                 participants.grant(auctionId, userId, session.rules(), now);
+                winnerUserId = userId;
+                winningAmount = hold.frozenPoints();
             } else {
                 points.refundAuctionFreeze(userId, auctionId, hold.bidId(), hold.frozenPoints(),
                         "auction-refund:" + auctionId + ":" + userId);
@@ -61,6 +70,8 @@ public class AuctionSettlementService {
             participants.closeHold(auctionId, userId, winner, now);
         }
         sessions.save(session);
+        events.publishEvent(new AuctionSettledEvent(UUID.randomUUID(), auctionId, session.title(),
+                winnerUserId, winningAmount, now));
         return true;
     }
 }
