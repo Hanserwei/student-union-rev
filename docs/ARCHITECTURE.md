@@ -24,6 +24,7 @@ flowchart LR
     incentive --> identity
     auction --> identity
     auction --> incentive
+    telegrambot --> shared & region & catalog & content & media & identity & report & incentive & auction
 ```
 
 | 模块 | 职责 | 允许依赖 |
@@ -37,8 +38,9 @@ flowchart LR
 | `report` | 公开报告与人工审核 | `shared`、`catalog`、`media`、`identity` |
 | `incentive` | 积分账本、信誉、徽章、任务活动与排行 | `shared`、`report`、`identity` |
 | `auction` | 积分竞拍 | `shared`、`identity`、`incentive` |
+| `telegrambot` | Telegram 更新、操作员交互及集成状态 | `shared`、`region`、`catalog`、`content`、`media`、`identity`、`report`、`incentive`、`auction` |
 
-`shared` 是开放模块，供业务模块使用公共原语和基础设施。八个业务模块采用封闭模块，禁止反向依赖、循环依赖和引用其他业务模块的内部包。跨模块读取经对方根包的门面或命名接口进行。使用 `@NamedInterface("api")` 或 `@NamedInterface("events")` 时，在调用方白名单中声明所需的 `模块 :: api` 或 `模块 :: events`。`ModularityTests` 校验全部九个模块均被发现，调用 `ApplicationModules.verify()` 并通过 `Documenter` 生成 `target/spring-modulith-docs`。 [Spring Modulith 模块边界](https://docs.spring.io/spring-modulith/reference/fundamentals.html)
+`shared` 是开放模块，供业务模块使用公共原语和基础设施。八个业务模块和 Telegram Bot 集成模块均为封闭模块，禁止反向依赖、循环依赖和引用其他业务模块的内部包。跨模块读取经对方根包的门面或命名接口进行。使用 `@NamedInterface("api")` 或 `@NamedInterface("events")` 时，在调用方白名单中声明所需的 `模块 :: api` 或 `模块 :: events`。`ModularityTests` 校验全部十个模块均被发现，调用 `ApplicationModules.verify()` 并通过 `Documenter` 生成 `target/spring-modulith-docs`。 [Spring Modulith 模块边界](https://docs.spring.io/spring-modulith/reference/fundamentals.html)
 
 ## 业务模块分层
 
@@ -71,11 +73,46 @@ flowchart LR
 
 - `shared.web.city` 管理城市上下文，依次使用 `X-City-Code`、配置的请求域名映射、`app.default-city`。域名统一按小写处理并移除末尾点号，应用默认设置 `server.request.header.forwarded.strategy=none`，禁用代理转发头解析，选择 `web-server` 启用 Tomcat 解析时须将内部代理收窄到受信任的入口地址。显式传入格式错误的城市代码返回 HTTP 400。城市值作用于当前 Servlet 分派线程，异步任务显式传递所需城市，异步重新分派由过滤器重新绑定。城市代码属于路由输入，服务端仍须独立校验跨地区访问权限。
 - `shared.web.trace.RequestIdFilter` 在城市及安全过滤器之前建立服务端 UUID，异步重新分派复用同一标识。API 错误由 `shared.web.problem` 统一输出 `application/problem+json` 和 RFC 9457。扩展字段包括 `code`、UTC `timestamp`、`traceId` 和 `fieldErrors`。响应头 `X-Request-Id` 与 `traceId` 一致，`instance` 使用 `urn:uuid:<traceId>`。内部异常细节保留在服务端日志，领域状态冲突通过 `ConflictException` 返回 HTTP 409。公开探针及其响应 DTO 位于 `shared.web.probe`。
-- `shared.security.SecurityConfig` 集中定义路由和方法级安全。公开接口为 `/api/v1/public/**`、`/actuator/health/**` 和 `/actuator/info`。Swagger UI 和 OpenAPI 文档仅在满足 `dev & !prod` 时放行。管理接口需要 `ROLE_ADMIN`，审核接口需要 `ROLE_REVIEWER` 或 `ROLE_ADMIN`，其余 `/api/v1/**` 需要认证。角色名及权限字符串由 `ActorRole` 统一维护。
+- `shared.security.SecurityConfig` 集中定义路由和方法级安全。公开接口为 `/api/v1/public/**`、`/actuator/health/**` 和 `/actuator/info`。Swagger UI 和 OpenAPI 文档仅在满足 `dev & !prod` 时放行。管理接口需要 `ROLE_ADMIN`，审核接口需要 `ROLE_REVIEWER` 或 `ROLE_ADMIN`，除下述独立 Webhook 外，其余 `/api/v1/**` 需要认证。角色名及权限字符串由 `ActorRole` 统一维护。
 - 采用 `STATELESS` 安全策略，每次请求独立验证身份。保留浏览器 CSRF 防护，使用 Spring Security 的 `csrf.spa()` 配置 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 和 SPA 请求处理器。客户端通过安全的 GET 请求（例如公开探针）获取 `XSRF-TOKEN` Cookie，提交 POST、PUT、PATCH、DELETE 等请求时将 Cookie 值同时放入 `X-XSRF-TOKEN` 请求头。Cookie 方式保存 CSRF Token，无需创建 HttpSession。CSRF Token 仅用于跨站请求校验。
 - `identity` 通过 `RequestAuthenticator` 将不透明 Cookie 对应的有效会话转换成 Spring Security 主体，使用稳定的账号 UUID 和当前角色。缺失、过期、已吊销或停用账号的会话返回空，让公开入口可以继续浏览或重新登录。受保护的资源统一由过滤链返回 401。
 - 每次访问在服务端检查角色、资源归属、地区和审核授权。公开及匿名投影执行字段白名单，剥离账号标识、联系方式和审核信息。会员内容需要有效登录。
 - `PRIVATE_REVIEW_EVIDENCE` 使用独立的私有存储边界和严格的对象级鉴权。下载前验证当前审核权限，敏感凭证、会话密钥和访问令牌不进入公开响应、事件载荷或服务端日志。
+
+## Telegram Bot 集成
+
+`telegrambot` 是第十个模块。Wave 0 提供更新接收、操作员身份、状态存储和处理器 SPI。业务命令、群发言采集与同步、通知和健康检查由后续功能注册。其他模块不依赖 Bot 包。处理器调用业务模块根包公开的契约，不能直接访问其内部服务、仓储或表。
+
+### 接收模式和部署
+
+`app.telegram-bot.enabled` 默认关闭。启用时用部署环境注入 `TELEGRAM_BOT_ENABLED=true` 和 `TELEGRAM_BOT_TOKEN`，与登录组件的 `app.identity.telegram` 分开配置。Bot API 基址默认是 `https://api.telegram.org`。自定义 `TELEGRAM_BOT_API_BASE_URL` 和 `TELEGRAM_BOT_CONSOLE_BASE_URL` 只接受不带凭据、查询或片段的 HTTPS 地址。管理台基址留空时，`ConsoleLinkBuilder.link` 返回空，处理器可省略跳转按钮。
+
+| `TELEGRAM_BOT_MODE` | 入口与确认方式 |
+| --- | --- |
+| `webhook`（默认） | 向 Telegram 注册 HTTPS 入口 `POST /api/v1/integrations/telegram/webhook`，将 `secret_token` 与 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN` 设为相同的独立随机值。先核验唯一的 `X-Telegram-Bot-Api-Secret-Token`，再解析正文，同步分发后返回 200。[Webhook 协议](https://core.telegram.org/bots/api#setwebhook) |
+| `polling` | 先在 Telegram 移除已注册的 Webhook。每个 Bot 只启用一个轮询实例。用非敏感的 `TELEGRAM_BOT_POLLING_BOT_KEY` 区分 Bot，重启沿用，换 Bot 时更换。虚拟线程按顺序分发，逐条保存成功的更新号，从上一条加一继续。默认每批 100 条、等待 30 秒、失败后等待 5 秒。[长轮询协议](https://core.telegram.org/bots/api#getupdates) |
+
+独立无状态安全链精确匹配 Webhook 的 POST。该入口忽略浏览器 Cookie、CSRF 和城市头，也不进入前端 OpenAPI 快照。关闭、轮询模式或服务端密钥格式无效时返回 404，缺少、重复或不匹配的密钥头返回 403，认证通过但更新格式错误返回 400。错误沿用 RFC 9457。API 令牌会出现在出站请求路径中，代理和监控应屏蔽该路径及密钥头。
+
+### 处理器接入约定
+
+在 `com.studentunion.telegrambot` 下为各功能注册独立的 Spring Bean，无须编辑分发器。注册名在各自类别内必须唯一，冲突会阻止启动。
+
+| 扩展点 | 路由和处理职责 |
+| --- | --- |
+| `BotCommandHandler.commands()` | 返回命令名集合，如 `Set.of("review")`。忽略大小写及注册名开头的斜线。`handleCommand` 接收规范化命令名、去掉首尾空白的参数原文、消息和操作员。 |
+| `conversationSteps()` | 区分大小写。`BotConversationStore.save` 开始或推进步骤，默认每次保存后 10 分钟有效。`/cancel` 保留给分发器。其余私聊消息先交给活跃步骤的 `handleConversation`，完成时调用 `clear`。没有活跃步骤时才查命令表。 |
+| `callbackActions()` | 区分大小写。`BotCallbackStore.issue` 返回可直接放入按钮的 `cb:<token>`，默认 15 分钟有效。仅私聊按钮点击可触发 `handleCallback`，由分发器统一调用 `answerCallbackQuery`。[按钮协议](https://core.telegram.org/bots/api#inlinekeyboardbutton) |
+| `BotGroupMessageListener.onGroupMessage` | 群和超级群的斜线指令直接忽略，其他消息仅交给群监听器。监听器自行检查允许的群、消息类型及发送者，不继承操作员身份。 |
+
+每次私聊和按钮点击都通过 `TelegramOperatorLookup` 重新查询绑定、ACTIVE 状态和全部站内角色。仅 ADMIN 或 REVIEWER 可进入处理器。业务用例通过 `CurrentUserResolver` 取得实际站内 UUID 与角色，并继续检查具体城市、资源归属和权限。每次执行有独立的服务端请求号，结束时恢复上层安全上下文和日志字段。通知收件人通过同一端口按管理员或按城市查询，结果按 Telegram 数字标识升序去重。
+
+### 状态和重试边界
+
+- 按钮和对话同时匹配 Telegram 标识 `telegram_user_id` 与站内账号 UUID `operator_id`。按钮只携带随机令牌，`payload_json` 保留业务数据 `data` 和可空的 `expectedVersion`。幂等键 `idempotency_key` 可空，有值时全局唯一。认领在业务调用前完成，重复、越权和过期点击不执行。处理器将版本和幂等键交给业务端口复核。发生冲突时，用户需刷新并获取新按钮。
+- 传输可能重投，业务写入按业务键去重。轮询分发和游标推进分开提交。群发言按消息原始时间归入 UTC 自然日，`increment` 每调用一次累加一条。监听器负责重投去重。同步方从 `pending(null, limit)` 开始，用上一页末项续读，传送全日累计值，成功后用原快照调用 `markSynced`，保留同步期间新增的发言。
+- `BotAlertStateStore.claim` 在首次、指纹变化、恢复后复发或冷却到期时领取通知资格，默认冷却 30 分钟。按监控项调用 `findActive` 可恢复未解决的指纹，`resolve` 仅确认同一指纹的首次恢复。领取资格与外部送达分别处理。
+- 处理器通过 `TelegramApiClient` 发送或编辑消息。动态文本按所选格式调用 `BotTextFormatter` 转义。操作员私聊也遵循字段白名单，禁止把凭据、私有审核材料、联系方式或完整更新写入通知、交互快照及日志。
 
 ## 成年主体合规审核
 

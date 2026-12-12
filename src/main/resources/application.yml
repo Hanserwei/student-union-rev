@@ -22,6 +22,33 @@ spring:
 app:
   default-city: ${APP_DEFAULT_CITY:cd}
   city-domains: {}
+  telegram-bot:
+    enabled: ${TELEGRAM_BOT_ENABLED:false}
+    mode: ${TELEGRAM_BOT_MODE:webhook}
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    api-base-url: ${TELEGRAM_BOT_API_BASE_URL:https://api.telegram.org}
+    console-base-url: ${TELEGRAM_BOT_CONSOLE_BASE_URL:}
+    webhook:
+      secret-token: ${TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN:}
+    polling:
+      bot-key: ${TELEGRAM_BOT_POLLING_BOT_KEY:default}
+      timeout: 30s
+      limit: 100
+      retry-delay: 5s
+    interaction:
+      callback-ttl: 15m
+      conversation-ttl: 10m
+    speech:
+      enabled: false
+      group-ids: []
+      sync-interval: 1h
+      batch-size: 500
+    notifications:
+      enabled: false
+    health-alerts:
+      enabled: false
+      check-interval: 1m
+      cooldown: 30m
   transfer:
     max-upload-size: ${APP_TRANSFER_MAX_UPLOAD_SIZE:512MB}
   media:

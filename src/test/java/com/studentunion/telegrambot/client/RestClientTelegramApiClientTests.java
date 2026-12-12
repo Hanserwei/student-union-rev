@@ -1,0 +1,126 @@
+package com.studentunion.telegrambot.client;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
+
+import com.studentunion.telegrambot.config.TelegramBotProperties;
+
+import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+@DisplayName("Telegram Bot API 协议")
+class RestClientTelegramApiClientTests {
+    private static final String ORIGIN = "https://example.test/telegram";
+    private static final String TOKEN = "123:test-token";
+    private static final String PATH = ORIGIN + "/bot" + TOKEN + "/";
+    private static final String MESSAGE = """
+            {"ok":true,"result":{"message_id":2,"chat":{"id":7,"type":"private"},"date":123,"text":"确认"}}
+            """;
+    private final TelegramBotProperties config = properties(Map.of(
+            "app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", TOKEN));
+    private final RestClient.Builder builder = RestClient.builder().baseUrl(ORIGIN);
+    private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    private final TelegramApiClient api = new RestClientTelegramApiClient(builder.build(),
+            JsonMapper.builder().build(), config);
+
+    @Test
+    @DisplayName("发送带内联按钮的消息，使用协议字段名和自定义 API 根路径")
+    void sendsKeyboard() {
+        server.expect(requestTo(PATH + "sendMessage")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {"chat_id":7,"parse_mode":"HTML","text":"确认",
+                         "reply_markup":{"inline_keyboard":[[{"text":"按钮","callback_data":"cb:abc"}]]}}
+                        """))
+                .andRespond(withSuccess(MESSAGE, MediaType.APPLICATION_JSON));
+        var button = new InlineKeyboardButton("按钮", "cb:abc", null);
+
+        TelegramMessage message = api.sendMessage(7, new TelegramText("确认", "HTML",
+                new InlineKeyboardMarkup(List.of(List.of(button)))));
+
+        assertThat(message.messageId()).isEqualTo(2);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("编辑使用原消息的聊天标识与消息编号")
+    void editsMessage() {
+        server.expect(requestTo(PATH + "editMessageText"))
+                .andExpect(content().json("""
+                        {"chat_id":7,"message_id":2,"text":"确认"}
+                        """)).andRespond(withSuccess(MESSAGE, MediaType.APPLICATION_JSON));
+        var original = new TelegramMessage(2, new TelegramChat(7, "private"), null, 123, "原文");
+
+        assertThat(api.editMessageText(original, new TelegramText("确认", null, null)).text()).isEqualTo("确认");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("点击确认发送原始查询标识并正确解析布尔回执")
+    void confirmsCallback() {
+        server.expect(requestTo(PATH + "answerCallbackQuery"))
+                .andExpect(content().json("""
+                        {"callback_query_id":"q","text":"已处理"}
+                        """)).andRespond(withSuccess("{\"ok\":true,\"result\":true}", MediaType.APPLICATION_JSON));
+
+        api.answerCallbackQuery(new TelegramCallbackQuery("q", new TelegramUser(7, false, null), null, null), "已处理");
+
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("长轮询按配置提交起点和超时，回调投影忽略未使用字段")
+    void pollsUpdates() {
+        server.expect(requestTo(PATH + "getUpdates"))
+                .andExpect(content().json("""
+                        {"offset":98,"timeout":30,"limit":100,"allowed_updates":["message","callback_query"]}
+                        """))
+                .andRespond(withSuccess("""
+                        {"ok":true,"result":[{"update_id":99,"callback_query":{"id":"q","data":"cb:t",
+                         "chat_instance":"external","from":{"id":7,"is_bot":true,"first_name":"test"}}}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(api.getUpdates(98)).containsExactly(new TelegramUpdate(99, null,
+                new TelegramCallbackQuery("q", new TelegramUser(7, true, null), null, "cb:t")));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("HTTP 失败不把含令牌的路径或上游响应带入异常链")
+    void sanitizesTransportFailure() {
+        server.expect(requestTo(PATH + "getUpdates")).andRespond(withServerError().body("private-body"));
+
+        assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOf(TelegramApiException.class)
+                .hasMessageNotContaining(TOKEN).hasMessageNotContaining("private-body").hasNoCause();
+    }
+
+    @Test
+    @DisplayName("HTTP 200 仍需检查 Telegram 的 ok 标志")
+    void checksEnvelope() {
+        server.expect(requestTo(PATH + "getUpdates"))
+                .andRespond(withSuccess("{\"ok\":false,\"description\":\"private\"}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOf(TelegramApiException.class)
+                .hasMessageNotContaining("private").hasNoCause();
+    }
+
+    @Test
+    @DisplayName("回调容量按 UTF-8 字节限制")
+    void rejectsOversizedButton() {
+        assertThatThrownBy(() -> new InlineKeyboardButton("按钮", "中".repeat(22), null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}

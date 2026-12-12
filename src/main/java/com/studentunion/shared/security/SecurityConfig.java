@@ -27,6 +27,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.PublicMediaUrl;
 import com.studentunion.shared.security.cors.ApiCorsConfig;
 import com.studentunion.shared.security.cors.CrossOriginCsrfFilter;
+import com.studentunion.shared.web.IntegrationRoutes;
 import com.studentunion.shared.web.problem.ProblemResponses;
 
 /**
@@ -47,6 +48,23 @@ public class SecurityConfig {
                 PathPatternRequestMatcher.pathPattern(HttpMethod.HEAD, PublicMediaUrl.LOCAL_ROUTE));
         return http.securityMatcher(reads)
                 .cors(Customizer.withDefaults())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .build();
+    }
+
+    /** 只隔离 Telegram 的 POST 投递。入口验证专用密钥，不恢复浏览器身份，也不签发 CSRF Cookie。 */
+    @Bean
+    @Order(2)
+    SecurityFilterChain telegramWebhookChain(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher(
+                        PathPatternRequestMatcher.pathPattern(HttpMethod.POST, IntegrationRoutes.TELEGRAM_WEBHOOK))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)

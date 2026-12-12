@@ -2,6 +2,7 @@ package com.studentunion;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.docs.Documenter;
 
@@ -11,13 +12,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ModularityTests {
 
     @Test
-    @DisplayName("发现全部九个模块、验证模块依赖并生成架构文档")
+    @DisplayName("发现全部十个模块、验证模块依赖并生成架构文档")
     void verifiesAllDeclaredModuleBoundaries() {
         ApplicationModules modules = ApplicationModules.of(StudentUnionApplication.class);
 
         assertThat(modules.stream().map(module -> module.getIdentifier().toString()))
                 .containsExactlyInAnyOrder("shared", "region", "catalog", "content", "media", "identity",
+                        "report", "incentive", "auction", "telegrambot");
+        // 同名的测试根包声明会遮蔽生产注解。模块仍能被发现，但其依赖白名单会失效。
+        ApplicationModule bot = modules.getModuleByName("telegrambot").orElseThrow();
+        assertThat(bot.getDisplayName()).isEqualTo("Telegram Bot");
+        assertThat(bot.getAllowedDependencies(modules)).extracting(Object::toString)
+                .containsExactlyInAnyOrder("shared", "region", "catalog", "content", "media", "identity",
                         "report", "incentive", "auction");
+
         modules.verify();
         new Documenter(modules).writeDocumentation();
     }

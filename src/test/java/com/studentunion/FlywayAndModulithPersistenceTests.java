@@ -176,16 +176,17 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V20 顺序执行并建立业务、任务与运维索引")
+    @DisplayName("V1 至 V21 顺序执行并建立业务、任务与运维索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc
                 .sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
                 .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-                        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20");
+                        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("transfer_job_creator_idx", "transfer_job_status_idx",
-                        "transfer_job_created_idx",
+                        "transfer_job_created_idx", "telegram_bot_speech_pending_idx",
+                        "telegram_bot_callback_expiry_idx", "telegram_bot_conversation_expiry_idx",
                         "event_publication_serialized_event_hash_idx",
                         "event_publication_by_completion_date_idx", "district_city_enabled_order_idx",
                         "listing_city_district_time_idx", "listing_city_price_idx", "listing_tag_reverse_idx",

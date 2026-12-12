@@ -25,8 +25,10 @@ public final class RequestIdFilter extends OncePerRequestFilter {
     /** 由服务端返回追踪标识的 HTTP 响应头。 */
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
 
+    /** HTTP 分派及后台用例向审计服务提供请求标识的 MDC 键。 */
+    public static final String MDC_KEY = "requestId";
+
     private static final String ATTRIBUTE = RequestIdFilter.class.getName() + ".requestId";
-    private static final String MDC_KEY = "requestId";
 
     /**
      * 获取当前请求的服务端追踪标识，必要时首次生成并保存到请求属性。
