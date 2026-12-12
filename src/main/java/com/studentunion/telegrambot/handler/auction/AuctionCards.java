@@ -1,0 +1,162 @@
+package com.studentunion.telegrambot.handler.auction;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+import com.studentunion.auction.api.AuctionBrief;
+import com.studentunion.auction.api.AuctionDetailSnapshot;
+import com.studentunion.auction.api.AuctionOpsPort;
+import com.studentunion.identity.TelegramOperator;
+import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.error.ConflictException;
+import com.studentunion.telegrambot.client.InlineKeyboardButton;
+import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
+import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotTextFormatter;
+import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
+import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotCallbackStore;
+
+/** 竞拍私聊卡片使用纯文本。每个操作按钮只携带一次性令牌，场次和已读版本留在服务端。 */
+@Component
+final class AuctionCards {
+    static final String PAGE = "auction.page";
+    static final String DETAIL = "auction.detail";
+    static final String PREPARE = "auction.prepare";
+    static final String CONFIRM = "auction.confirm";
+
+    private static final int PAGE_SIZE = 5;
+
+    private final AuctionOpsPort auctions;
+    private final AuctionBidderCounts bidders;
+    private final BotCallbackStore callbacks;
+    private final ConsoleLinkBuilder links;
+    private final Clock clock;
+
+    AuctionCards(AuctionOpsPort auctions, AuctionBidderCounts bidders, BotCallbackStore callbacks,
+            ConsoleLinkBuilder links, Clock clock) {
+        this.auctions = auctions;
+        this.bidders = bidders;
+        this.callbacks = callbacks;
+        this.links = links;
+        this.clock = clock;
+    }
+
+    /** 每页最多五场，翻页按钮保留原筛选条件且不签发超过共享偏移上限的查询。 */
+    TelegramText page(TelegramOperator operator, @Nullable String status, int index) {
+        PageQuery query = PageQuery.of(index, PAGE_SIZE);
+        PageResult<AuctionBrief> page = auctions.listAuctions(status, query);
+        StringBuilder text = new StringBuilder("竞拍场次 · %s · 第 %d 页 · 共 %d 场\n".formatted(
+                status == null ? "全部" : status, index + 1, page.totalElements()));
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        for (AuctionBrief auction : page.items()) {
+            int number = rows.size() + 1;
+            text.append("\n%d. %s · %s\n最高价 %s · 出价人数 %s（%d 笔）\n实际截止 %s UTC\n".formatted(
+                    number, title(auction.title()), auction.status(), price(auction.highestBidAmount()),
+                    bidders.describe(auction), auction.bidCount(), auction.effectiveEndsAt()));
+            rows.add(List.of(button(operator, "查看详情 " + number,
+                    new BotCallbackAction(DETAIL, target(auction.auctionId()), null, null))));
+        }
+        if (page.isEmpty()) {
+            text.append("\n本页暂无场次。");
+        }
+
+        List<InlineKeyboardButton> navigation = new ArrayList<>();
+        if (index > 0) {
+            navigation.add(button(operator, "上一页", pageAction(status, index - 1)));
+        }
+        if (page.hasNext() && query.offset() + PAGE_SIZE <= PageQuery.MAX_OFFSET) {
+            navigation.add(button(operator, "下一页", pageAction(status, index + 1)));
+        }
+        if (!navigation.isEmpty()) {
+            rows.add(navigation);
+        }
+        return card(text.toString(), rows);
+    }
+
+    /** 详情按钮依据同一时刻判断是否可用，管理台基址未配置时省略深链。 */
+    TelegramText detail(TelegramOperator operator, UUID auctionId) {
+        AuctionDetailSnapshot detail = auctions.auctionDetail(auctionId);
+        Instant now = clock.instant();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        for (AuctionOperation operation : AuctionOperation.values()) {
+            if (operation.available(detail, now)) {
+                ObjectNode payload = target(auctionId).put("operation", operation.name());
+                rows.add(List.of(button(operator, operation.label(),
+                        new BotCallbackAction(PREPARE, payload, detail.version(), null))));
+            }
+        }
+        links.link("admin", "auctions", auctionId.toString())
+                .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton("管理台查看场次", null, url))));
+        return card(summary(detail), rows);
+    }
+
+    /**
+     * 只有重新核对过的场次才能生成执行按钮，退款预估保留持仓总额的完整精度。
+     * @throws ConflictException 当前状态或时间不再允许该操作
+     */
+    TelegramText confirmation(TelegramOperator operator, AuctionDetailSnapshot detail,
+            AuctionOperation operation, @Nullable String reason) {
+        if (!operation.available(detail, clock.instant())) {
+            throw new ConflictException("场次当前状态或时间不允许该操作");
+        }
+        ObjectNode payload = target(detail.auctionId()).put("operation", operation.name());
+        String text = "请再次确认 · " + operation.label() + "\n" + summary(detail);
+        if (reason != null) {
+            payload.put("reason", reason);
+            text += "\n取消后将为 %d 人全额退回 %s 积分。".formatted(detail.heldCount(), detail.heldPointsTotal());
+        }
+        BotCallbackAction confirm = new BotCallbackAction(CONFIRM, payload, detail.version(), null);
+        return card(text, List.of(List.of(button(operator, "确认" + operation.label(), confirm))));
+    }
+
+    private static BotCallbackAction pageAction(@Nullable String status, int index) {
+        ObjectNode payload = JsonNodeFactory.instance.objectNode().put("page", index).put("status", status);
+        return new BotCallbackAction(PAGE, payload, null, null);
+    }
+
+    private InlineKeyboardButton button(TelegramOperator operator, String label, BotCallbackAction action) {
+        return new InlineKeyboardButton(label, callbacks.issue(operator, action), null);
+    }
+
+    private static ObjectNode target(UUID auctionId) {
+        return JsonNodeFactory.instance.objectNode().put("auctionId", auctionId.toString());
+    }
+
+    private static TelegramText card(String text, List<List<InlineKeyboardButton>> rows) {
+        return new TelegramText(text, null, rows.isEmpty() ? null : new InlineKeyboardMarkup(rows));
+    }
+
+    private static String summary(AuctionDetailSnapshot detail) {
+        return """
+                %s
+                场次 %s
+                状态 %s · 版本 %d
+                起拍价 %d 积分 · 最高价 %s · 出价 %d 笔
+                持仓 %d 人 · 冻结总额 %s 积分
+                开始时间 %s UTC
+                原定截止 %s UTC
+                实际截止 %s UTC""".formatted(
+                title(detail.title()), detail.auctionId(), detail.status(), detail.version(),
+                detail.startingPrice(), price(detail.highestBidAmount()), detail.bidCount(),
+                detail.heldCount(), detail.heldPointsTotal(),
+                detail.startsAt(), detail.scheduledEndsAt(), detail.effectiveEndsAt());
+    }
+
+    private static String title(String title) {
+        return BotTextFormatter.truncate(title.replaceAll("\\R", " "), 160);
+    }
+
+    private static String price(@Nullable Long amount) {
+        return amount == null ? "暂无出价" : amount + " 积分";
+    }
+}
