@@ -34,6 +34,8 @@ class BatchOpenApiSnapshotTests {
             "admin/content/faqs/batch-delete,BatchReasonRequest",
             "admin/reports/batch-pin,BatchPinRequest",
             "review/reports/batch-reject,BatchReasonRequest",
+            "review/listings/batch-verify,ListingBatchVerificationRequest",
+            "review/listings/batch-revoke,BatchReasonRequest",
             "admin/listings/batch-publish,CatalogBatchScopeRequest",
             "admin/listings/batch-unpublish,CatalogBatchReasonRequest",
             "admin/listings/batch-availability,ListingBatchAvailabilityRequest",
@@ -100,11 +102,14 @@ class BatchOpenApiSnapshotTests {
         JsonNode responses = operation.required("responses");
 
         assertThat(operation.required("summary").asString()).isNotBlank();
-        assertThat(operation.required("security").required(0).propertyNames()).containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
+        assertThat(operation.required("security").required(0).propertyNames())
+                .containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
         assertThat(body.required("required").asBoolean()).isTrue();
         assertThat(body.at("/content/application~1json/schema/$ref").asString()).isEqualTo(REF + requestSchema);
-        assertThat(responses.propertyNames()).contains("200", "400", "401", "403").doesNotContain("404", "409");
-        assertThat(responses.at("/200/content/application~1json/schema/$ref").asString()).isEqualTo(REF + "BatchOperationResult");
+        assertThat(responses.propertyNames()).contains("200", "400", "401", "403").doesNotContain("404");
+        assertThat(responses.has("409")).isEqualTo(route.equals("review/listings/batch-verify"));
+        assertThat(responses.at("/200/content/application~1json/schema/$ref").asString())
+                .isEqualTo(REF + "BatchOperationResult");
         JsonNode items = SCHEMAS.required(requestSchema).required("properties").required(field);
         assertThat(items.required("minItems").asInt()).isOne();
         assertThat(items.required("maxItems").asInt()).isEqualTo(max);
@@ -114,9 +119,12 @@ class BatchOpenApiSnapshotTests {
     @Test
     @DisplayName("实拍删除声明档案级回执及请求级归属和版本冲突")
     void atomicMediaDeletion() {
-        JsonNode operation = API.required("paths").required("/api/v1/admin/listings/{listingId}/real-shots/batch-delete").required("post");
-        assertThat(operation.required("security").required(0).propertyNames()).containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
-        assertThat(operation.at("/responses/200/content/application~1json/schema/$ref").asString()).isEqualTo(REF + "ListingChangeResult");
+        JsonNode operation = API.required("paths")
+                .required("/api/v1/admin/listings/{listingId}/real-shots/batch-delete").required("post");
+        assertThat(operation.required("security").required(0).propertyNames())
+                .containsExactlyInAnyOrder("MemberSession", "SpaCsrf");
+        assertThat(operation.at("/responses/200/content/application~1json/schema/$ref").asString())
+                .isEqualTo(REF + "ListingChangeResult");
         assertThat(operation.required("responses").propertyNames()).contains("400", "404", "409");
         JsonNode media = SCHEMAS.required("RealShotBatchDeleteRequest").at("/properties/mediaIds");
         assertThat(media.required("uniqueItems").asBoolean()).isTrue();
@@ -128,23 +136,43 @@ class BatchOpenApiSnapshotTests {
     @DisplayName("目标要求 UUID 与已读版本，回执保留状态及可空的版本和错误字段")
     void targetAndResultTypes() {
         JsonNode target = SCHEMAS.required("VersionedTargetUUID");
-        assertThat(target.required("required").valueStream().map(JsonNode::asString)).containsExactlyInAnyOrder("id", "expectedVersion");
+        assertThat(target.required("required").valueStream().map(JsonNode::asString)).containsExactlyInAnyOrder("id",
+                "expectedVersion");
         assertThat(target.at("/properties/id/format").asString()).isEqualTo("uuid");
         assertThat(target.at("/properties/expectedVersion/minimum").asInt()).isZero();
 
         JsonNode item = SCHEMAS.required("BatchItemResult").required("properties");
         assertThat(item.at("/status/$ref").asString()).isEqualTo(REF + "BatchItemStatus");
         for (String field : new String[]{"version", "errorCode", "detail"}) {
-            assertThat(item.required(field).required("anyOf").valueStream().map(schema -> schema.path("type").asString()))
+            assertThat(
+                    item.required(field).required("anyOf").valueStream().map(schema -> schema.path("type").asString()))
                     .contains("null");
         }
     }
 
     @Test
-    @DisplayName("报告通过和档案核验保留逐条人工入口")
+    @DisplayName("档案批量核验明确两项必填确认、选填备注及整批冲突契约")
+    void listingBatchVerification() {
+        JsonNode paths = API.required("paths");
+        JsonNode verify = paths.required("/api/v1/review/listings/batch-verify").required("post");
+        JsonNode revoke = paths.required("/api/v1/review/listings/batch-revoke").required("post");
+        JsonNode request = SCHEMAS.required("ListingBatchVerificationRequest");
+
+        assertThat(verify.required("operationId").asString()).isEqualTo("batchVerifyReviewListings");
+        assertThat(revoke.required("operationId").asString()).isEqualTo("batchRevokeReviewListings");
+        assertThat(verify.at("/responses/409/content/application~1problem+json/schema/$ref").asString())
+                .isEqualTo(REF + "ApiProblem");
+        assertThat(request.required("required").valueStream().map(JsonNode::asString))
+                .containsExactlyInAnyOrder("items", "contentLawful", "publicationAuthorized");
+        assertThat(request.at("/properties/note/anyOf").valueStream().map(field -> field.path("maxLength").asInt()))
+                .contains(500);
+    }
+
+    @Test
+    @DisplayName("保留档案单条核验入口，报告批准仍须逐条进行")
     void individualComplianceDecisions() {
         assertThat(API.required("paths").propertyNames()).contains("/api/v1/review/reports/{id}/approve",
                 "/api/v1/review/listings/{listingId}/verify")
-                .doesNotContain("/api/v1/review/reports/batch-approve", "/api/v1/review/listings/batch-verify");
+                .doesNotContain("/api/v1/review/reports/batch-approve");
     }
 }

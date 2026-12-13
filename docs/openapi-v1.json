@@ -5873,6 +5873,42 @@
         ],
         "type": "object"
       },
+      "ListingBatchVerificationRequest": {
+        "properties": {
+          "contentLawful": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VersionedTargetUUID"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 0,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publicationAuthorized": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "contentLawful",
+          "items",
+          "publicationAuthorized"
+        ],
+        "type": "object"
+      },
       "ListingCardResponse": {
         "properties": {
           "availabilityStatus": {
@@ -37921,6 +37957,194 @@
           }
         }
       ]
+    },
+    "/api/v1/review/listings/batch-revoke": {
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "同步下架，逐条记录撤销理由。",
+        "operationId": "batchRevokeReviewListings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "在当前授权城市批量撤销档案核验",
+        "tags": [
+          "listing-review-batch-controller"
+        ]
+      }
+    },
+    "/api/v1/review/listings/batch-verify": {
+      "parameters": [
+        {
+          "description": "城市路由代码。联调种子支持 cd 和 cq，留空使用域名映射或默认城市。",
+          "in": "header",
+          "name": "X-City-Code",
+          "schema": {
+            "example": "cd",
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "description": "须分别确认本批档案内容合法且已取得发布授权。任一项为 false 时整批返回 409。核验通过后仍须由管理员单独发布。",
+        "operationId": "batchVerifyReviewListings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingBatchVerificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOperationResult"
+                }
+              }
+            },
+            "description": "按请求顺序返回每项目标的提交结果，含失败项时仍返回 200。"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "MemberSession": [],
+            "SpaCsrf": []
+          }
+        ],
+        "summary": "在当前授权城市批量核验档案",
+        "tags": [
+          "listing-review-batch-controller"
+        ]
+      }
     },
     "/api/v1/review/listings/stats": {
       "get": {

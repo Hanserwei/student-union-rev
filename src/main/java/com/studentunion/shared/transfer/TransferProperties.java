@@ -29,7 +29,7 @@ import org.springframework.validation.annotation.Validated;
 public record TransferProperties(@DefaultValue("var/data-transfer") Path workDirectory,
         @DefaultValue("2") @Min(1) @Max(64) int exportConcurrency,
         @DefaultValue("1") @Min(1) @Max(64) int importConcurrency,
-        @DefaultValue("4") @Min(0) @Max(1000) int queueCapacity,
+        @DefaultValue("32") @Min(0) @Max(1000) int queueCapacity,
         @DefaultValue("2000") @Min(1) @Max(100000) int fetchSize,
         @DefaultValue("2000") @Min(1) @Max(10000) int batchSize,
         @DefaultValue("10000") @Min(1) int progressInterval,

@@ -177,6 +177,10 @@ final class BrowserApiDocumentation {
         if (json == null || json.getSchema() == null
                 || !"#/components/schemas/BatchOperationResult".equals(json.getSchema().get$ref()))
             return false;
+        // 两项人工确认约束整批档案，任一未通过时不会进入逐项事务。
+        if ("batchVerifyReviewListings".equals(operation.getOperationId())) {
+            problem(operation, HttpStatus.CONFLICT);
+        }
         String order = "batchSettleAdminRankings".equals(operation.getOperationId()) ? "UTC 日期升序" : "请求顺序";
         ok.setDescription("按" + order + "返回每项目标的提交结果，含失败项时仍返回 200。");
         return true;

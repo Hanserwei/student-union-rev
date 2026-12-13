@@ -176,6 +176,7 @@ flowchart LR
 ## 档案与报告合规审核
 
 - 审核人员须结合人物档案、公开报告及相关凭证，确认内容合法且已取得必要的发布授权。任一项无法确认时，不得通过审核或公开发布。
+- 档案可在同一授权城市批量核验。审核人员须逐份核对所选版本，再分别确认整批内容合法且已取得发布授权。核验通过只更新合规结论，发布仍由管理员另行提交。报告批准仍须逐条进行。
 - 档案与报告的提交、修改、审核通过及公开发布均须执行服务端合规校验。客户端声明仅作为审核材料，公开发布前须确认审核已通过且结论仍有效。涉及主体、内容或授权的修改须重新审核。
 - 审核人员按角色及对象权限处理材料，记录可追溯的审核主体、时间和结论。审核结论失效、授权撤回或内容违规时，应停止公开与非必要访问，重新满足合规及审核要求后方可恢复。
 - 按必要性最小化收集和保存审核凭证。凭证使用 `PRIVATE_REVIEW_EVIDENCE` 私有存储，读取前校验审核权限、资源归属和地区范围。公开投影只包含经过审核且获准公开的白名单字段，严格剥离身份核验材料、账号标识、联系方式及内部审核信息。
@@ -291,7 +292,7 @@ app:
 
 ### 逐项提交的批量操作
 
-车库、地区、内容运营、报告置顶和审核驳回共用开放包 `shared.batch`。下表路径相对 `/api/v1`，均使用 POST、会话 Cookie 和 SPA CSRF。更新和删除的 JSON 正文包含 1–100 个 `items`，每项提供 UUID 类型的 `id`（城市使用字符串 `code`）和已读的非负整数 `expectedVersion`。创建批次使用 1–50 个带编码的条目。空列表、空项、超量、无效版本或批内重复标识使整批返回 400，所有目标均未写入。
+车库、地区、内容运营、报告置顶和审核工作台共用开放包 `shared.batch`。下表路径相对 `/api/v1`，均使用 POST、会话 Cookie 和 SPA CSRF。更新和删除的 JSON 正文包含 1–100 个 `items`，每项提供 UUID 类型的 `id`（城市使用字符串 `code`）和已读的非负整数 `expectedVersion`。创建批次使用 1–50 个带编码的条目。空列表、空项、超量、无效版本或批内重复标识使整批返回 400，所有目标均未写入。
 
 | 路径 | 与所有目标共用的正文字段 |
 | --- | --- |
@@ -320,9 +321,13 @@ app:
 | `/admin/content/faqs/batch-publish`、`/admin/content/faqs/batch-unpublish` | 可选 `cityCode` |
 | `/admin/content/faqs/batch-delete` | 必填 `reason`，问答须为草稿或已下架 |
 | `/admin/reports/batch-pin` | 必填 `pinned`，可选 `cityCode`。报告须已通过且合规有效 |
+| `/review/listings/batch-verify` | 必填 `contentLawful` 和 `publicationAuthorized`。可选 `note` 最多 500 字，空白按未填写处理，随每条成功核验写入审计 |
+| `/review/listings/batch-revoke` | 必填 `reason`。每份成功撤销的档案同步下架，并单独记录统一理由 |
 | `/review/reports/batch-reject` | 必填 `reason`，仅可驳回当前审核城市的待审报告 |
 
-管理端要求 ADMIN 并忽略 `X-City-Code`。支持 `cityCode` 的操作在显式传值时逐项核对归属。审核端取请求城市上下文，进入批处理前先检查审核授权，无权访问该城直接返回 403。授权通过后，在本城找不到的目标得到单项 `RESOURCE_NOT_FOUND`。档案下架、批量删除与报告驳回的 `reason` 须为 1–500 个字符且含非空白字符。报告批准和档案核验仍通过逐条人工审核完成。
+管理端要求 ADMIN 并忽略 `X-City-Code`。支持 `cityCode` 的操作在显式传值时逐项核对归属。审核端取请求城市上下文，进入批处理前先检查审核授权，无权访问该城直接返回 403。授权通过后，在本城找不到的目标得到单项 `RESOURCE_NOT_FOUND`。档案下架、撤销核验、批量删除与报告驳回的 `reason` 须为 1–500 个字符且含非空白字符。
+
+档案批量核验的任一确认缺失或为 `null` 时返回 400。通过城市授权检查后，任一确认为 `false` 时整批返回 409 `CONFLICT`，不开启单条事务。两项均为 `true` 时逐份复核城市授权、档案归属和版本。版本过期或档案已发布仅使该项返回 `CONFLICT`。成功时合规状态变为 `VERIFIED`，草稿仍为 `DRAFT`。撤销核验后状态为 `REVOKED` 和 `UNPUBLISHED`。
 
 预检通过后，每项通过 `PROPAGATION_REQUIRES_NEW` 同步调用单条应用服务。聚合变更、原有事件及单条审计随该项目提交或回滚。同一 HTTP 请求的成功审计共享响应头 `X-Request-Id` 对应的 `traceId`。某项失败后继续处理后续项。客户端可根据失败明细重新读取目标、核对版本并仅重试仍需操作的项。
 
@@ -449,6 +454,7 @@ app:
 | 标签字典 | `GET`、`POST /admin/tag-groups`，`PUT /admin/tag-groups/{groupId}`，`POST /admin/tags`，`PUT /admin/tags/{tagId}`。字典中每个标签附带关联档案数 `listingCount` 与关联专区数 `collectionCount` |
 | 专区 | `GET`、`POST /admin/collections`，`GET`、`PUT /admin/collections/{collectionId}`，`POST /admin/collections/{collectionId}/publish` 或 `/unpublish` |
 | 档案审核 | `GET /review/listings`、`/review/listings/stats`、`/review/listings/{listingId}`，`POST /review/listings/{listingId}/verify` 或 `/revoke` |
+| 档案批量审核 | `POST /review/listings/batch-verify`、`POST /review/listings/batch-revoke`，在请求城市按所选版本逐项核验或撤销 |
 | 审核素材预览 | `GET /review/listings/{listingId}/real-shots/{mediaId}/{variant}`，变体为 `original` 或 `thumbnail` |
 | 通知条 | `GET`、`POST /admin/content/notices`，`PUT /admin/content/notices/{id}`，`PATCH /admin/content/notices/{id}/status` |
 | 公告与娱乐文章 | 在 `/admin/content/announcements` 和 `/admin/content/entertainments` 下分别提供集合 `GET`、`POST`，详情 `GET`、`PUT /{id}`，以及 `POST /{id}/publish`、`/{id}/unpublish` |
@@ -623,7 +629,7 @@ telegramUserId,statDate,messageCount,sampledAt
 | `write-strategy`、`batch-size` | `JDBC_BATCH`、2,000 | JDBC 批写或 `PG_UNNEST` 类型数组单语句写入，共用主键排序及带采样时刻条件的 UPSERT |
 | `progress-interval` | 10,000 | 导出每达到指定行数持久化进度，导入每个已提交批次更新。完整读取结束后确定 `totalRows` |
 | `export-concurrency`、`import-concurrency` | 2、1 | 独立执行器的工作槽数，导入接收亦设独立限额。调整时给 HTTP、控制事务及日结保留连接 |
-| `queue-capacity`、`poll-interval` | 4、1s | 每个方向的额外等待名额及队列领取周期，配额满返回 503 |
+| `queue-capacity`、`poll-interval` | 32、1s | 每个方向的额外等待名额及队列领取周期。`APP_TRANSFER_QUEUE_CAPACITY` 可覆盖等待名额。默认允许 1 个导入任务运行、32 个分卷排队，配额满返回 503 |
 | `work-directory` | `var/data-transfer` | 使用服务账号独占的 `0700` 私有目录，路径须为真实目录。上传原件、共享字符串索引和 XLSX 临时文件均放入任务专属子目录 |
 | `retention`、`cleanup-interval` | 24h、15m | 完成后附件可下载的时长及文件清扫周期。到期立即停止下载，数据库保留任务历史 |
 | `max-upload-size` | 512MB | 单个导入文件上限。部署可通过 `APP_TRANSFER_MAX_UPLOAD_SIZE` 设置，并协调 `APP_MULTIPART_MAX_FILE_SIZE`、`APP_MULTIPART_MAX_REQUEST_SIZE` 及入口代理的请求体上限 |
