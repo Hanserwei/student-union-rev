@@ -134,6 +134,12 @@
             <version>${twelvemonkeys.version}</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- 资料包须在读取条目前核对 ZIP 中央目录的 Unix 文件类型。 -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>1.28.0</version>
+        </dependency>
         <dependency>
             <groupId>org.apache.fesod</groupId>
             <artifactId>fesod-sheet</artifactId>

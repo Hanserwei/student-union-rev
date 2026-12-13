@@ -62,7 +62,7 @@ flowchart LR
 - 聚合根使用 `@Version` 做乐观锁。对于预分配 ID，使用可空版本字段区分新建与已有实例，或者使用 `Persistable.isNew()` 明确状态。将写冲突交给应用层决定如何响应。
 - 应用服务在事务中调用聚合行为并保存。聚合使用 `AbstractAggregateRoot` 或 `@DomainEvents` 发布领域事件。
 - 复杂筛选、分页、搜索走 CQRS-lite。写路径使用 Spring Data JDBC 聚合仓储，读路径通过 `JdbcClient` 参数化查询返回投影 DTO。偏移分页从零计数，默认页长 20，单页最多 100 条，偏移上限为 10,000。
-- `shared.time.TimeConfig` 提供统一 UTC `Clock`。`shared.jdbc.JdbcAuditingConfig` 使用该时钟和 `CurrentUserResolver` 配置 JDBC 审计，审计人使用已认证主体的标识，匿名和后台操作使用 `system`。`shared.jdbc.JdbcConversionConfig` 注册 `JdbcCustomConversions`，独立转换器位于 `shared.jdbc.converter`，已有 `CityCode` 的双向转换。 [Spring Data JDBC 映射](https://docs.spring.io/spring-data/relational/reference/jdbc/mapping.html)
+- `shared.time.TimeConfig` 提供统一 UTC `Clock`。`shared.jdbc.JdbcAuditingConfig` 使用该时钟和 `CurrentUserResolver` 配置 JDBC 审计，审计人使用已认证主体的标识，匿名和无明确提交人的后台操作使用 `system`。`shared.jdbc.JdbcConversionConfig` 注册 `JdbcCustomConversions`，独立转换器位于 `shared.jdbc.converter`，已有 `CityCode` 的双向转换。 [Spring Data JDBC 映射](https://docs.spring.io/spring-data/relational/reference/jdbc/mapping.html)
 
 ## 事件发布与幂等
 
@@ -394,7 +394,7 @@ CMS 排序正文必须包含 `cityCode`，显式 `null` 仅匹配全站稿件，
 
 `media` 根包公开 `PublicObjectStorage`、`PublicObjectUpload` 和 `StoredPublicObject`。管理端通过 `POST /api/v1/admin/media/public` 上传获准公开的文件。请求须持 ADMIN 会话并回传 SPA CSRF，忽略城市头，可在档案创建前调用。服务按声明的 `mediaType` 探测文件头并核对实际字节数。主件和缩略图各自按核验格式确定 MIME 和扩展名。`usage` 从枚举映射为目录，例如 `LISTING_PUBLIC` 对应 `listing-public`。对象键由服务端生成，格式为 `<用途>/<UTC年>/<月>/<随机UUID>.<扩展名>`。
 
-`put(command)` 同步消费输入流，写入准确的 Content-Type 和长度，按键原子创建，仅在完整发布后返回同一对象键及公开地址。冲突返回 409，存储不可用返回 503。输入格式不符返回 400，超量返回 413。Servlet 层默认单文件 50 MiB、整请求 61 MiB。提高业务大小上限时应同步调整 Servlet 和反向代理限制，为缩略图及 multipart 分隔符留足空间。
+`put(command)` 同步消费输入流，写入准确的 Content-Type 和长度，按键原子创建，仅在完整发布后返回同一对象键及公开地址。冲突返回 409，存储不可用返回 503。输入格式不符返回 400，超量返回 413。Servlet 层为资料包预留单文件 512 MiB、整请求 520 MiB。媒体端点独立执行图片和视频限额。提高业务大小上限时应同步调整 Servlet 和反向代理限制，为缩略图及 multipart 分隔符留足空间。
 
 | 访问级别 | 存储和读取边界 |
 | --- | --- |
@@ -615,7 +615,7 @@ telegramUserId,statDate,messageCount,sampledAt
 
 采样按有效 Telegram 绑定解析会员，批量获取统计日共享锁并复核日结状态。相同会员和日期保留最新采样，同一数据库微秒内保留先到值。旧值重放计入已处理行。非法值、无有效绑定和已结算日期进入错误表，每行保留工作表序号、原行号、输入列和中文原因。错误行允许其他有效行继续提交，任务可处于 `SUCCEEDED` 且 `failedRows > 0`。取消或整体失败后，先前成功提交的批次及计数保留。每批业务数据和进度在同一个事务提交；取消先提交时，在途批次整体回滚。
 
-`shared.transfer` 仅发现注册为 Bean 的 `LargeExportProvider` 和 `LargeImportHandler`。审计与身份模块分别提供白名单投影，激励模块提供发言写入策略。导出和错误回执共用同步下载的单元格净化、UTC 表示和 XLSX 自动分表逻辑。
+`shared.transfer` 仅发现注册为 Bean 的 `LargeExportProvider`、表格策略 `LargeImportHandler` 和结构化文件策略 `FileImportHandler`。审计与身份模块分别提供白名单投影，激励模块提供发言写入策略。导出和错误回执共用同步下载的单元格净化、UTC 表示和 XLSX 自动分表逻辑。
 
 | 配置项（前缀 `app.transfer.`） | 默认值 | 含义 |
 | --- | --- | --- |
@@ -629,6 +629,47 @@ telegramUserId,statDate,messageCount,sampledAt
 | `max-upload-size` | 512MB | 单个导入文件上限。部署可通过 `APP_TRANSFER_MAX_UPLOAD_SIZE` 设置，并协调 `APP_MULTIPART_MAX_FILE_SIZE`、`APP_MULTIPART_MAX_REQUEST_SIZE` 及入口代理的请求体上限 |
 
 一个数据库的所有服务实例须访问同一持久工作目录，文件系统须支持进程间文件锁。取得工作卷锁的调度器恢复等待队列，将中断的运行任务标记为失败并保留已提交计数。下载只根据受控任务标识及格式打开固定文件，拒绝符号链接，返回 `Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。
+
+#### 车库资料包导入
+
+管理台从「车库档案 → 导入资料包」或任务中心的「发起异步导入 → 车库档案资料包」进入。界面默认开启只预检，预检后可保留文件并关闭开关提交正式导入。以下路径相对 `/api/v1/admin`，均要求 ADMIN 会话。POST 均使用 multipart 字段 `file`，遵守 SPA CSRF，不读取 `X-City-Code`。
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `GET /data-transfer/templates/catalog-bundle` | 下载 [manifest.json 示例](../src/main/resources/catalog/manifest.json)，带 `Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff` |
+| `POST /data-transfer/jobs/imports/catalog-bundle` | 上传不超过 512 MiB 的 JSON 或 ZIP。返回 202 及任务 ID。V24 仅对导入增加这两种格式，导出仍限 CSV、XLSX |
+| `GET /data-transfer/jobs/{id}` | 轮询 `status`、`processedRows`、`failedRows`、`totalRows`、`errorsAvailable`。任务的 `params.options` 保留显式覆盖参数 |
+| `GET /data-transfer/jobs/{id}/errors` | 下载逐行 XLSX。原行号从 1 开始，按 `listings` 数组下标加一定位，附 `sourceRef`、`displayCode` 和中文原因。同一行的独立问题合并展示，文件级错误以 `manifest.json` 或 `assets/` 定位 |
+| `POST /media/public` | 按原有上传契约提交 `mediaType` 和 `file`，使用回执的 `url`、可选 `thumbnailUrl`。保留公开上传审计 |
+| `POST /listings/import-media/member` | 静默暂存一份实拍，返回 201 和 `stagedMediaId`、`mediaType`、`sha256`、`expiresAt`。没有公开地址或读取权限 |
+
+**第一版清单。** 参见 [JSON Schema](catalog-bundle-v1.schema.json)。纯 JSON 使用预上传引用。标准 ZIP 根目录含唯一的 `manifest.json`，媒体位于 `assets/`。清单结构按白名单解析，拒绝重复键、未知属性、客户端主键、核验与发布状态、审核主体和版本。只允许 `schemaVersion = 1`。每条档案可以独立失败。
+
+| 查询参数 | 清单缺省值与行为 |
+| --- | --- |
+| `cityCode` | 取清单中的已启用城市。显式覆盖参数优先，管理端不继承浏览城市 |
+| `autoCreateDictionaries` | 默认 `false`。开启时先同步行政区、标签组、标签，仅创建不存在的编码 |
+| `fallbackDistrictCode` | 默认无。先按同城启用区编码，再按同城启用区名称唯一匹配。两个输入都缺失时才使用兜底编码 |
+| `mediaPolicy` | 默认 `COVER_PUBLIC_REST_MEMBER`，只公开首张图片，其余图片和视频均属会员实拍。全为视频时没有公开封面。`ALL_PUBLIC` 公开所有素材。单项 `accessLevel` 优先 |
+| `dryRun` | 仅作为查询参数，API 默认 `false`。传 `true` 时在内存模拟字典补缺、占号及认领，核对文件签名和暂存摘要。只写任务、任务审计、工作卷原件和错误回执，不写业务表、公开存储和会员私有目录 |
+
+布尔查询参数仅接受 `true` 或 `false`。预检结束后以 `processedRows - failedRows` 得到可导入行数，`SUCCEEDED` 仍可能有拒绝项。若任务被取消，先前已提交的字典和档案保留。正式提交会重新检查冲突与有效期，预检不会锁定编号或延期暂存。
+
+- `region.DistrictImportPort` 在地区模块内按 `(cityCode, code)` 补缺，不恢复停用区。标签组和标签在车库按全站 `code` 补缺。既有字典名称和排序不变。`tagCodes` 和 `tagNames` 按编码与组内名称合并去重，未知或歧义项列入回执。
+- `duplicatePolicy` 仅支持 `SKIP_AND_REPORT`。同城展示编号和历史别名交叉检查，批内冲突、已有草稿或已发布编号均拒绝整行。报价与联系方式按各自数组顺序编号，报价默认 CNY、1 次，最低价只计人民币。空白联系链接按未提供处理，服务端派生可用性并校验 HTTPS。
+- `Listing.draft` 固定产生 `DRAFT + PENDING`，核验人、核验时间、发布时间为空，首次保存版本为 0。年龄按 V23 可省略或为非负整数。公开展示的徽标和日期不代替内部审核。批量保存不登记 `ListingPendingReviewEvent`，不逐项写档案或实拍审计。传输中心记录提交、取消以及 `DATA_IMPORT_COMPLETED` 汇总。后台用 `TransferTask.createdBy` 在 Java 25 的 `ScopedValue` 范围内设置 JDBC 审计人，退出即恢复，不授予线程登录权限。
+- 先校验完整清单结构，字典独立提交，档案逐行使用短事务。每条档案、全部从属记录、暂存认领和进度同时提交。业务拒绝、数据库约束冲突或取消导致回滚时，只补偿删除该事务新写的公开对象和会员文件。已有外链和预上传原件不参与删除。公开文件经 `shared.media.PublicMediaWriter` 交给 `media` 实现和既有 `PublicObjectStorage`，没有新增模块依赖。
+
+**媒体安全边界。** 只接受标准 UTF-8 单卷 ZIP、存储或 Deflate 压缩，最多 10,001 个条目（含目录和清单），中央目录最多 8 MiB，解压总量最多 1 GiB。限制实际读取长度并核对 CRC，拒绝绝对路径、点段、反斜杠、重复名称、符号链接及本地文件头和中央目录名称不一致的条目。只读流不按归档路径解压落盘。清单单条档案最多 2 MiB、10 万个 JSON 令牌，字典块最多 8 MiB、30 万个令牌。
+
+三种来源必须三选一。公开链接填写 `publicUrl` 及 `declaredType`，只校验 `PublicMediaUrl`，服务器不抓取外链。ZIP 的 `bundlePath` 和暂存的 `stagedMemberMediaId` 按实测类型处理，若另填 `declaredType` 则必须一致。`MediaUploadInspector` 检查图片不超过 10 MiB、视频不超过 50 MiB，允许 `.img` 等非标准后缀。暂存实拍须解析为 `MEMBER_ONLY`，推荐显式指定该级别。`url` 和 `thumbnail_url` 均为空，原件只保存在 `MemberMediaStorage`。公开媒体写入后可由公开源站访问，上传前须确认具备公开授权。
+
+**大包迁移与恢复。**
+
+1. CLI 先提交仅含字典的清单，将 `listings` 设为 `[]`，传 `autoCreateDictionaries=true`。检查任务终态和错误数。此步骤允许重复执行。
+2. 以文件为断点记录本地源标识、摘要、公开回执或私有暂存标识和截止时间。中断后重用仍有效的回执，未完成的单个文件从头重传。每份会员实拍的暂存标识仅限原管理员认领一次，不能跨档案复用。
+3. 生成轻量 JSON。每条 `media` 使用例如 `{"declaredType":"IMAGE","publicUrl":"https://example.org/cover.jpg"}` 或 `{"accessLevel":"MEMBER_ONLY","stagedMemberMediaId":"<上传回执 UUID>"}`。先以 `dryRun=true` 上传，再提交修正后的正式清单。下载错误回执后只重试未成功的行。
+4. V25 建立 `catalog_staged_member_media`，有效期 `app.catalog.staging-retention` 默认 7 天。正式认领与清理通过行锁互斥，认领沿用原文件 UUID，删除暂存记录。过期清理按 `app.catalog.staging-cleanup-interval`（默认 5 分钟）每轮至多 100 件，使用 `FOR UPDATE SKIP LOCKED`，删除失败保留记录供重试。
 
 ### 工作台统计与索引
 

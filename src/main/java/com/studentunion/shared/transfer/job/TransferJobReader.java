@@ -20,8 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
-import com.studentunion.shared.export.ExportFormat;
 import com.studentunion.shared.jdbc.JdbcListQuery;
+import com.studentunion.shared.transfer.TransferFormat;
 import com.studentunion.shared.transfer.TransferProperties;
 
 /** 查询任务元数据与待领取标识。过期附件即使尚未清扫也不能下载。 */
@@ -103,7 +103,7 @@ public class TransferJobReader {
         boolean retained = finish != null && finish.plus(config.retention()).isAfter(clock.instant());
         return new TransferJobView(
                 row.getObject("id", UUID.class), TransferDirection.valueOf(row.getString("direction")),
-                row.getString("dataset"), ExportFormat.valueOf(row.getString("format")),
+                row.getString("dataset"), TransferFormat.valueOf(row.getString("format")),
                 json.readValue(row.getString("params_json"), TransferParameters.class),
                 TransferStatus.valueOf(row.getString("status")),
                 row.getObject("total_rows", Long.class), row.getLong("processed_rows"), row.getLong("failed_rows"),

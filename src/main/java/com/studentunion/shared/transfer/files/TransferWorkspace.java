@@ -29,7 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.studentunion.shared.error.ContentTooLargeException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.error.ServiceUnavailableException;
-import com.studentunion.shared.export.ExportFormat;
+import com.studentunion.shared.transfer.TransferFormat;
 import com.studentunion.shared.transfer.TransferProperties;
 
 /** 工作卷只接受服务端 UUID 和固定叶文件名，原始文件名及数据库中的路径均不会参与寻址。 */
@@ -79,7 +79,7 @@ public class TransferWorkspace {
     }
 
     /** 在接收配额内落盘并登记任务。输入文件的锁覆盖提交间隙，过期清理不会误删慢速上传。 */
-    public <T> T receive(UUID id, ExportFormat format, MultipartFile file, LongFunction<T> register)
+    public <T> T receive(UUID id, TransferFormat format, MultipartFile file, LongFunction<T> register)
             throws IOException {
         if (file.getSize() > uploadLimit)
             throw new ContentTooLargeException("文件超过导入上传上限");
@@ -105,7 +105,7 @@ public class TransferWorkspace {
 
     /** 核对未登记目录内是否仍有接收者，释放文件锁后清扫器还须复核数据库状态。 */
     public boolean receiving(Path directory) throws IOException {
-        for (ExportFormat format : ExportFormat.values()) {
+        for (TransferFormat format : TransferFormat.values()) {
             Path input = directory.resolve(inputName(format));
             if (!Files.isRegularFile(input, LinkOption.NOFOLLOW_LINKS))
                 continue;
@@ -123,7 +123,7 @@ public class TransferWorkspace {
     }
 
     /** 仅打开该任务的指定公开产物，叶文件同样禁止跟随符号链接。 */
-    public FileChannel open(UUID id, ExportFormat format, boolean errors) throws IOException {
+    public FileChannel open(UUID id, TransferFormat format, boolean errors) throws IOException {
         Path path = directory(id).resolve(errors ? ERRORS : resultName(format));
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
             throw new ResourceNotFoundException("任务附件已过期或不存在");
@@ -212,10 +212,10 @@ public class TransferWorkspace {
     }
 
     /** 导出成品叶名称。 */
-    public static String resultName(ExportFormat format) { return "result." + format.extension(); }
+    public static String resultName(TransferFormat format) { return "result." + format.extension(); }
 
     /** 上传原件叶名称，永远不会交给下载端点。 */
-    public static String inputName(ExportFormat format) {
+    public static String inputName(TransferFormat format) {
         return "input." + format.extension();
     }
 }

@@ -75,7 +75,7 @@ public final class LargeExportEngine {
             connection.setAutoCommit(false);
             try (PreparedStatement query = prepare(connection, projection, task.params(), null, false);
                     ResultSet rows = query.executeQuery();
-                    ExportWriter writer = writer(task.format(), out, headers(rows))) {
+                    ExportWriter writer = writer(ExportFormat.valueOf(task.format().name()), out, headers(rows))) {
                 int width = rows.getMetaData().getColumnCount();
                 while (rows.next()) {
                     writer.writeRow(cells(rows, width));
@@ -94,7 +94,7 @@ public final class LargeExportEngine {
     private void keyset(TransferTask task, ExportProjection projection, OutputStream out, ExportProgress progress)
             throws SQLException, IOException {
         Page page = page(projection, task.params(), null);
-        try (ExportWriter writer = writer(task.format(), out, page.headers())) {
+        try (ExportWriter writer = writer(ExportFormat.valueOf(task.format().name()), out, page.headers())) {
             while (true) {
                 for (Object[] row : page.rows()) {
                     writer.writeRow(row);

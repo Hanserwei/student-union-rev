@@ -2,6 +2,7 @@ package com.studentunion.shared.transfer.web;
 
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -10,8 +11,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.studentunion.shared.error.BusinessException;
-import com.studentunion.shared.export.ExportFormat;
+import com.studentunion.shared.security.CurrentUserResolver;
+import com.studentunion.shared.transfer.FileImportHandler;
+import com.studentunion.shared.transfer.ImportDataset;
 import com.studentunion.shared.transfer.ImportWriteStrategy;
+import com.studentunion.shared.transfer.TransferFormat;
 import com.studentunion.shared.transfer.TransferProperties;
 import com.studentunion.shared.transfer.TransferRegistry;
 import com.studentunion.shared.transfer.files.TransferWorkspace;
@@ -29,40 +33,39 @@ class TransferSubmissionService {
     private final TransferProperties config;
     private final TransferWorkspace files;
     private final TransferCommandService commands;
+    private final CurrentUserResolver actors;
 
     TransferSubmissionService(TransferRegistry datasets, TransferProperties config, TransferWorkspace files,
-            TransferCommandService commands) {
+            TransferCommandService commands, CurrentUserResolver actors) {
         this.datasets = datasets;
         this.config = config;
         this.files = files;
         this.commands = commands;
+        this.actors = actors;
     }
 
     TransferJobView export(TransferExportRequest request) {
         String dataset = datasets.exporter(request.dataset()).dataset();
         var params = new TransferParameters(Objects.requireNonNullElse(request.readStrategy(), config.readStrategy()),
-                null, request.from(), request.to());
+                null, request.from(), request.to(), Map.of());
         return commands.submit(new TransferTask(UUID.randomUUID(), TransferDirection.EXPORT, dataset,
-                request.format(), params, RequestIdFilter.currentOrNew()), 0);
+                TransferFormat.valueOf(request.format().name()), params, creator(), RequestIdFilter.currentOrNew()), 0);
     }
 
-    TransferJobView upload(String dataset, MultipartFile file, @Nullable ImportWriteStrategy strategy)
-            throws IOException {
-        datasets.importer(dataset);
+    TransferJobView upload(String dataset, MultipartFile file, @Nullable ImportWriteStrategy strategy,
+            Map<String, String> parameters) throws IOException {
+        ImportDataset handler = datasets.importer(dataset);
         if (file.isEmpty())
             throw new BusinessException("导入文件不能为空");
         String name = Objects.toString(file.getOriginalFilename(), "").toLowerCase(Locale.ROOT);
-        ExportFormat format;
-        if (name.endsWith(".csv"))
-            format = ExportFormat.CSV;
-        else if (name.endsWith(".xlsx"))
-            format = ExportFormat.XLSX;
-        else
-            throw new BusinessException("导入文件仅支持 .csv 和 .xlsx");
-        var params = new TransferParameters(null, Objects.requireNonNullElse(strategy, config.writeStrategy()), null,
-                null);
+        TransferFormat format = handler.formats().stream().filter(f -> name.endsWith("." + f.extension()))
+                .findFirst().orElseThrow(() -> new BusinessException("该数据集仅支持 " + handler.formats()));
+        TransferParameters params = handler instanceof FileImportHandler structured
+                ? new TransferParameters(null, null, null, null, structured.options(parameters))
+                : new TransferParameters(null, Objects.requireNonNullElse(strategy, config.writeStrategy()), null,
+                        null, Map.of());
         var task = new TransferTask(UUID.randomUUID(), TransferDirection.IMPORT, dataset, format, params,
-                RequestIdFilter.currentOrNew());
+                creator(), RequestIdFilter.currentOrNew());
         return files.receive(task.id(), format, file, bytes -> commands.submit(task, bytes));
     }
 
@@ -72,5 +75,9 @@ class TransferSubmissionService {
         if (view.startedAt() == null)
             files.discard(id);
         return view;
+    }
+
+    private UUID creator() {
+        return UUID.fromString(Objects.requireNonNull(actors.resolve().principalId()));
     }
 }

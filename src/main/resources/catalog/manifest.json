@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "cityCode": "cd",
+  "options": {
+    "autoCreateDictionaries": true,
+    "fallbackDistrictCode": "unassigned",
+    "mediaPolicy": "COVER_PUBLIC_REST_MEMBER",
+    "duplicatePolicy": "SKIP_AND_REPORT"
+  },
+  "dictionaries": {
+    "districts": [
+      { "code": "chenghua", "name": "成华区", "sortOrder": 10 },
+      { "code": "unassigned", "name": "待定区域", "sortOrder": 999 }
+    ],
+    "tagGroups": [
+      { "code": "hardware", "name": "硬件条件", "multiSelect": true, "sortOrder": 20 }
+    ],
+    "tags": [
+      { "groupCode": "hardware", "code": "sample", "name": "示例标签", "description": "", "quickFilter": false, "sortOrder": 10 }
+    ]
+  },
+  "listings": [
+    {
+      "sourceRef": "row-1",
+      "displayCode": "DEMO-01",
+      "districtCode": "chenghua",
+      "districtName": "成华区",
+      "stageName": "示例档案",
+      "landmark": "东郊记忆",
+      "profileSummary": "",
+      "age": null,
+      "heightCm": 165,
+      "weightDescription": null,
+      "cupDescription": null,
+      "serviceDescription": "",
+      "verifiedBadge": false,
+      "publicVerifiedOn": null,
+      "availabilityStatus": "RESTING",
+      "tagCodes": ["sample"],
+      "tagNames": [{ "groupCode": "hardware", "name": "示例标签" }],
+      "aliasCodes": ["OLD-DEMO-01"],
+      "offers": [
+        { "label": "基础档", "priceAmount": 600, "currency": "CNY", "serviceCount": 1, "durationMinutes": 50 }
+      ],
+      "contacts": [
+        { "channel": "WECHAT", "displayLabel": "示例入口", "externalUrl": null }
+      ],
+      "media": [
+        { "declaredType": "IMAGE", "accessLevel": "PUBLIC", "bundlePath": null, "publicUrl": "https://example.org/cover.jpg", "thumbnailUrl": null, "stagedMemberMediaId": null }
+      ]
+    }
+  ]
+}

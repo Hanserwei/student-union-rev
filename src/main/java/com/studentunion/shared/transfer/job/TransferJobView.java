@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
-import com.studentunion.shared.export.ExportFormat;
+import com.studentunion.shared.transfer.TransferFormat;
 
 /**
  * 管理端任务元数据，附件仅暴露下载可用性。
@@ -30,7 +30,7 @@ import com.studentunion.shared.export.ExportFormat;
  * @param finishedAt 进入终态的时刻，尚未结束时为空
  * @param version 取消请求须回传的已读版本
  */
-public record TransferJobView(UUID id, TransferDirection direction, String dataset, ExportFormat format,
+public record TransferJobView(UUID id, TransferDirection direction, String dataset, TransferFormat format,
         TransferParameters params, TransferStatus status, @Nullable Long totalRows, long processedRows, long failedRows,
         boolean resultAvailable, boolean errorsAvailable, long fileSizeBytes, @Nullable Long durationMs,
         UUID createdBy, String traceId, @Nullable String errorMessage, Instant createdAt, @Nullable Instant startedAt,

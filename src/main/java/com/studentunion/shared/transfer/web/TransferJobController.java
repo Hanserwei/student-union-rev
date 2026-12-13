@@ -1,9 +1,13 @@
 package com.studentunion.shared.transfer.web;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -42,12 +46,20 @@ class TransferJobController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     TransferJobView export(@Valid @RequestBody TransferExportRequest request) { return submissions.export(request); }
 
-    @Operation(operationId = "submitAdminTransferImport", summary = "上传异步导入文件", description = "speech-samples 接受 UTF-8 CSV 或 XLSX。每张表首行为 telegramUserId、statDate、messageCount、sampledAt。采样时刻使用 ISO-8601。")
+    @Operation(operationId = "submitAdminTransferImport", summary = "上传异步导入文件", description = "speech-samples 接受 UTF-8 CSV 或 XLSX。每张表首行为 telegramUserId、statDate、messageCount、sampledAt。采样时刻使用 ISO-8601。"
+            + "catalog-bundle 接受 ZIP 或 JSON，下列清单参数优先于文件内选项。", parameters = {
+                    @Parameter(name = "cityCode", in = ParameterIn.QUERY, schema = @Schema(type = "string")),
+                    @Parameter(name = "mediaPolicy", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = {
+                            "COVER_PUBLIC_REST_MEMBER", "ALL_PUBLIC"})),
+                    @Parameter(name = "autoCreateDictionaries", in = ParameterIn.QUERY, schema = @Schema(type = "boolean")),
+                    @Parameter(name = "fallbackDistrictCode", in = ParameterIn.QUERY, schema = @Schema(type = "string")),
+                    @Parameter(name = "dryRun", in = ParameterIn.QUERY, description = "仅预检，不写入业务数据或媒体", schema = @Schema(type = "boolean"))})
     @PostMapping(value = "/imports/{dataset}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     TransferJobView upload(@PathVariable String dataset, @RequestPart MultipartFile file,
-            @RequestParam(required = false) @Nullable ImportWriteStrategy writeStrategy) throws IOException {
-        return submissions.upload(dataset, file, writeStrategy);
+            @RequestParam(required = false) @Nullable ImportWriteStrategy writeStrategy,
+            @Parameter(hidden = true) @RequestParam Map<String, String> parameters) throws IOException {
+        return submissions.upload(dataset, file, writeStrategy, parameters);
     }
 
     @Operation(operationId = "listAdminTransferJobs", summary = "按状态和创建人分页查询任务")

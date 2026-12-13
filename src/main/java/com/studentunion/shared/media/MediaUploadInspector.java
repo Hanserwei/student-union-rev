@@ -1,5 +1,6 @@
 package com.studentunion.shared.media;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,13 +17,25 @@ public final class MediaUploadInspector {
     private MediaUploadInspector() {}
 
     /**
+     * 在不消耗调用方流位置的前提下区分图片与视频，完整签名和大小仍须由 copyTo 核验。
+     * @throws IOException 无法读取文件头或复位
+     */
+    public static UploadMediaType detectType(BufferedInputStream input) throws IOException {
+        input.mark(SIGNATURE_BYTES);
+        byte[] prefix = input.readNBytes(SIGNATURE_BYTES);
+        input.reset();
+        return MediaFileSignature.category(prefix);
+    }
+
+    /**
      * 边核验边复制到调用方提供的暂存目标，成功后返回识别格式和实测长度。两条流均由调用方关闭。
      * @throws BusinessException 签名未知或与声明类型不符
      * @throws ContentTooLargeException 读取到超过上限的第一个字节
      * @throws IllegalArgumentException 容量上限为负数
      * @throws IOException 输入或暂存目标不可用
      */
-    public static InspectedMediaFile copyTo(InputStream input, OutputStream output, UploadMediaType mediaType, long limit)
+    public static InspectedMediaFile copyTo(InputStream input, OutputStream output, UploadMediaType mediaType,
+            long limit)
             throws IOException {
         if (limit < 0) {
             throw new IllegalArgumentException("上传字节上限不能为负数");

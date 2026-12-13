@@ -8,8 +8,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.studentunion.catalog.application.CatalogAudit;
 import com.studentunion.catalog.application.admin.listing.view.ListingChangeResult;
@@ -49,15 +47,7 @@ public class ListingRealShots {
                         .mapToInt(ListingMedia::sortOrder).max().orElse(-1));
         listing.addMemberMedia(new ListingMedia(mediaId, AccessLevel.MEMBER_ONLY, upload.type(), null, null,
                 order, upload.thumbnail() != null));
-        storage.write(mediaId, upload.type().name(), upload.original(), upload.thumbnail());
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    storage.deleteQuietly(mediaId);
-                }
-            }
-        });
+        storage.writeTransactional(mediaId, upload.type().name(), upload.original(), upload.thumbnail());
         ListingChangeResult saved = workspace.saveRevision(listing, previousStatus, actor,
                 CatalogAudit.LISTING_REAL_SHOT_ADDED, Map.of("mediaId", mediaId));
         return new RealShotCreated(mediaId, saved.version());

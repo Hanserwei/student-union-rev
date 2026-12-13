@@ -28,11 +28,23 @@ final class MediaFileSignature {
         };
     }
 
+    static UploadMediaType category(byte[] data) {
+        if (matches(data, 0, EBML) || ascii(data, 4, "ftyp"))
+            return UploadMediaType.VIDEO;
+        // 非视频也必须先通过图片签名，不能将任意二进制降级为图片。
+        image(data);
+        return UploadMediaType.IMAGE;
+    }
+
     private static MediaFileFormat image(byte[] data) {
-        if (matches(data, 0, JPEG)) return MediaFileFormat.JPEG;
-        if (matches(data, 0, PNG)) return MediaFileFormat.PNG;
-        if (ascii(data, 0, "GIF87a") || ascii(data, 0, "GIF89a")) return MediaFileFormat.GIF;
-        if (ascii(data, 0, "RIFF") && ascii(data, 8, "WEBP")) return MediaFileFormat.WEBP;
+        if (matches(data, 0, JPEG))
+            return MediaFileFormat.JPEG;
+        if (matches(data, 0, PNG))
+            return MediaFileFormat.PNG;
+        if (ascii(data, 0, "GIF87a") || ascii(data, 0, "GIF89a"))
+            return MediaFileFormat.GIF;
+        if (ascii(data, 0, "RIFF") && ascii(data, 8, "WEBP"))
+            return MediaFileFormat.WEBP;
         throw new BusinessException("文件缺少受支持的图像格式签名");
     }
 
@@ -42,7 +54,8 @@ final class MediaFileSignature {
             return MediaFileFormat.MP4;
         }
         // EBML 也用于 Matroska，继续核对头部的 DocType 元素以区分 WebM。
-        if (matches(data, 0, EBML) && hasWebmDocType(data)) return MediaFileFormat.WEBM;
+        if (matches(data, 0, EBML) && hasWebmDocType(data))
+            return MediaFileFormat.WEBM;
         throw new BusinessException("文件缺少受支持的视频容器签名");
     }
 
@@ -52,7 +65,8 @@ final class MediaFileSignature {
 
     private static boolean hasWebmDocType(byte[] data) {
         for (int i = 4; i < Math.min(WEBM_DOCTYPE_OFFSET_LIMIT, data.length); i++) {
-            if (matches(data, i, WEBM_TYPE)) return true;
+            if (matches(data, i, WEBM_TYPE))
+                return true;
         }
         return false;
     }

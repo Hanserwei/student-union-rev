@@ -116,19 +116,21 @@ public class AdminAuditRecorder {
             case "objectKey", "thumbnailObjectKey" ->
                 value instanceof String objectKey && PublicMediaUrl.isObjectKey(objectKey);
             case "sizeBytes", "thumbnailSizeBytes" -> value instanceof Long size && size > 0;
-            case "pinned", "enabled", "quickFilter", "complianceVerified", "evidenceVerified", "authorizedMediaBonus" ->
+            case "dryRun", "pinned", "enabled", "quickFilter", "complianceVerified", "evidenceVerified",
+                    "authorizedMediaBonus" ->
                 value instanceof Boolean;
             case "publishStatus", "complianceStatus", "availabilityStatus" ->
                 named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
                         "OPEN", "RESTING", "UNKNOWN");
             case "accountStatus" -> named(name, "ACTIVE", "SUSPENDED");
             case "provider" -> named(name, "TELEGRAM");
-            case "format" -> named(value, "csv", "xlsx");
+            case "format" -> named(value, "csv", "xlsx", "json", "zip");
             case "adjustmentKind" -> named(name, "POINTS", "REPUTATION");
             case "direction" -> named(name, "CREDIT", "DEBIT");
             case "amount" -> value instanceof Long amount && amount > 0;
             case "statDate" -> date(value);
-            case "reorderedCount", "revokedSessionCount", "settledCount", "refundedCount",
+            case "processedRows", "failedRows", "reorderedCount", "revokedSessionCount", "settledCount",
+                    "refundedCount",
                     "purgedExpiredCount", "purgedOrphanCount", "resubmittedCount", "exportedCount" ->
                 value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
             case "jobStatus" -> named(name, "PENDING", "PROCESSING", "SUCCEEDED", "FAILED");

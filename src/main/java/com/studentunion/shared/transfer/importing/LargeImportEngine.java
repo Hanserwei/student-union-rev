@@ -16,9 +16,11 @@ import org.apache.fesod.sheet.support.ExcelTypeEnum;
 import org.springframework.stereotype.Component;
 
 import com.studentunion.shared.error.ConflictException;
-import com.studentunion.shared.export.ExportFormat;
 import com.studentunion.shared.export.ExportProperties;
+import com.studentunion.shared.transfer.FileImportHandler;
+import com.studentunion.shared.transfer.ImportDataset;
 import com.studentunion.shared.transfer.LargeImportHandler;
+import com.studentunion.shared.transfer.TransferFormat;
 import com.studentunion.shared.transfer.TransferProperties;
 import com.studentunion.shared.transfer.TransferRegistry;
 import com.studentunion.shared.transfer.files.TransferWorkspace;
@@ -49,13 +51,19 @@ public final class LargeImportEngine {
         Path input = directory.resolve(TransferWorkspace.inputName(task.format()));
         if (!Files.isRegularFile(input, LinkOption.NOFOLLOW_LINKS))
             throw new IOException("缺少导入原件");
-        LargeImportHandler handler = datasets.importer(task.dataset());
-        try (var errors = new ImportErrorWorkbook(directory.resolve(TransferWorkspace.ERRORS), handler.headers(),
+        ImportDataset dataset = datasets.importer(task.dataset());
+        try (var errors = new ImportErrorWorkbook(directory.resolve(TransferWorkspace.ERRORS), dataset.headers(),
                 sheets.maxRowsPerSheet())) {
+            check(task);
+            if (dataset instanceof FileImportHandler structured) {
+                var session = new DefaultFileImportSession(task, jobs, errors);
+                structured.read(input, session);
+                return session.rows();
+            }
+            LargeImportHandler handler = (LargeImportHandler) dataset;
             var listener = new ImportBatchListener(task.id(), config.batchSize(), handler,
                     Objects.requireNonNull(task.params().writeStrategy()), jobs, errors);
-            check(task);
-            if (task.format() == ExportFormat.CSV) {
+            if (task.format() == TransferFormat.CSV) {
                 readCsv(input, listener);
             } else {
                 // 默认的大共享字符串缓存依赖进程级临时目录，改用本任务可回收的偏移索引。

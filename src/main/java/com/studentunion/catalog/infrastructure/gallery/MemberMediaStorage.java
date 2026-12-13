@@ -100,6 +100,27 @@ public final class MemberMediaStorage {
         }
     }
 
+    /** 已知长度的导入文件在预检阶段也要尊重私有目录的部署限额。 */
+    public void checkSize(String mediaType, long size) {
+        if (size > ("VIDEO".equals(mediaType) ? videoLimit : imageLimit)) {
+            throw new ContentTooLargeException("会员实拍超过配置上限");
+        }
+    }
+
+    /** 只为本事务实际创建的全新目录登记补偿，历史暂存原件在认领回滚时仍然可用。 */
+    public void writeTransactional(UUID id, String mediaType, InputStream original, @Nullable InputStream thumbnail) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive())
+            throw new IllegalStateException("写入实拍需要事务");
+        write(id, mediaType, original, thumbnail);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK)
+                    deleteQuietly(id);
+            }
+        });
+    }
+
     private Path directory(UUID id) {
         Path child = root.resolve(id.toString()).normalize();
         if (!child.startsWith(root) || !root.equals(child.getParent())) {
@@ -138,20 +159,23 @@ public final class MemberMediaStorage {
     }
 
     /** 仅删除服务端分配的 UUID 子目录。清理失败保留运维记录，避免提交成功后向客户端误报回滚。 */
-    public void deleteQuietly(UUID mediaId) {
+    public boolean deleteQuietly(UUID mediaId) {
         Path directory = directory(mediaId);
         try {
-            if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS) || !directory.equals(directory.toRealPath())) {
-                return;
-            }
+            if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS))
+                return true;
+            if (!directory.equals(directory.toRealPath()))
+                return false;
             try (DirectoryStream<Path> children = Files.newDirectoryStream(directory)) {
                 for (Path child : children) {
                     Files.delete(child);
                 }
             }
             Files.delete(directory);
+            return true;
         } catch (IOException unavailable) {
             log.error("会员实拍 {} 的私有目录待清理", mediaId, unavailable);
+            return false;
         }
     }
 

@@ -3,7 +3,6 @@ package com.studentunion.shared.transfer.job;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,7 +13,9 @@ import tools.jackson.databind.json.JsonMapper;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.audit.AuditAction;
 import com.studentunion.shared.audit.AuditTarget;
+import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
+import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.error.ServiceUnavailableException;
 import com.studentunion.shared.security.CurrentUserResolver;
@@ -62,12 +63,14 @@ public class TransferCommandService {
         if (used >= slots + config.queueCapacity())
             throw new ServiceUnavailableException("该方向的任务队列已满，请稍后重试");
         CurrentUser actor = actors.resolve();
+        if (!actor.hasRole(ActorRole.ADMIN) || !task.createdBy().toString().equals(actor.principalId()))
+            throw new ForbiddenException("任务提交人必须是当前管理员");
         jdbc.sql("""
                 INSERT INTO admin_data_transfer_job
                     (id, direction, dataset, format, params_json, created_by, trace_id, created_at, file_size_bytes)
                 VALUES (?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?)
                 """).params(task.id(), direction.name(), task.dataset(), task.format().name(),
-                json.writeValueAsString(task.params()), UUID.fromString(Objects.requireNonNull(actor.principalId())),
+                json.writeValueAsString(task.params()), task.createdBy(),
                 task.traceId(), Timestamp.from(clock.instant()), inputBytes).update();
         audit.record(actor, direction == TransferDirection.EXPORT ? EXPORT : IMPORT, task.id().toString(),
                 null, null, Map.of("format", task.format().extension()));

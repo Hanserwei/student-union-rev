@@ -45,7 +45,8 @@ final class ImportErrorWorkbook implements AutoCloseable {
                 // 超长的错误输入也必须能生成 Excel 回执，为公式净化前缀预留空间。
                 cells.add(cell.length() > 32000 ? cell.substring(0, 32000) : cell);
             }
-            cells.add(rejection.reason());
+            String reason = rejection.reason();
+            cells.add(reason.length() > 32000 ? reason.substring(0, 32000) : reason);
             writer.writeRow(cells.toArray());
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

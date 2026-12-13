@@ -27,6 +27,7 @@ public class JdbcAuditingConfig {
 
     @Bean
     AuditorAware<String> auditorAware(CurrentUserResolver currentUsers) {
-        return () -> Optional.of(Objects.requireNonNullElse(currentUsers.resolve().principalId(), "system"));
+        return () -> Optional.of(BackgroundAuditor
+                .currentOr(Objects.requireNonNullElse(currentUsers.resolve().principalId(), "system")));
     }
 }

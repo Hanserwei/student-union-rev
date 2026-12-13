@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V23 的表结构、索引、后台会员只读视图、异步传输任务表、Telegram Bot 状态表和审核约束，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V25 的表结构、索引、后台会员只读视图、异步传输任务表、Telegram Bot 状态表和审核约束，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -199,7 +199,7 @@ curl -fsS http://localhost:8080/v3/api-docs | python -m json.tool --sort-keys --
 
 生产使用 `prod` 时启用拍卖到期扫描和 UTC 日榜结算。多城市域名在 `app.city-domains` 中配置。已入账的积分流水只追加，报告奖励按审核事实记账，具体口径见 [奖励规则](docs/ARCHITECTURE.md#奖励入账与徽章)。
 
-管理端异步任务支持审计、会员导出和发言采样导入。接口示例、批写幂等规则、文件保留期及压测策略配置见[异步导入导出任务中心](docs/ARCHITECTURE.md#异步导入导出任务中心)。
+管理端异步任务支持审计和会员导出、发言采样导入以及[车库资料包导入](docs/ARCHITECTURE.md#车库资料包导入)。车库支持 ZIP、JSON、预检与逐文件暂存，见[清单协议](docs/catalog-bundle-v1.schema.json)。接口示例、批写幂等规则、文件保留期及压测策略配置见[异步导入导出任务中心](docs/ARCHITECTURE.md#异步导入导出任务中心)。
 
 ## 导入导出压测
 

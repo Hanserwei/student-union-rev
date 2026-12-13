@@ -10,9 +10,11 @@ import org.apache.poi.util.DefaultTempFileCreationStrategy;
 import org.apache.poi.util.TempFile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.jdbc.BackgroundAuditor;
 import com.studentunion.shared.transfer.exporting.LargeExportEngine;
 import com.studentunion.shared.transfer.files.TransferWorkspace;
 import com.studentunion.shared.transfer.importing.LargeImportEngine;
@@ -21,6 +23,7 @@ import com.studentunion.shared.transfer.job.TransferExecutionService;
 import com.studentunion.shared.transfer.job.TransferJobReader;
 import com.studentunion.shared.transfer.job.TransferStatus;
 import com.studentunion.shared.transfer.job.TransferTask;
+import com.studentunion.shared.web.trace.RequestIdFilter;
 
 /** 文件先关闭再发布，任何批次取消或异常都会删除未放行的附件和上传原件。 */
 @Component
@@ -42,8 +45,8 @@ final class TransferRunner {
     }
 
     void run(UUID id) {
-        jobs.start(id).ifPresent(task -> {
-            try {
+        jobs.start(id).ifPresent(task -> BackgroundAuditor.run(task.createdBy(), () -> {
+            try (var trace = MDC.putCloseable(RequestIdFilter.MDC_KEY, task.traceId())) {
                 process(task);
             } catch (Exception failure) {
                 // 若在提交完成的响应途中断线，先复核提交结果，避免删除已经发布的文件。
@@ -56,7 +59,7 @@ final class TransferRunner {
                 }
                 files.discard(id);
             }
-        });
+        }));
     }
 
     private void process(TransferTask task) throws IOException, SQLException {
@@ -81,7 +84,7 @@ final class TransferRunner {
         String errors = Files.exists(directory.resolve(TransferWorkspace.ERRORS)) ? TransferWorkspace.ERRORS : null;
         if (result == null && errors == null)
             files.discard(task.id());
-        jobs.complete(task.id(), rows, result, errors, bytes);
+        jobs.complete(task, rows, result, errors, bytes);
     }
 
     private static String publicMessage(Exception failure) {

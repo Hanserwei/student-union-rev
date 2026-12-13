@@ -68,6 +68,13 @@ final class BrowserApiDocumentation {
         if (method == HttpMethod.GET && path.startsWith("/api/v1/admin/") && path.endsWith("/export")) {
             documentExportDownload(operation);
         }
+        if (path.equals("/api/v1/admin/data-transfer/templates/{dataset}")) {
+            operation.getResponses().get("200")
+                    .addHeaderObject("Content-Disposition", new Header().schema(new StringSchema()))
+                    .addHeaderObject("Cache-Control", new Header().schema(new StringSchema().example("no-store")))
+                    .addHeaderObject("X-Content-Type-Options",
+                            new Header().schema(new StringSchema().example("nosniff")));
+        }
         if (path.startsWith("/api/v1/admin/data-transfer/jobs/")) {
             if (method == HttpMethod.GET && (path.endsWith("/result") || path.endsWith("/errors"))) {
                 documentTransferDownload(operation, path.endsWith("/result"));
@@ -144,6 +151,11 @@ final class BrowserApiDocumentation {
                 || path.equals("/api/v1/admin/listings/{listingId}/real-shots")
                 || path.equals(AdminWriteDocumentation.PUBLIC_UPLOAD))) {
             problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+        }
+        if (path.endsWith("/listings/import-media/member")) {
+            operation.getRequestBody().setRequired(true);
+            problem(operation, HttpStatus.CONTENT_TOO_LARGE);
+            problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
         }
         if (path.equals(AdminWriteDocumentation.PUBLIC_UPLOAD)) {
             operation.getRequestBody().setRequired(true);

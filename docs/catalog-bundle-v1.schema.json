@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CatalogBundleManifest",
+  "description": "车库资料包第一版。清单只能提交待核验的公开资料。城市、字典、引用冲突及文件签名由服务器预检。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "cityCode", "listings"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "cityCode": { "type": "string", "pattern": "^[a-z0-9]{1,16}$" },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "autoCreateDictionaries": { "type": "boolean", "default": false },
+        "fallbackDistrictCode": { "$ref": "#/$defs/optionalText" },
+        "mediaPolicy": {
+          "enum": ["COVER_PUBLIC_REST_MEMBER", "ALL_PUBLIC"],
+          "default": "COVER_PUBLIC_REST_MEMBER"
+        },
+        "duplicatePolicy": { "const": "SKIP_AND_REPORT", "default": "SKIP_AND_REPORT" }
+      }
+    },
+    "dictionaries": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "districts": { "type": "array", "items": { "$ref": "#/$defs/district" } },
+        "tagGroups": { "type": "array", "items": { "$ref": "#/$defs/group" } },
+        "tags": { "type": "array", "items": { "$ref": "#/$defs/tag" } }
+      }
+    },
+    "listings": {
+      "description": "按数组顺序处理。空数组配合 autoCreateDictionaries 用于单独同步字典。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/listing" }
+    }
+  },
+  "$defs": {
+    "requiredText": { "type": "string", "pattern": "\\S", "maxLength": 32000 },
+    "optionalText": { "type": ["string", "null"], "maxLength": 32000 },
+    "order": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0 },
+    "positive": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "code": { "type": "string", "pattern": "^(?!\\.{1,2}$)[^\\s\\u0000-\\u001f\\u007f/\\\\;?#%]+$" },
+    "district": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name"],
+      "properties": {
+        "code": { "$ref": "#/$defs/requiredText" },
+        "name": { "$ref": "#/$defs/requiredText" },
+        "sortOrder": { "$ref": "#/$defs/order" }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name"],
+      "properties": {
+        "code": { "$ref": "#/$defs/requiredText" },
+        "name": { "$ref": "#/$defs/requiredText" },
+        "multiSelect": { "type": "boolean", "default": true },
+        "sortOrder": { "$ref": "#/$defs/order" }
+      }
+    },
+    "tag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groupCode", "code", "name"],
+      "properties": {
+        "groupCode": { "$ref": "#/$defs/requiredText" },
+        "code": { "$ref": "#/$defs/requiredText" },
+        "name": { "$ref": "#/$defs/requiredText" },
+        "description": { "$ref": "#/$defs/optionalText" },
+        "quickFilter": { "type": "boolean", "default": false },
+        "sortOrder": { "$ref": "#/$defs/order" }
+      }
+    },
+    "listing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["displayCode", "stageName"],
+      "properties": {
+        "sourceRef": { "$ref": "#/$defs/optionalText" },
+        "displayCode": { "$ref": "#/$defs/code", "not": { "enum": ["search", "filters", "suggest"] } },
+        "stageName": { "$ref": "#/$defs/requiredText" },
+        "districtCode": { "$ref": "#/$defs/optionalText" },
+        "districtName": { "$ref": "#/$defs/optionalText" },
+        "landmark": { "$ref": "#/$defs/optionalText" },
+        "profileSummary": { "$ref": "#/$defs/optionalText" },
+        "age": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+        "heightCm": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
+        "weightDescription": { "type": ["string", "null"], "pattern": "\\S", "maxLength": 80 },
+        "cupDescription": { "type": ["string", "null"], "pattern": "\\S", "maxLength": 40 },
+        "serviceDescription": { "$ref": "#/$defs/optionalText" },
+        "verifiedBadge": { "type": "boolean", "default": false },
+        "publicVerifiedOn": { "type": ["string", "null"], "format": "date" },
+        "availabilityStatus": { "enum": ["OPEN", "RESTING", "UNKNOWN"], "default": "RESTING" },
+        "aliasCodes": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/code" } },
+        "tagCodes": { "type": "array", "items": { "$ref": "#/$defs/requiredText" } },
+        "tagNames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["groupCode", "name"],
+            "properties": {
+              "groupCode": { "$ref": "#/$defs/requiredText" },
+              "name": { "$ref": "#/$defs/requiredText" }
+            }
+          }
+        },
+        "offers": { "type": "array", "items": { "$ref": "#/$defs/offer" } },
+        "contacts": { "type": "array", "items": { "$ref": "#/$defs/contact" } },
+        "media": { "type": "array", "items": { "$ref": "#/$defs/media" } }
+      }
+    },
+    "offer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "priceAmount"],
+      "properties": {
+        "label": { "$ref": "#/$defs/requiredText" },
+        "priceAmount": { "$ref": "#/$defs/positive" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "CNY" },
+        "serviceCount": { "$ref": "#/$defs/positive", "default": 1 },
+        "durationMinutes": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 }
+      }
+    },
+    "contact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel", "displayLabel"],
+      "properties": {
+        "channel": { "enum": ["TELEGRAM", "WECHAT", "QQ", "YUNI", "PHONE"] },
+        "displayLabel": { "$ref": "#/$defs/requiredText" },
+        "externalUrl": { "type": ["string", "null"], "pattern": "^(\\s*|https://[^/@?#\\s]+([/?#][^\\s]*)?)$" }
+      }
+    },
+    "publicUrl": {
+      "type": ["string", "null"],
+      "pattern": "^(https://[^/@?#\\s]+([/?#][^\\s]*)?|/api/v1/public/media/(listing-public|content-cover|collection-cover|activity-cover|auction-cover)/[0-9]{4}/(0[1-9]|1[0-2])/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(jpg|png|gif|webp|mp4|webm))$"
+    },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "declaredType": { "enum": ["IMAGE", "VIDEO", null] },
+        "accessLevel": { "enum": ["PUBLIC", "MEMBER_ONLY", null] },
+        "bundlePath": { "type": ["string", "null"], "pattern": "^assets/(?:(?!\\.{1,2}(?:/|$))[^/\\\\:]+/)*(?!\\.{1,2}$)[^/\\\\:]+$" },
+        "publicUrl": { "$ref": "#/$defs/publicUrl" },
+        "thumbnailUrl": { "$ref": "#/$defs/publicUrl" },
+        "stagedMemberMediaId": { "type": ["string", "null"], "format": "uuid" }
+      },
+      "oneOf": [
+        { "required": ["bundlePath"], "properties": { "bundlePath": { "type": "string" } } },
+        { "required": ["publicUrl"], "properties": { "publicUrl": { "type": "string" } } },
+        { "required": ["stagedMemberMediaId"], "properties": { "stagedMemberMediaId": { "type": "string" } } }
+      ],
+      "allOf": [
+        {
+          "if": { "required": ["publicUrl"], "properties": { "publicUrl": { "type": "string" } } },
+          "then": {
+            "required": ["declaredType"],
+            "properties": { "declaredType": { "type": "string" }, "accessLevel": { "enum": ["PUBLIC", null] } }
+          }
+        },
+        {
+          "if": { "required": ["stagedMemberMediaId"], "properties": { "stagedMemberMediaId": { "type": "string" } } },
+          "then": { "properties": { "thumbnailUrl": { "type": "null" }, "accessLevel": { "enum": ["MEMBER_ONLY", null] } } }
+        },
+        {
+          "if": { "required": ["accessLevel"], "properties": { "accessLevel": { "const": "MEMBER_ONLY" } } },
+          "then": { "properties": { "thumbnailUrl": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}

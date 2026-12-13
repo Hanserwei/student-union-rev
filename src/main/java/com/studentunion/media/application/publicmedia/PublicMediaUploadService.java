@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.studentunion.media.PublicObjectStorage;
 import com.studentunion.media.PublicObjectUpload;
@@ -30,12 +32,13 @@ import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.error.ServiceUnavailableException;
 import com.studentunion.shared.media.InspectedMediaFile;
 import com.studentunion.shared.media.MediaUploadInspector;
+import com.studentunion.shared.media.PublicMediaWriter;
 import com.studentunion.shared.media.UploadMediaType;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 
 /** 管理员可先上传公开对象再提交业务表单，审计或任一文件失败均补偿已写入的对象。 */
 @Service
-public class PublicMediaUploadService {
+public class PublicMediaUploadService implements PublicMediaWriter {
     private static final Logger log = LoggerFactory.getLogger(PublicMediaUploadService.class);
 
     private final PublicStorageProperties properties;
@@ -43,7 +46,8 @@ public class PublicMediaUploadService {
     private final PublicMediaUploadAudit audit;
     private final Clock clock;
 
-    PublicMediaUploadService(PublicStorageProperties properties, PublicObjectStorage storage, PublicMediaUploadAudit audit,
+    PublicMediaUploadService(PublicStorageProperties properties, PublicObjectStorage storage,
+            PublicMediaUploadAudit audit,
             Clock clock) {
         this.properties = properties;
         this.storage = storage;
@@ -68,7 +72,9 @@ public class PublicMediaUploadService {
         List<String> createdKeys = new ArrayList<>(2);
         try {
             PublishedFile main = store(file, mediaType, usage, now, createdKeys);
-            PublishedFile preview = thumbnail == null ? null : store(thumbnail, UploadMediaType.IMAGE, usage, now, createdKeys);
+            PublishedFile preview = thumbnail == null
+                    ? null
+                    : store(thumbnail, UploadMediaType.IMAGE, usage, now, createdKeys);
             var result = new PublicMediaUploadResult(mediaType, main.object().url(),
                     preview == null ? null : preview.object().url(), main.object().objectKey(),
                     preview == null ? null : preview.object().objectKey(), main.metadata().format().contentType(),
@@ -79,6 +85,33 @@ public class PublicMediaUploadService {
             compensate(createdKeys);
             throw failure;
         }
+    }
+
+    /** 任务预检也须尊重部署方收紧的公开文件限额。 */
+    @Override
+    public void checkSize(InspectedMediaFile file) {
+        long limit = file.format().contentType().startsWith("image/")
+                ? properties.imageMaxSize().toBytes()
+                : properties.videoMaxSize().toBytes();
+        if (file.sizeBytes() > limit)
+            throw new ContentTooLargeException("公开媒体超过配置上限");
+    }
+
+    /** 资料包共享上传端点的键生成和回执校验。任务级审计由传输中心统一负责。 */
+    @Override
+    public String put(PublicMediaUsage usage, InspectedMediaFile file, InputStream content) {
+        checkSize(file);
+        var keys = new ArrayList<String>(1);
+        // 先挂接补偿，再请求存储。即使存储成功后回执校验失败，也能按本次请求键清理。
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK)
+                    compensate(keys);
+            }
+        });
+        String key = PublicMediaObjectKeys.generate(usage, clock.instant(), file.format());
+        return publish(new PublicObjectUpload(key, file.format().contentType(), file.sizeBytes(), content), keys).url();
     }
 
     /** 第一遍在固定内存内实测大小与签名，第二遍重开同一个 Servlet 暂存文件，向厂商传递确定的长度。 */
@@ -96,7 +129,8 @@ public class PublicMediaUploadService {
 
             String key = PublicMediaObjectKeys.generate(usage, now, metadata.format());
             try (InputStream content = file.getInputStream()) {
-                var command = new PublicObjectUpload(key, metadata.format().contentType(), metadata.sizeBytes(), content);
+                var command = new PublicObjectUpload(key, metadata.format().contentType(), metadata.sizeBytes(),
+                        content);
                 return new PublishedFile(publish(command, createdKeys), metadata);
             }
         } catch (IOException failure) {
@@ -157,5 +191,9 @@ public class PublicMediaUploadService {
         }
     }
 
+    /**
+     * @param object 已发布并经校验的对象回执
+     * @param metadata 实测签名和字节数
+     */
     private record PublishedFile(StoredPublicObject object, InspectedMediaFile metadata) {}
 }
