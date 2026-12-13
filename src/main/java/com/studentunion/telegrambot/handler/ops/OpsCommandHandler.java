@@ -88,7 +88,10 @@ final class OpsCommandHandler implements BotCommandHandler {
                 presenter.show(operator, context.message(), panels.media(operator, stats),
                         () -> panels.banner(events.stats(), stats));
             }
-            case OpsReasonStep.CONFIRM -> BotCommitActions.independent(() -> execute(context));
+            case OpsReasonStep.CONFIRM -> {
+                reasons.claimConfirmation(context);
+                BotCommitActions.independent(() -> execute(context));
+            }
             default -> reasons.begin(context, prompt(action) + "\n" + REASON_HINT);
         }
     }

@@ -3,6 +3,7 @@ package com.studentunion.telegrambot.handler.auction;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -190,6 +191,20 @@ class AuctionCommandHandlerTests {
 
             assertThat(chat.click("确认立即手结交割")).contains("SETTLED", "版本 8");
             verify(auctions).settleNow(ID, 7, "竞拍到期", chat.actor());
+        }
+
+        @Test
+        @DisplayName("取消已签发的退款确认卡后，旧令牌不能触发写入")
+        void rejectsCancelledConfirmation() {
+            show("ACTIVE", FUTURE);
+            chat.click(CANCEL);
+            chat.send(REASON);
+            String token = Objects.requireNonNull(chat.buttons().getFirst().callbackData());
+
+            chat.send("/cancel");
+
+            assertThat(chat.clickToken(token)).contains("失效");
+            verify(auctions, never()).cancel(any(), anyLong(), any(), any());
         }
 
         @Test

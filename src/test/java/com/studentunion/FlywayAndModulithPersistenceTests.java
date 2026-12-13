@@ -176,12 +176,12 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V25 顺序执行并建立业务、任务与运维索引")
+    @DisplayName("V1 至 V26 顺序执行并建立业务、任务与运维索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc
                 .sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
                 .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-                        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25");
+                        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("transfer_job_creator_idx", "transfer_job_status_idx",
@@ -197,6 +197,7 @@ class FlywayAndModulithPersistenceTests {
                         "media_asset_processing_idx",
                         "media_asset_orphan_idx", "report_public_listing_idx", "report_author_idx",
                         "points_ledger_user_time_idx", "reputation_event_user_time_idx", "speech_daily_stat_order_idx",
+                        "speech_daily_stat_counter_idx",
                         "speech_daily_ranking_user_idx", "auction_session_due_idx", "auction_bid_board_idx",
                         "auction_participant_state_idx", "admin_audit_time_idx", "admin_audit_target_idx",
                         "admin_audit_actor_idx",

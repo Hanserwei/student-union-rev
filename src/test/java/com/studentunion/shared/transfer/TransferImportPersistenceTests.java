@@ -68,6 +68,34 @@ class TransferImportPersistenceTests extends TransferHttpFixture {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"csv,dryRun,true", "xlsx,dryRun,true", "csv,dryRun,false", "xlsx,cityCode,cd", "csv,unknown,true"})
+    @DisplayName("表格误带预检或清单参数时不创建任务，也不改变发言统计")
+    void rejectsUnsupportedOptions(String format, String name, String value) throws Exception {
+        long jobsBefore = jdbc.sql("SELECT count(*) FROM admin_data_transfer_job").query(Long.class).single();
+        MockMultipartFile file = singleSample(format, "2020-01-05");
+
+        upload(file, Map.of(name, value)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("writeStrategy")));
+
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_data_transfer_job").query(Long.class).single())
+                .isEqualTo(jobsBefore);
+        assertThat(jdbc.sql("SELECT count(*) FROM speech_daily_stat WHERE stat_date = DATE '2020-01-05'")
+                .query(Long.class).single()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"csv,2020-01-06", "xlsx,2020-01-07"})
+    @DisplayName("不带参数的表格沿用默认写入策略")
+    void usesDefaultStrategy(String format, String day) throws Exception {
+        JsonNode task = body(upload(singleSample(format, day), Map.of()).andExpect(status().isAccepted()));
+
+        assertThat(task.at("/params/writeStrategy").asString()).isEqualTo("JDBC_BATCH");
+        JsonNode view = finished(UUID.fromString(task.required("id").asString()));
+        assertThat(view.required("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(view.required("failedRows").asInt()).isZero();
+    }
+
     @Test
     @DisplayName("CSV 引号未闭合时任务整体失败并说明原因")
     void incompleteCsvCannotSucceed() throws Exception {
@@ -81,6 +109,16 @@ class TransferImportPersistenceTests extends TransferHttpFixture {
         assertThat(view.required("status").asString()).isEqualTo("FAILED");
         assertThat(view.required("errorMessage").asString()).contains("引号");
         assertThat(view.required("resultAvailable").asBoolean()).isFalse();
+    }
+
+    private static MockMultipartFile singleSample(String format, String day) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (ExportWriter writer = format.equals("csv")
+                ? ExportWriter.csv(bytes, HEAD)
+                : ExportWriter.xlsx(bytes, HEAD, 3001)) {
+            writer.writeRow(new Object[]{1, day, 3, day + "T12:00:00Z"});
+        }
+        return new MockMultipartFile("file", "sample." + format, "application/octet-stream", bytes.toByteArray());
     }
 
     private static MockMultipartFile samples(String format, String day) throws Exception {

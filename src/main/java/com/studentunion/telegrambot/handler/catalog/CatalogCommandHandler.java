@@ -17,6 +17,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
+import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
@@ -99,6 +100,9 @@ final class CatalogCommandHandler implements BotCommandHandler {
             beginUnpublish(operator, context.message(), ListingTarget.from(payload), version(action));
             return;
         }
+        if (ListingCommandService.CONFIRM_UNPUBLISH.equals(action.actionType())) {
+            BotConfirmation.claim(conversations, context);
+        }
         if (CollectionPage.TOGGLE.equals(action.actionType())) {
             presenter.refreshOnConflict(context, CollectionPage.from(payload).open());
         } else if (action.expectedVersion() != null) {
@@ -156,8 +160,7 @@ final class CatalogCommandHandler implements BotCommandHandler {
 
         JsonNode payload = context.conversation().payload();
         TelegramText confirmation = listings.confirmUnpublish(operator, ListingTarget.from(payload),
-                payload.required(VERSION).longValue(), reason.strip());
-        conversations.clear(operator);
+                payload.required(VERSION).longValue(), reason.strip(), conversations);
         presenter.show(operator, context.panel(), confirmation);
     }
 

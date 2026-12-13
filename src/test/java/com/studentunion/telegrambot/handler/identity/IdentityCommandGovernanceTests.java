@@ -41,7 +41,7 @@ class IdentityCommandGovernanceTests extends MemberCommandFixture {
 
         handler.handleConversation(reply);
 
-        verify(conversations).clear(ADMIN);
+        verify(conversations, never()).clear(ADMIN);
         verify(identity).userDetail(MEMBER);
         verifyNoMoreInteractions(identity);
         assertThat(card().text()).contains("确认", operation.label(), "autumn", MEMBER.toString()).doesNotContain(REASON);
@@ -50,6 +50,8 @@ class IdentityCommandGovernanceTests extends MemberCommandFixture {
         assertThat(confirmed.expectedVersion()).isEqualTo(start.expectedVersion());
 
         handler.handleCallback(click(confirmed));
+
+        verify(conversations).clear(ADMIN);
 
         switch (operation) {
             case SUSPEND -> verify(identity).suspend(MEMBER, 7, REASON, ADMIN.actor());

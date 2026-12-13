@@ -23,12 +23,9 @@ import com.studentunion.incentive.api.PointsLedgerSummary;
 import com.studentunion.incentive.api.RankingDaySnapshot;
 import com.studentunion.incentive.api.RankingEntrySnapshot;
 import com.studentunion.incentive.api.RankingSettlementSnapshot;
-import com.studentunion.incentive.application.ledger.AdminAccountQueries;
 import com.studentunion.incentive.application.ledger.ManualAdjustmentService;
 import com.studentunion.incentive.application.ledger.view.AdjustmentReceipt;
-import com.studentunion.incentive.application.ledger.view.AdminAccountSnapshot;
 import com.studentunion.incentive.application.operations.view.AdminIncentiveStats;
-import com.studentunion.incentive.application.personal.view.PointsLedgerEntry;
 import com.studentunion.incentive.application.ranking.RankingAdminService;
 import com.studentunion.incentive.application.ranking.view.AdminRankingDay;
 import com.studentunion.incentive.application.ranking.view.AdminRankingEntry;
@@ -36,6 +33,7 @@ import com.studentunion.incentive.application.ranking.view.RankingSettlement;
 import com.studentunion.incentive.domain.adjustment.AdjustmentDirection;
 import com.studentunion.incentive.domain.adjustment.AdjustmentKind;
 import com.studentunion.incentive.domain.adjustment.ManualAdjustment;
+import com.studentunion.incentive.infrastructure.ledger.AdminAccountReader;
 import com.studentunion.incentive.infrastructure.operations.IncentiveStatsReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
@@ -58,7 +56,7 @@ class IncentiveOpsAdapterTests {
     private final UUID userId = UUID.randomUUID();
     private final CurrentUser admin = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.ADMIN));
     private final IncentiveStatsReader stats = mock();
-    private final AdminAccountQueries accounts = mock();
+    private final AdminAccountReader accounts = mock();
     private final ManualAdjustmentService adjustments = mock();
     private final RankingAdminService rankings = mock();
     private final IncentiveOpsPort port = new IncentiveOpsAdapter(stats, accounts, adjustments, rankings);
@@ -76,21 +74,14 @@ class IncentiveOpsAdapterTests {
     @DisplayName("账户核对与人工调账")
     class Accounts {
         @Test
-        @DisplayName("仅请求积分流水首页五条，保留冻结变动和原有顺序")
+        @DisplayName("核账使用包含流水的单次查询，不再另查账户和分页总数")
         void accountSnapshot() {
-            PageQuery recent = PageQuery.of(0, 5);
-            var freeze = new PointsLedgerEntry(UUID.randomUUID(), "AUCTION_FREEZE", -200, 200, 100, 200,
-                    "AUCTION", UUID.randomUUID(), "担保", NOW);
-            var credit = new PointsLedgerEntry(UUID.randomUUID(), "MANUAL_CREDIT", 300, 0, 300, 0,
-                    "MEMBER", userId, "人工订正", NOW.minusSeconds(30));
-            when(accounts.account(userId)).thenReturn(new AdminAccountSnapshot(userId, 100, 200, 5, 2, 3));
-            when(accounts.points(userId, recent)).thenReturn(new PageResult<>(List.of(freeze, credit), recent, 2));
+            var snapshot = new IncentiveAccountSnapshot(userId, 100, 200, 5, List.of(
+                    new PointsLedgerSummary(UUID.randomUUID(), "AUCTION_FREEZE", -200, 200, NOW),
+                    new PointsLedgerSummary(UUID.randomUUID(), "MANUAL_CREDIT", 300, 0, NOW.minusSeconds(30))));
+            when(accounts.withRecentPoints(userId)).thenReturn(snapshot);
 
-            IncentiveAccountSnapshot result = port.accountSnapshot(userId);
-
-            assertThat(result).isEqualTo(new IncentiveAccountSnapshot(userId, 100, 200, 5, List.of(
-                    new PointsLedgerSummary(freeze.id(), "AUCTION_FREEZE", -200, 200, NOW),
-                    new PointsLedgerSummary(credit.id(), "MANUAL_CREDIT", 300, 0, credit.occurredAt()))));
+            assertThat(port.accountSnapshot(userId)).isEqualTo(snapshot);
         }
 
         @ParameterizedTest

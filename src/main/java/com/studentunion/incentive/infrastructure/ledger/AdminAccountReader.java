@@ -1,10 +1,14 @@
 package com.studentunion.incentive.infrastructure.ledger;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.studentunion.incentive.api.IncentiveAccountSnapshot;
+import com.studentunion.incentive.api.PointsLedgerSummary;
 import com.studentunion.incentive.application.ledger.view.AdjustmentReceipt;
 import com.studentunion.incentive.application.ledger.view.AdminAccountSnapshot;
 import com.studentunion.incentive.application.ledger.view.ReputationEntry;
@@ -31,6 +35,42 @@ public class AdminAccountReader {
                 FROM incentive_account WHERE user_id = ?
                 """).param(userId).query(AdminAccountSnapshot.class).optional()
                 .orElseGet(() -> new AdminAccountSnapshot(userId, 0, 0, 0, 0, 0));
+    }
+
+    /**
+     * 私聊在已提交读事务中持有操作员锁，余额和最近五笔流水须由同一条语句读取。
+     * 未开户返回零余额，只有信誉流水时仍保留账户余额且积分明细为空。
+     */
+    public IncentiveAccountSnapshot withRecentPoints(UUID userId) {
+        return jdbc.sql("""
+                SELECT a.available_points, a.frozen_points, a.reputation_score,
+                       p.id, p.entry_type, p.available_delta, p.frozen_delta, p.occurred_at
+                FROM incentive_account a
+                LEFT JOIN LATERAL (
+                    SELECT id, entry_type, available_delta, frozen_delta, occurred_at
+                    FROM points_ledger WHERE user_id = a.user_id
+                    ORDER BY occurred_at DESC, id DESC LIMIT 5
+                ) p ON true
+                WHERE a.user_id = :owner
+                ORDER BY p.occurred_at DESC, p.id DESC
+                """).param("owner", userId).query(rs -> {
+            if (!rs.next()) {
+                return new IncentiveAccountSnapshot(userId, 0, 0, 0, List.of());
+            }
+            long available = rs.getLong("available_points");
+            long frozen = rs.getLong("frozen_points");
+            long reputation = rs.getLong("reputation_score");
+            List<PointsLedgerSummary> entries = new ArrayList<>();
+            do {
+                UUID id = rs.getObject("id", UUID.class);
+                if (id != null) {
+                    entries.add(new PointsLedgerSummary(id, rs.getString("entry_type"),
+                            rs.getLong("available_delta"), rs.getLong("frozen_delta"),
+                            rs.getTimestamp("occurred_at").toInstant()));
+                }
+            } while (rs.next());
+            return new IncentiveAccountSnapshot(userId, available, frozen, reputation, entries);
+        });
     }
 
     /** 信誉奖励和人工订正一并按发生时间与 UUID 倒序展示。 */

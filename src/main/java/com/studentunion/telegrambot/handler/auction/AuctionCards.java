@@ -24,10 +24,12 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
+import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotConversationStore;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 竞拍卡片正文交给统一出口转义。写按钮只携带一次性令牌，场次和已读版本留在服务端。 */
@@ -121,18 +123,19 @@ final class AuctionCards {
      * @throws ConflictException 当前状态或时间不再允许该操作
      */
     TelegramText confirmation(TelegramOperator operator, AuctionDetailSnapshot detail,
-            AuctionOperation operation, String reason) {
+            AuctionOperation operation, String reason, BotConversationStore conversations) {
         if (!operation.available(detail, clock.instant())) {
             throw new ConflictException("场次当前状态或时间不允许该操作");
         }
         ObjectNode payload = target(detail.auctionId()).put("operation", operation.name());
         String text = "请再次确认 · " + operation.label() + "\n" + summary(detail);
         payload.put("reason", reason);
-        text += "\n原因已收录。";
+        text += "\n原因已收录。发送 /cancel 可取消。";
         if (operation == AuctionOperation.CANCEL) {
             text += "\n取消后将为 %d 人全额退回 %s 积分。".formatted(detail.heldCount(), detail.heldPointsTotal());
         }
-        BotCallbackAction confirm = new BotCallbackAction(CONFIRM, payload, detail.version(), null);
+        BotCallbackAction confirm = BotConfirmation.prepare(conversations, operator,
+                new BotCallbackAction(CONFIRM, payload, detail.version(), null));
         return card(text, List.of(List.of(button(operator, "确认" + operation.label(), confirm))));
     }
 

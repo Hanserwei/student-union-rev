@@ -1,14 +1,10 @@
 package com.studentunion.auction.application;
 
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.auction.api.AuctionBrief;
 import com.studentunion.auction.api.AuctionCancellationSnapshot;
@@ -20,7 +16,6 @@ import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
 import com.studentunion.auction.application.admin.AuctionChangeReceipt;
 import com.studentunion.auction.application.admin.view.AdminAuctionDetail;
 import com.studentunion.auction.application.admin.view.AdminAuctionStats;
-import com.studentunion.auction.application.admin.view.AdminAuctionSummary;
 import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.auction.infrastructure.AdminAuctionReader;
 import com.studentunion.shared.domain.ActorRole;
@@ -56,14 +51,8 @@ class AuctionOpsAdapter implements AuctionOpsPort {
     /** {@inheritDoc} */
     @Override
     @PreAuthorize(ADMIN_ONLY)
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<AuctionBrief> listAuctions(@Nullable String status, PageQuery page) {
-        PageResult<AdminAuctionSummary> result = reader.list(parseStatus(status), null, null, page);
-        Map<UUID, Long> counts = reader
-                .bidderCounts(result.items().stream().map(AdminAuctionSummary::auctionId).toList());
-        List<AuctionBrief> items = result.items().stream()
-                .map(row -> brief(row, counts.getOrDefault(row.auctionId(), 0L))).toList();
-        return new PageResult<>(items, result.query(), result.totalElements());
+        return reader.briefs(parseStatus(status), page);
     }
 
     /** {@inheritDoc} */
@@ -130,11 +119,6 @@ class AuctionOpsAdapter implements AuctionOpsPort {
         } catch (IllegalArgumentException invalid) {
             throw new BusinessException("竞拍场次状态无效");
         }
-    }
-
-    private static AuctionBrief brief(AdminAuctionSummary row, long bidderCount) {
-        return new AuctionBrief(row.auctionId(), row.title(), row.status().name(), row.version(),
-                row.highestBidAmount(), row.bidCount(), bidderCount, row.startsAt(), row.effectiveEndsAt());
     }
 
     private static AuctionChangeSnapshot change(AuctionChangeReceipt receipt) {

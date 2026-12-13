@@ -39,6 +39,7 @@ import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotAlert;
 import com.studentunion.telegrambot.state.BotAlertClaim;
+import com.studentunion.telegrambot.state.BotAlertState;
 import com.studentunion.telegrambot.state.BotAlertStateStore;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
@@ -62,6 +63,7 @@ class OpsHealthAlertSchedulerTests {
     private static final BotAlert ACTIVE = new BotAlert("ops-health", "1/2/3/4/5");
 
     private static final BotAlertClaim CLAIM = new BotAlertClaim(ACTIVE, UUID.randomUUID(), Set.of());
+    private static final BotAlertState STATE = new BotAlertState(ACTIVE, CLAIM.generation(), false);
     private final TelegramOperatorLookup operators = mock();
     private final BotSecurityContextRunner security = new BotSecurityContextRunner();
     private final BotAlertStateStore alerts = mock();
@@ -120,7 +122,7 @@ class OpsHealthAlertSchedulerTests {
         when(incentives.stats()).thenReturn(new IncentiveStatsSnapshot(
                 0, BigInteger.ZERO, BigInteger.ZERO, 0, 0, 4, null));
         when(auctions.stats()).thenReturn(new AuctionStatsSnapshot(0, 0, 5, 0, 0, BigInteger.ZERO));
-        when(alerts.claim(ACTIVE)).thenReturn(Optional.of(CLAIM));
+        when(alerts.claim(ACTIVE, Optional.empty())).thenReturn(Optional.of(CLAIM));
         when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(REVIEWER, ADMIN)).thenReturn(List.of(ADMIN));
         when(operators.findActiveOperator(REVIEWER)).thenReturn(Optional.of(operator(REVIEWER)));
 
@@ -144,7 +146,7 @@ class OpsHealthAlertSchedulerTests {
         when(events.stats()).thenReturn(new PublicationStats(1, 1, 0, 0, 2))
                 .thenReturn(new PublicationStats(11, 1, 9, 0, 3));
         var alert = new BotAlert(ACTIVE.key(), "1/0/0/0/0");
-        when(alerts.claim(alert)).thenReturn(Optional.of(CLAIM)).thenReturn(Optional.empty())
+        when(alerts.claim(alert, Optional.empty())).thenReturn(Optional.of(CLAIM)).thenReturn(Optional.empty())
                 .thenReturn(Optional.of(CLAIM));
 
         scheduler.check();
@@ -152,7 +154,7 @@ class OpsHealthAlertSchedulerTests {
         verify(api).sendMessage(eq(ADMIN), any(TelegramText.class));
 
         scheduler.check();
-        verify(alerts, times(3)).claim(alert);
+        verify(alerts, times(3)).claim(alert, Optional.empty());
         verify(api, times(2)).sendMessage(eq(ADMIN), any(TelegramText.class));
     }
 
@@ -161,13 +163,13 @@ class OpsHealthAlertSchedulerTests {
     void distinguishesStaleAndFailed() {
         when(events.stats()).thenReturn(new PublicationStats(1, 1, 0, 0, 0))
                 .thenReturn(new PublicationStats(1, 0, 0, 1, 0));
-        when(alerts.claim(any())).thenReturn(Optional.of(CLAIM));
+        when(alerts.claim(any(), any())).thenReturn(Optional.of(CLAIM));
 
         scheduler.check();
         scheduler.check();
 
         ArgumentCaptor<BotAlert> claims = ArgumentCaptor.forClass(BotAlert.class);
-        verify(alerts, times(2)).claim(claims.capture());
+        verify(alerts, times(2)).claim(claims.capture(), any());
         assertThat(claims.getAllValues()).extracting(BotAlert::fingerprint).containsExactly("1/0/0/0/0", "0/1/0/0/0");
         verify(api, times(2)).sendMessage(eq(ADMIN), any(TelegramText.class));
     }
@@ -176,14 +178,14 @@ class OpsHealthAlertSchedulerTests {
     @ExtendWith(OutputCaptureExtension.class)
     @DisplayName("四类异常均清零时只确认存储中的未恢复指纹，正常业务量不会触发通知")
     void resolvesActiveFingerprint(CapturedOutput output) {
-        when(alerts.findActive(ACTIVE.key())).thenReturn(Optional.of(CLAIM)).thenReturn(Optional.empty());
-        when(alerts.resolve(CLAIM)).thenReturn(true);
+        when(alerts.snapshot(ACTIVE.key())).thenReturn(Optional.of(STATE)).thenReturn(Optional.empty());
+        when(alerts.resolve(STATE)).thenReturn(true);
 
         scheduler.check();
         scheduler.check();
 
-        verify(alerts).resolve(CLAIM);
-        verify(alerts, never()).claim(any());
+        verify(alerts).resolve(STATE);
+        verify(alerts, never()).claim(any(), any());
         assertThat(output.getAll()).containsOnlyOnce("全部恢复正常");
         verifyNoInteractions(api);
     }
@@ -191,13 +193,13 @@ class OpsHealthAlertSchedulerTests {
     @Test
     @DisplayName("数据源异常时保留已有告警，不将未完成的检查当成恢复")
     void doesNotResolveOnReadFailure() {
-        when(alerts.findActive(ACTIVE.key())).thenReturn(Optional.of(CLAIM));
+        when(alerts.snapshot(ACTIVE.key())).thenReturn(Optional.of(STATE));
         when(media.stats(null)).thenThrow(new IllegalStateException());
 
         scheduler.check();
 
         verify(alerts, never()).resolve(any());
-        verify(alerts, never()).claim(any());
+        verify(alerts, never()).claim(any(), any());
         verifyNoInteractions(api);
     }
 

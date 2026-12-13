@@ -11,22 +11,28 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.studentunion.auction.api.AuctionBrief;
 import com.studentunion.auction.application.admin.view.AdminAuctionHold;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.incentive.PointsStanding;
+import com.studentunion.shared.domain.PageQuery;
+import com.studentunion.shared.domain.PageResult;
+import com.studentunion.shared.jdbc.testsupport.PostgresReadBarrier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("跨场次交割与取消的并发资金一致性")
 class AuctionClosingConcurrencyPersistenceTests extends AuctionAdminFixture {
-    @Autowired TransactionTemplate transactions;
+    @Autowired
+    TransactionTemplate transactions;
 
     @Test
     @DisplayName("两场次同时取消与结算，共用的两名参与者按同序解冻或核销")
     void concurrentSettlementAndCancellation() throws Exception {
         open();
-        UUID other = service.create(configuration(AuctionRules.DEFAULTS), AuctionStatus.ACTIVE, null, admin).auctionId();
+        UUID other = service.create(configuration(AuctionRules.DEFAULTS), AuctionStatus.ACTIVE, null, admin)
+                .auctionId();
         UUID first = member();
         UUID second = member();
         bidding.placeBid(auctionId, first, 200);
@@ -55,6 +61,31 @@ class AuctionClosingConcurrencyPersistenceTests extends AuctionAdminFixture {
                 .containsExactlyInAnyOrder("REFUNDED", "SETTLED_WINNER");
         assertThat(reads.detail(auctionId).status()).isEqualTo(AuctionStatus.CANCELLED);
         assertThat(reads.detail(other).winnerUserId()).isEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("读持仓数时并发首笔出价，运营列表不得拼出零出价一人参拍")
+    void concurrentFirstBid() throws Exception {
+        open();
+        UUID bidder = member();
+
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<PageResult<AuctionBrief>> read = transactions.execute(_ -> {
+                bidding.placeBid(auctionId, bidder, 200);
+                jdbc.sql("LOCK TABLE auction_participant_hold IN ACCESS EXCLUSIVE MODE").update();
+                Future<PageResult<AuctionBrief>> result = workers
+                        .submit(() -> transactions.execute(_ -> reads.briefs(AuctionStatus.ACTIVE, PAGE)));
+                PostgresReadBarrier.awaitReader(jdbc, "auction_participant_hold");
+                return result;
+            });
+
+            PageResult<AuctionBrief> page = read.get(10, TimeUnit.SECONDS);
+            AuctionBrief row = page.items().stream().filter(item -> auctionId.equals(item.auctionId()))
+                    .findFirst().orElseThrow();
+            assertThat(row.bidderCount()).isEqualTo(row.bidCount());
+            assertThat(reads.briefs(AuctionStatus.ACTIVE, PageQuery.of(10)).totalElements())
+                    .isEqualTo(page.totalElements());
+        }
     }
 
     /** 让双方分别持住自己的场次锁后同时争用共享的资金账户，避免线程调度将场景串行执行。 */

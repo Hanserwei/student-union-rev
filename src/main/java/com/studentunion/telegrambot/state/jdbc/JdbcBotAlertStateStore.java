@@ -16,9 +16,10 @@ import org.springframework.stereotype.Repository;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotAlert;
 import com.studentunion.telegrambot.state.BotAlertClaim;
+import com.studentunion.telegrambot.state.BotAlertState;
 import com.studentunion.telegrambot.state.BotAlertStateStore;
 
-/** 通知资格通过条件 UPSERT 独占领取，指纹变化和恢复后复发不受上一次冷却约束。 */
+/** 认领和恢复共用代次检查，慢实例不得用旧样本替换新租约或撤销已经提交的恢复。 */
 @Repository
 class JdbcBotAlertStateStore implements BotAlertStateStore {
     private final JdbcClient jdbc;
@@ -32,45 +33,57 @@ class JdbcBotAlertStateStore implements BotAlertStateStore {
     }
 
     @Override
-    public Optional<BotAlertClaim> claim(BotAlert alert) {
-        Instant now = clock.instant();
-        // 旧租约到期后继承已送达名单。恢复、指纹变化或完整冷却结束时开始新一轮。
+    public Optional<BotAlertState> snapshot(String key) {
         return jdbc.sql("""
-                INSERT INTO telegram_bot_alert_state AS a
-                    (alert_key, last_fingerprint, generation, lease_until)
-                VALUES (:key, :fingerprint, :generation, :lease)
-                ON CONFLICT (alert_key) DO UPDATE SET
-                    generation = EXCLUDED.generation, lease_until = EXCLUDED.lease_until,
-                    last_fingerprint = EXCLUDED.last_fingerprint, resolved_at = NULL,
-                    delivered = CASE WHEN a.resolved_at IS NULL AND a.last_fingerprint = EXCLUDED.last_fingerprint
-                        AND a.last_notified_at > :cutoff THEN a.delivered ELSE '{}'::bigint[] END,
-                    last_notified_at = CASE WHEN a.resolved_at IS NULL AND a.last_fingerprint = EXCLUDED.last_fingerprint
-                        AND a.last_notified_at > :cutoff THEN a.last_notified_at END
-                WHERE a.resolved_at IS NOT NULL OR a.last_fingerprint <> EXCLUDED.last_fingerprint
-                    OR a.lease_until <= :now
-                    OR (a.lease_until IS NULL AND (a.last_notified_at IS NULL OR a.last_notified_at <= :cutoff))
+                SELECT last_fingerprint, generation, resolved_at IS NOT NULL AS resolved
+                FROM telegram_bot_alert_state WHERE alert_key = ?
+                """).param(key)
+                .query((rs, row) -> new BotAlertState(new BotAlert(key, rs.getString("last_fingerprint")),
+                        rs.getObject("generation", UUID.class), rs.getBoolean("resolved")))
+                .optional();
+    }
+
+    /** 首次采样只能插入。已存在的记录按观察代次更新，过期租约在冷却期内补投时继承送达名单。 */
+    @Override
+    public Optional<BotAlertClaim> claim(BotAlert alert, Optional<BotAlertState> previous) {
+        Instant now = clock.instant();
+        Timestamp lease = Timestamp.from(now.plusSeconds(45));
+        if (previous.isEmpty()) {
+            return jdbc.sql("""
+                    INSERT INTO telegram_bot_alert_state (alert_key, last_fingerprint, lease_until)
+                    VALUES (?, ?, ?) ON CONFLICT (alert_key) DO NOTHING
+                    RETURNING alert_key, last_fingerprint, generation, delivered
+                    """).params(alert.key(), alert.fingerprint(), lease).query(JdbcBotAlertStateStore::map).optional();
+        }
+        BotAlertState observed = previous.orElseThrow();
+        return jdbc.sql("""
+                UPDATE telegram_bot_alert_state SET
+                    generation = gen_random_uuid(), lease_until = :lease,
+                    last_fingerprint = :fingerprint, resolved_at = NULL,
+                    delivered = CASE WHEN resolved_at IS NULL AND last_fingerprint = :fingerprint
+                        AND last_notified_at > :cutoff THEN delivered ELSE '{}'::bigint[] END,
+                    last_notified_at = CASE WHEN resolved_at IS NULL AND last_fingerprint = :fingerprint
+                        AND last_notified_at > :cutoff THEN last_notified_at END
+                WHERE alert_key = :key AND generation = :expected AND (resolved_at IS NOT NULL) = :resolved
+                  AND (resolved_at IS NOT NULL OR last_fingerprint <> :fingerprint
+                       OR lease_until <= :now
+                       OR (lease_until IS NULL AND (last_notified_at IS NULL OR last_notified_at <= :cutoff)))
                 RETURNING alert_key, last_fingerprint, generation, delivered
-                """)
-                .param("key", alert.key()).param("fingerprint", alert.fingerprint())
-                .param("generation", UUID.randomUUID()).param("lease", Timestamp.from(now.plusSeconds(45)))
-                .param("now", Timestamp.from(now)).param("cutoff", Timestamp.from(now.minus(cooldown)))
+                """).param("key", alert.key()).param("fingerprint", alert.fingerprint())
+                .param("expected", observed.generation()).param("resolved", observed.resolved())
+                .param("lease", lease).param("now", Timestamp.from(now))
+                .param("cutoff", Timestamp.from(now.minus(cooldown)))
                 .query(JdbcBotAlertStateStore::map).optional();
     }
 
     @Override
-    public Optional<BotAlertClaim> findActive(String key) {
+    public boolean resolve(BotAlertState previous) {
         return jdbc.sql("""
-                SELECT alert_key, last_fingerprint, generation, delivered FROM telegram_bot_alert_state
-                WHERE alert_key = ? AND resolved_at IS NULL
-                """).param(key).query(JdbcBotAlertStateStore::map).optional();
-    }
-
-    @Override
-    public boolean resolve(BotAlertClaim claim) {
-        return jdbc.sql("""
-                UPDATE telegram_bot_alert_state SET resolved_at = ?, lease_until = NULL, delivered = '{}'
+                UPDATE telegram_bot_alert_state
+                SET generation = gen_random_uuid(), resolved_at = ?, lease_until = NULL, delivered = '{}'
                 WHERE alert_key = ? AND generation = ? AND resolved_at IS NULL
-                """).params(Timestamp.from(clock.instant()), claim.alert().key(), claim.generation()).update() == 1;
+                """).params(Timestamp.from(clock.instant()), previous.alert().key(), previous.generation())
+                .update() == 1;
     }
 
     @Override

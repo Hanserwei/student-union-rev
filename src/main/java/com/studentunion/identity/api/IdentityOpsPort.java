@@ -1,5 +1,6 @@
 package com.studentunion.identity.api;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -40,6 +41,13 @@ public interface IdentityOpsPort {
      * @throws BusinessException 无法识别指定的账号状态
      */
     PageResult<IdentityUserBrief> searchUsers(IdentityUserFilter filter, PageQuery page);
+
+    /**
+     * 依照登录名唯一索引精确定位账号，包含已停用的会员。未命中时返回空，不回退到昵称等候选。
+     * @param username 完整站内登录名，大小写由数据库按登录规则折叠
+     * @return 唯一匹配的账号摘要
+     */
+    Optional<IdentityUserBrief> findByUsername(String username);
 
     /**
      * 按站内账号标识读取角色、分城、绑定状态及治理所需的版本和计数。

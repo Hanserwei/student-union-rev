@@ -14,12 +14,14 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.common.BotCommandChat;
 import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.testsupport.BotConversationStub;
 
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.ADMIN;
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.command;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /** 每个用例独立组装真实处理器和键盘。检索与详情刻意相差一个版本，确保按钮使用详情快照。 */
@@ -36,7 +38,7 @@ final class CatalogCommandFixture {
 
     final BotCommandChat chat = new BotCommandChat();
     final CatalogOpsPort catalog = mock();
-    final BotConversationStore conversations = mock();
+    final BotConversationStore conversations = spy(new BotConversationStub());
     final CatalogCommandHandler handler;
 
     CatalogCommandFixture() {

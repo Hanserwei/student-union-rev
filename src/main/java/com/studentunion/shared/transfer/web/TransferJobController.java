@@ -33,6 +33,13 @@ import com.studentunion.shared.web.PageParameters;
 @RestController
 @RequestMapping("/api/v1/admin/data-transfer/jobs")
 class TransferJobController {
+    private static final String IMPORT_DESCRIPTION = "speech-samples 接受 UTF-8 CSV 或 XLSX，仅支持 writeStrategy，"
+            + "传入其他参数返回 400。"
+            + "每张表首行为 telegramUserId、statDate、messageCount、sampledAt。采样时刻使用 ISO-8601。"
+            + "catalog-bundle 接受 ZIP 或 JSON，仅支持 cityCode、mediaPolicy、"
+            + "autoCreateDictionaries、fallbackDistrictCode 和 dryRun，优先于文件内选项。";
+    private static final String PREVIEW_DESCRIPTION = "仅 catalog-bundle 可用。预检不写入业务数据或媒体";
+
     private final TransferSubmissionService submissions;
     private final TransferJobReader reader;
 
@@ -46,18 +53,17 @@ class TransferJobController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     TransferJobView export(@Valid @RequestBody TransferExportRequest request) { return submissions.export(request); }
 
-    @Operation(operationId = "submitAdminTransferImport", summary = "上传异步导入文件", description = "speech-samples 接受 UTF-8 CSV 或 XLSX。每张表首行为 telegramUserId、statDate、messageCount、sampledAt。采样时刻使用 ISO-8601。"
-            + "catalog-bundle 接受 ZIP 或 JSON，下列清单参数优先于文件内选项。", parameters = {
-                    @Parameter(name = "cityCode", in = ParameterIn.QUERY, schema = @Schema(type = "string")),
-                    @Parameter(name = "mediaPolicy", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = {
-                            "COVER_PUBLIC_REST_MEMBER", "ALL_PUBLIC"})),
-                    @Parameter(name = "autoCreateDictionaries", in = ParameterIn.QUERY, schema = @Schema(type = "boolean")),
-                    @Parameter(name = "fallbackDistrictCode", in = ParameterIn.QUERY, schema = @Schema(type = "string")),
-                    @Parameter(name = "dryRun", in = ParameterIn.QUERY, description = "仅预检，不写入业务数据或媒体", schema = @Schema(type = "boolean"))})
+    @Operation(operationId = "submitAdminTransferImport", summary = "上传异步导入文件", description = IMPORT_DESCRIPTION, parameters = {
+            @Parameter(name = "cityCode", in = ParameterIn.QUERY, schema = @Schema(type = "string")),
+            @Parameter(name = "mediaPolicy", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = {
+                    "COVER_PUBLIC_REST_MEMBER", "ALL_PUBLIC"})),
+            @Parameter(name = "autoCreateDictionaries", in = ParameterIn.QUERY, schema = @Schema(type = "boolean")),
+            @Parameter(name = "fallbackDistrictCode", in = ParameterIn.QUERY, schema = @Schema(type = "string")),
+            @Parameter(name = "dryRun", in = ParameterIn.QUERY, description = PREVIEW_DESCRIPTION, schema = @Schema(type = "boolean"))})
     @PostMapping(value = "/imports/{dataset}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     TransferJobView upload(@PathVariable String dataset, @RequestPart MultipartFile file,
-            @RequestParam(required = false) @Nullable ImportWriteStrategy writeStrategy,
+            @Parameter(description = "仅 speech-samples 可用") @RequestParam(required = false) @Nullable ImportWriteStrategy writeStrategy,
             @Parameter(hidden = true) @RequestParam Map<String, String> parameters) throws IOException {
         return submissions.upload(dataset, file, writeStrategy, parameters);
     }

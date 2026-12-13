@@ -18,6 +18,7 @@ import com.studentunion.telegrambot.client.TelegramApiException;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotAlert;
 import com.studentunion.telegrambot.state.BotAlertClaim;
+import com.studentunion.telegrambot.state.BotAlertState;
 import com.studentunion.telegrambot.state.BotAlertStateStore;
 
 /** 定时巡检与业务通知独立启用。冷却和恢复由共享状态端口原子裁决，避免多实例各发一轮。 */
@@ -66,18 +67,19 @@ class OpsHealthAlertScheduler {
         }
     }
 
-    /** 先读取未恢复指纹，只确认本轮开始时的故障，避免抹去其他实例刚发现的新异常。 */
+    /** 采样前固定代次，未能领取时丢弃本次样本。下一轮重新读取状态和所有指标。 */
     private void inspect() {
-        Optional<BotAlertClaim> previous = alerts.findActive(ALERT_KEY);
+        Optional<BotAlertState> previous = alerts.snapshot(ALERT_KEY);
         OpsHealthSnapshot snapshot = reader.read();
         if (snapshot.healthy()) {
-            if (previous.isPresent() && alerts.resolve(previous.orElseThrow())) {
+            if (previous.filter(state -> !state.resolved()).filter(alerts::resolve).isPresent()) {
                 log.info("Telegram 运维巡检已全部恢复正常");
             }
             return;
         }
 
-        alerts.claim(new BotAlert(ALERT_KEY, snapshot.fingerprint())).ifPresent(claim -> notify(claim, snapshot));
+        alerts.claim(new BotAlert(ALERT_KEY, snapshot.fingerprint()), previous)
+                .ifPresent(claim -> notify(claim, snapshot));
     }
 
     /** 短租约只协调发送权，空名单和失败均保留可补投资格。每位管理员成功后立即独立记账。 */

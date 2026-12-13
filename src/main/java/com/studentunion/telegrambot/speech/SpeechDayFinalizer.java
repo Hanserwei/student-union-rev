@@ -8,15 +8,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.incentive.api.SpeechCounterSample;
 import com.studentunion.incentive.api.SpeechDaySource;
 import com.studentunion.incentive.api.SpeechIntake;
-import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.telegrambot.state.BotSpeechCounter;
 import com.studentunion.telegrambot.state.BotSpeechCounterStore;
 
 /** 持久计数的收尾不随接收开关停用，关停或重启前的未同步日期仍可完成结算。 */
 @Component
 class SpeechDayFinalizer implements SpeechDaySource {
+    private static final int PAGE_SIZE = 500;
+
     private final SpeechIntake intake;
     private final BotSpeechCounterStore counters;
 
@@ -37,22 +39,19 @@ class SpeechDayFinalizer implements SpeechDaySource {
             long after = 0;
             List<BotSpeechCounter> page;
             do {
-                page = counters.pendingDay(day, after, 500);
-                for (BotSpeechCounter snapshot : page) {
-                    apply(intake, counters, snapshot);
-                    after = snapshot.telegramUserId();
+                page = counters.settlementPage(day, after, PAGE_SIZE);
+                if (page.isEmpty()) {
+                    break;
                 }
-            } while (page.size() == 500);
+                List<SpeechCounterSample> samples = page.stream()
+                        .map(row -> new SpeechCounterSample(row.telegramUserId(), row.messageCount(),
+                                row.lastMessageAt()))
+                        .toList();
+                Set<Long> accepted = intake.syncSettlementPage(day, samples);
+                counters.markFinalCounts(day, accepted);
+                after = page.getLast().telegramUserId();
+            } while (page.size() == PAGE_SIZE);
         }
         counters.finishDay(day);
-    }
-
-    /** 未绑定和跨来源旧采样留到最终结算复核，归档时不伪造确认数。 */
-    static void apply(SpeechIntake intake, BotSpeechCounterStore counters, BotSpeechCounter snapshot) {
-        SpeechSyncResult result = intake.syncSpeechSample(snapshot.telegramUserId(), snapshot.statDate(),
-                snapshot.messageCount(), snapshot.lastMessageAt());
-        if (result == SpeechSyncResult.APPLIED || result == SpeechSyncResult.COVERED) {
-            counters.markSynced(snapshot);
-        }
     }
 }

@@ -3,6 +3,9 @@ package com.studentunion.incentive.application.ranking;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -10,9 +13,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.identity.TelegramMemberLookup;
+import com.studentunion.incentive.api.SpeechCounterSample;
 import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.incentive.domain.SpeechObservation;
+import com.studentunion.incentive.infrastructure.ranking.SpeechCounterWriter;
 import com.studentunion.incentive.infrastructure.ranking.SpeechRankingStore;
 import com.studentunion.shared.error.ConflictException;
 
@@ -20,11 +25,14 @@ import com.studentunion.shared.error.ConflictException;
 @Service
 class SpeechIntakeService implements SpeechIntake {
     private final SpeechRankingStore store;
+    private final SpeechCounterWriter counters;
     private final TelegramMemberLookup members;
     private final Clock clock;
 
-    SpeechIntakeService(SpeechRankingStore store, TelegramMemberLookup members, Clock clock) {
+    SpeechIntakeService(SpeechRankingStore store, SpeechCounterWriter counters,
+            TelegramMemberLookup members, Clock clock) {
         this.store = store;
+        this.counters = counters;
         this.members = members;
         this.clock = clock;
     }
@@ -48,7 +56,28 @@ class SpeechIntakeService implements SpeechIntake {
         if (store.isClosed(statDate)) {
             return SpeechSyncResult.CLOSED;
         }
+        counters.lockSource(statDate, telegramUserId);
         UUID user = members.activeMemberId(telegramUserId).orElse(null);
-        return user == null ? SpeechSyncResult.UNBOUND : store.syncCounter(user, telegramUserId, observation);
+        return counters.sync(user, telegramUserId, observation);
+    }
+
+    /** 以整页为单位复核绑定。公开端口自身也核对日期锁和关账状态，防止收尾逻辑改写历史。 */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Set<Long> syncSettlementPage(LocalDate date, List<SpeechCounterSample> samples) {
+        if (samples.isEmpty()) {
+            return Set.of();
+        }
+        store.lockDay(date);
+        if (store.isClosed(date)) {
+            return Set.of();
+        }
+        Instant now = clock.instant();
+        for (SpeechCounterSample sample : samples) {
+            new SpeechObservation(date, sample.messageCount(), sample.sampledAt()).validate(now);
+        }
+        Map<Long, UUID> owners = members.lockActiveMemberIds(
+                samples.stream().map(SpeechCounterSample::telegramUserId).toList());
+        return counters.reconcile(date, samples, owners);
     }
 }

@@ -88,11 +88,14 @@ public final class TelegramUpdateDispatcher {
             conversations.clear(operator);
         } else if (CANCEL.equals(name)) {
             conversations.clear(operator);
-            return "已取消当前对话。";
+            return "已取消当前对话。已提交的操作不会撤销。";
         }
         Optional<BotConversation> active = "start".equals(name) ? Optional.empty() : conversations.findActive(operator);
         if (active.isPresent()) {
             BotConversation conversation = active.orElseThrow();
+            if (BotConfirmation.STEP.equals(conversation.stepType())) {
+                return "请点击本次确认按钮，或发送 /cancel 取消。";
+            }
             BotCommandHandler handler = steps.get(conversation.stepType());
             if (handler == null) {
                 conversations.clear(operator);

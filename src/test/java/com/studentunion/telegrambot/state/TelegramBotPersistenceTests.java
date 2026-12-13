@@ -8,9 +8,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -191,7 +193,12 @@ class TelegramBotPersistenceTests {
     @DisplayName("多个巡检实例同时观察到同一故障时只有一次告警资格")
     void claimsIncidentOnce() throws Exception {
         var alert = new BotAlert("concurrent", "failure");
-        Callable<Boolean> claim = () -> alerts.claim(alert).isPresent();
+        var bothObserved = new CyclicBarrier(2);
+        Callable<Boolean> claim = () -> {
+            Optional<BotAlertState> previous = alerts.snapshot(alert.key());
+            bothObserved.await(5, TimeUnit.SECONDS);
+            return alerts.claim(alert, previous).isPresent();
+        };
 
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<Boolean>> results = pool.invokeAll(List.of(claim, claim));
@@ -207,22 +214,25 @@ class TelegramBotPersistenceTests {
         var first = new BotAlert("queue", "slow");
         var changed = new BotAlert("queue", "stopped");
 
-        BotAlertClaim original = alerts.claim(first).orElseThrow();
+        BotAlertClaim original = alerts.claim(first, alerts.snapshot(first.key())).orElseThrow();
         alerts.delivered(original, 901);
         alerts.complete(original, Duration.ZERO);
-        assertThat(alerts.claim(first)).isEmpty();
+        assertThat(alerts.claim(first, alerts.snapshot(first.key()))).isEmpty();
         when(clock.instant()).thenReturn(MIDNIGHT.plusSeconds(1800));
-        assertThat(alerts.claim(first)).isPresent();
-        BotAlertClaim next = alerts.claim(changed).orElseThrow();
-        assertThat(alerts.resolve(original)).isFalse();
-        assertThat(alerts.findActive(first.key())).contains(next);
-        assertThat(alerts.resolve(next)).isTrue();
-        assertThat(alerts.findActive(changed.key())).isEmpty();
-        assertThat(alerts.resolve(next)).isFalse();
+        assertThat(alerts.claim(first, alerts.snapshot(first.key()))).isPresent();
+        BotAlertClaim next = alerts.claim(changed, alerts.snapshot(changed.key())).orElseThrow();
+        assertThat(alerts.resolve(new BotAlertState(first, original.generation(), false))).isFalse();
+        var observed = new BotAlertState(changed, next.generation(), false);
+        assertThat(alerts.snapshot(first.key())).contains(observed);
+        assertThat(alerts.resolve(observed)).isTrue();
+        BotAlertState recovered = alerts.snapshot(changed.key()).orElseThrow();
+        assertThat(recovered.resolved()).isTrue();
+        assertThat(recovered.generation()).isNotEqualTo(observed.generation());
+        assertThat(alerts.resolve(observed)).isFalse();
 
-        BotAlertClaim recurrence = alerts.claim(changed).orElseThrow();
-        assertThat(alerts.resolve(next)).isFalse();
-        assertThat(alerts.findActive(changed.key())).contains(recurrence);
+        BotAlertClaim recurrence = alerts.claim(changed, alerts.snapshot(changed.key())).orElseThrow();
+        assertThat(alerts.resolve(observed)).isFalse();
+        assertThat(alerts.snapshot(changed.key())).contains(new BotAlertState(changed, recurrence.generation(), false));
     }
 
     @Test

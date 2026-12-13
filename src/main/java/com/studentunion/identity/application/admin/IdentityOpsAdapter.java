@@ -2,6 +2,7 @@ package com.studentunion.identity.application.admin;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -73,6 +74,12 @@ class IdentityOpsAdapter implements IdentityOpsPort {
                 filter.role(), null, null, page);
         List<IdentityUserBrief> items = users.items().stream().map(IdentityOpsAdapter::brief).toList();
         return new PageResult<>(items, users.query(), users.totalElements());
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Optional<IdentityUserBrief> findByUsername(String username) {
+        return reader.findByUsername(username).map(IdentityOpsAdapter::brief);
     }
 
     /** Telegram 摘要只保留绑定状态及核验时间，避免外部标识和联系方式进入交互消息。 */

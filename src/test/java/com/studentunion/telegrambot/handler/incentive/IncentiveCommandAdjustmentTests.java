@@ -1,6 +1,6 @@
 package com.studentunion.telegrambot.handler.incentive;
 
-import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -13,11 +13,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
-import com.studentunion.identity.api.IdentityUserFilter;
 import com.studentunion.incentive.api.AccountAdjustmentCommand;
 import com.studentunion.incentive.api.ManualAdjustmentSnapshot;
-import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.handler.BotCommandContext;
@@ -29,7 +26,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -47,9 +43,7 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
     })
     @DisplayName("回复理由仅签发确认卡片，点击后按卡片上的账本、方向、金额和理由记账")
     void confirmsAdjustment(String input, String kind, String direction, String ledger, String signedAmount) {
-        PageQuery page = PageQuery.of(0, PageQuery.MAX_SIZE);
-        when(identity.searchUsers(new IdentityUserFilter("autumn", null, null), page))
-                .thenReturn(new PageResult<>(List.of(brief(MEMBER, "autumn")), page, 1));
+        when(identity.findByUsername("autumn")).thenReturn(Optional.of(brief(MEMBER, "autumn")));
         handler.handleCommand(command("adjust", "autumn " + input + " 25"));
         verifyNoInteractions(incentives);
         assertThat(buttons()).extracting(button -> button.text()).containsExactly("← 返回首页");
@@ -59,7 +53,7 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
         handler.handleConversation(inputStep);
 
         verifyNoInteractions(incentives);
-        verify(conversations).clear(ADMIN);
+        verify(conversations, never()).clear(ADMIN);
         BotCallbackAction action = action("确认执行");
         assertThat(handler.callbackActions()).contains(action.actionType());
         assertThat(action.idempotencyKey()).isNotBlank().hasSizeLessThanOrEqualTo(80);
@@ -79,27 +73,30 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
     }
 
     @Test
-    @DisplayName("直接重放已认领的同一确认动作仍使用回调表内的原键")
+    @DisplayName("直接重放已认领的同一确认动作时，步骤已结束且不再记账")
     void retriesWithStoredKey() {
         BotCallbackAction action = confirm();
         var receipt = new ManualAdjustmentSnapshot(UUID.randomUUID(), MEMBER, "POINTS", "CREDIT", 25, 0, 25);
         when(incentives.adjustAccount(eq(MEMBER), any(), eq(ADMIN.actor()))).thenReturn(receipt);
 
         handler.handleCallback(click(action));
-        handler.handleCallback(click(action));
 
+        assertThatThrownBy(() -> handler.handleCallback(click(action))).isInstanceOf(ConflictException.class);
         ArgumentCaptor<AccountAdjustmentCommand> sent = ArgumentCaptor.forClass(AccountAdjustmentCommand.class);
-        verify(incentives, times(2)).adjustAccount(eq(MEMBER), sent.capture(), eq(ADMIN.actor()));
-        assertThat(sent.getAllValues()).extracting(AccountAdjustmentCommand::idempotencyKey)
-                .containsExactly(action.idempotencyKey(), action.idempotencyKey()).doesNotContainNull();
+        verify(incentives).adjustAccount(eq(MEMBER), sent.capture(), eq(ADMIN.actor()));
+        assertThat(sent.getValue().idempotencyKey()).isEqualTo(action.idempotencyKey());
     }
 
     @Test
     @DisplayName("重复投递同一理由步骤复用签发键，相同参数的新命令独立记账")
     void bindsKeyToOriginalMessage() {
-        BotCallbackAction first = confirm();
-        handler.handleConversation(reply(REASON));
+        start();
+        BotConversationContext original = reply(REASON);
+        handler.handleConversation(original);
+        BotCallbackAction first = action("确认执行");
+        handler.handleConversation(original);
         BotCallbackAction retried = action("确认执行");
+        conversations.clear(ADMIN);
 
         String input = MEMBER + " points + 25";
         handler.handleCommand(new BotCommandContext(ADMIN, message(40, "/adjust " + input), "adjust", input));

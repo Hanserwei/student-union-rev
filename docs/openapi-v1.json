@@ -19268,7 +19268,7 @@
     },
     "/api/v1/admin/data-transfer/jobs/imports/{dataset}": {
       "post": {
-        "description": "speech-samples 接受 UTF-8 CSV 或 XLSX。每张表首行为 telegramUserId、statDate、messageCount、sampledAt。采样时刻使用 ISO-8601。catalog-bundle 接受 ZIP 或 JSON，下列清单参数优先于文件内选项。",
+        "description": "speech-samples 接受 UTF-8 CSV 或 XLSX，仅支持 writeStrategy，传入其他参数返回 400。每张表首行为 telegramUserId、statDate、messageCount、sampledAt。采样时刻使用 ISO-8601。catalog-bundle 接受 ZIP 或 JSON，仅支持 cityCode、mediaPolicy、autoCreateDictionaries、fallbackDistrictCode 和 dryRun，优先于文件内选项。",
         "operationId": "submitAdminTransferImport",
         "parameters": [
           {
@@ -19304,7 +19304,7 @@
             }
           },
           {
-            "description": "仅预检，不写入业务数据或媒体",
+            "description": "仅 catalog-bundle 可用。预检不写入业务数据或媒体",
             "in": "query",
             "name": "dryRun",
             "schema": {
@@ -19320,6 +19320,7 @@
             }
           },
           {
+            "description": "仅 speech-samples 可用",
             "in": "query",
             "name": "writeStrategy",
             "required": false,

@@ -29,11 +29,13 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
+import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCommitActions;
+import com.studentunion.telegrambot.state.BotConversationStore;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 档案选择与状态变更。模糊搜索只供浏览，写入须锁定所属城市、稳定标识与操作者看到的版本。 */
@@ -162,10 +164,12 @@ final class ListingCommandService {
     }
 
     /** 确认卡固定最初查阅的城市、档案和版本，不能在收到理由后重读版本覆盖并发修改。 */
-    TelegramText confirmUnpublish(TelegramOperator operator, ListingTarget target, long version, String reason) {
+    TelegramText confirmUnpublish(TelegramOperator operator, ListingTarget target, long version, String reason,
+            BotConversationStore conversations) {
         var action = new BotCallbackAction(CONFIRM_UNPUBLISH, target.payload().put("reason", reason), version, null);
         String summary = "确认下架档案 " + target.label() + "（版本 " + version + "）\n原因已收录。确认后将停止公开。";
-        return CatalogReplies.withButton(summary, replies.button(operator, "确认下架", action));
+        BotCallbackAction confirmation = BotConfirmation.prepare(conversations, operator, action);
+        return CatalogReplies.withButton(summary + "发送 /cancel 可取消。", replies.button(operator, "确认下架", confirmation));
     }
 
     TelegramText unpublish(TelegramOperator operator, ListingTarget target, long version, String reason) {

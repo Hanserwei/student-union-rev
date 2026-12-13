@@ -128,6 +128,7 @@ final class IdentityCommandHandler implements BotCommandHandler {
                 chat.requestReason(operator, context.message(), new BotConversation(REASON, data), request.summary());
             }
             case CONFIRM -> {
+                chat.claimConfirmation(context);
                 GovernanceRequest request = GovernanceRequest.from(action, operator);
                 String reason = MemberAdminChat.reason(action.payload().path("reason").stringValue(null));
                 execute(context, request, reason);

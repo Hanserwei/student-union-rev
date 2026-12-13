@@ -1,7 +1,6 @@
 package com.studentunion.telegrambot.handler.ops;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -14,6 +13,7 @@ import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
+import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
@@ -54,7 +54,7 @@ final class OpsReasonStep {
     }
 
     /**
-     * 原子认领后先结束对话，业务冲突或发送回执失败都不能把下一条消息当作再次执行的理由。
+     * 原子认领输入令牌。有效回复继续推进到待确认，令牌失效时只能重新发起。
      * @throws ConflictException 已有其他回复认领本次操作或令牌过期
      */
     BotCallbackAction claim(TelegramOperator operator, BotConversation conversation) {
@@ -63,9 +63,15 @@ final class OpsReasonStep {
         if (conversations.findActive(operator).filter(conversation::equals).isEmpty()) {
             throw new ConflictException("本次运维对话已结束");
         }
-        Optional<BotCallbackAction> action = callbacks.consume(operator, token);
-        conversations.clear(operator);
-        return action.orElseThrow(() -> new ConflictException("运维请求已处理或过期"));
+        return callbacks.consume(operator, token).orElseThrow(() -> {
+            conversations.clear(operator);
+            return new ConflictException("运维请求已处理或过期");
+        });
+    }
+
+    /** 独立提交的运维批次同样须在私聊事务提交前核对本轮授权。 */
+    void claimConfirmation(BotCallbackContext context) {
+        BotConfirmation.claim(conversations, context);
     }
 
     /** 按钮只暴露随机令牌，目标和理由均取自本次已认领的回复。 */
@@ -74,9 +80,12 @@ final class OpsReasonStep {
         ObjectNode data = JsonNodeFactory.instance.objectNode()
                 .put("operation", action.actionType()).put("reason", reason);
         data.set("target", action.payload());
-        String token = callbacks.issue(operator, new BotCallbackAction(CONFIRM, data, null, null));
+        BotCallbackAction pending = BotConfirmation.prepare(conversations, operator,
+                new BotCallbackAction(CONFIRM, data, null, null));
+        String token = callbacks.issue(operator, pending);
         var button = new InlineKeyboardButton("确认执行", token, null);
         var keyboard = new InlineKeyboardMarkup(List.of(List.of(button)));
-        presenter.show(operator, context.panel(), new TelegramText(impact + "\n原因已收录，确认后执行。", null, keyboard));
+        presenter.show(operator, context.panel(),
+                new TelegramText(impact + "\n原因已收录，确认后执行。发送 /cancel 可取消。", null, keyboard));
     }
 }

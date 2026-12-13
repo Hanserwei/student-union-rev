@@ -2,6 +2,7 @@ package com.studentunion.shared.transfer;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.servlet.http.Cookie;
@@ -12,6 +13,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -50,9 +52,14 @@ abstract class TransferHttpFixture extends AdminWriteHttp {
     }
 
     ResultActions upload(MockMultipartFile file, String strategy) throws Exception {
+        return upload(file, Map.of("writeStrategy", strategy));
+    }
+
+    ResultActions upload(MockMultipartFile file, Map<String, String> options) throws Exception {
         Cookie token = CsrfTestTokens.issue(mvc, "/api/v1/public/ping");
-        return mvc.perform(multipart(JOBS + "/imports/speech-samples").file(file).param("writeStrategy", strategy)
-                .cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue()));
+        MockMultipartHttpServletRequestBuilder request = multipart(JOBS + "/imports/speech-samples").file(file);
+        options.forEach(request::param);
+        return mvc.perform(request.cookie(token).header(CsrfTestTokens.HEADER_NAME, token.getValue()));
     }
 
     JsonNode finished(UUID id) throws Exception {

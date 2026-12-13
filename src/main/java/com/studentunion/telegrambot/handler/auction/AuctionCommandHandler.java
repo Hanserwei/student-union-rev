@@ -25,6 +25,7 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
+import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
@@ -98,6 +99,7 @@ final class AuctionCommandHandler implements BotCommandHandler {
                     cards.detail(operator, target(payload)));
             case AuctionCards.PREPARE -> prepare(context);
             case AuctionCards.CONFIRM -> {
+                BotConfirmation.claim(conversations, context);
                 presenter.refreshOnConflict(context, cards.refresh(target(payload)));
                 try {
                     var receipt = new TelegramText(execute(operator, action), null, null);
@@ -123,13 +125,13 @@ final class AuctionCommandHandler implements BotCommandHandler {
             return;
         }
 
-        conversations.clear(operator);
         UUID id = target(payload);
         try {
             AuctionDetailSnapshot detail = checkedDetail(id, payload.path("expectedVersion").longValue(-1));
             presenter.show(operator, context.panel(),
-                    cards.confirmation(operator, detail, operation, reason.strip()));
+                    cards.confirmation(operator, detail, operation, reason.strip(), conversations));
         } catch (ConflictException conflict) {
+            conversations.clear(operator);
             presenter.show(operator, context.panel(), cards.conflict(operator, id));
         }
     }

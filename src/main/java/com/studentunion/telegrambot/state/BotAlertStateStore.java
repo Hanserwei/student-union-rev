@@ -5,14 +5,19 @@ import java.util.Optional;
 
 /** 跨实例协调相同健康告警的通知与恢复。 */
 public interface BotAlertStateStore {
-    /** 首次、指纹改变、复发、冷却到期或需要补投时领取独占租约。 */
-    Optional<BotAlertClaim> claim(BotAlert alert);
+    /** 采样前读取最近代次，已恢复也须保留。仅从未出现的监控项返回空。 */
+    Optional<BotAlertState> snapshot(String key);
 
-    /** 按稳定的监控项标识读取当前未恢复的指纹，供健康检查重启后确认恢复。 */
-    Optional<BotAlertClaim> findActive(String key);
+    /**
+     * 仅在采样前读取的代次仍然有效且满足通知条件时领取租约。
+     * @param alert 本轮采样得到的异常
+     * @param previous 采样开始前的状态，首次出现时为空
+     * @return 认领成功时返回新代次。竞争失败或仍在冷却时放弃样本，等待下一轮重新采样
+     */
+    Optional<BotAlertClaim> claim(BotAlert alert, Optional<BotAlertState> previous);
 
-    /** 将尚未恢复的同一指纹标记为已恢复，仅实际发生转换时返回 true。 */
-    boolean resolve(BotAlertClaim claim);
+    /** 仅可恢复读取时仍活跃的代次，成功时推进版本并返回 true。 */
+    boolean resolve(BotAlertState previous);
 
     /** 只续期当前代次，防止慢速发送期间丢失租约。 */
     boolean renew(BotAlertClaim claim);

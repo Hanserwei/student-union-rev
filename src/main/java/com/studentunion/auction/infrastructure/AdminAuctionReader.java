@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.studentunion.auction.api.AuctionBrief;
 import com.studentunion.auction.application.admin.view.AdminAuctionBid;
 import com.studentunion.auction.application.admin.view.AdminAuctionDetail;
 import com.studentunion.auction.application.admin.view.AdminAuctionHold;
@@ -87,6 +88,24 @@ public class AdminAuctionReader {
                 id, title, status, starts_at, scheduled_ends_at, effective_ends_at,
                 highest_bid_amount, bid_count, version, created_at
                 """, page, (rs, row) -> summary(rs));
+    }
+
+    /**
+     * 运营列表与私聊写入可能共用已提交读事务。场次、总数和每人唯一的历史持仓数须来自同一快照。
+     * @return 按创建时刻与标识倒序的场次，包含已退款和已核销的参与者
+     */
+    public PageResult<AuctionBrief> briefs(@Nullable AuctionStatus status, PageQuery page) {
+        String from = "FROM auction_session a WHERE (CAST(:status AS text) IS NULL OR a.status = :status)";
+        JdbcListQuery query = new JdbcListQuery(from, "a.created_at DESC, a.id DESC",
+                sql -> jdbc.sql(sql).param("status", status == null ? null : status.name()));
+        return query.readSnapshotPage("""
+                a.id, a.title, a.status, a.version, a.highest_bid_amount, a.bid_count, a.starts_at, a.effective_ends_at,
+                (SELECT count(*) FROM auction_participant_hold h WHERE h.auction_id = a.id) AS bidders
+                """, page, (rs, row) -> new AuctionBrief(
+                rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("status"),
+                rs.getLong("version"), rs.getObject("highest_bid_amount", Long.class), rs.getInt("bid_count"),
+                rs.getLong("bidders"), rs.getTimestamp("starts_at").toInstant(),
+                rs.getTimestamp("effective_ends_at").toInstant()));
     }
 
     /** 返回配置、实际终态和各类持仓汇总，已取消的场次没有中标资格。 */
@@ -191,23 +210,6 @@ public class AdminAuctionReader {
                 .single()) {
             throw new ResourceNotFoundException("找不到拍卖场次");
         }
-    }
-
-    /** 同一场次每人仅一个持仓，关闭后仍保留。只聚合当前页，避免逐场查询和依赖审计结构。 */
-    public Map<UUID, Long> bidderCounts(List<UUID> ids) {
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        return jdbc.sql("""
-                SELECT auction_id, count(*) AS bidders FROM auction_participant_hold
-                WHERE auction_id IN (:ids) GROUP BY auction_id
-                """).param("ids", ids).query(rs -> {
-            Map<UUID, Long> result = new HashMap<>();
-            while (rs.next()) {
-                result.put(rs.getObject("auction_id", UUID.class), rs.getLong("bidders"));
-            }
-            return result;
-        });
     }
 
     private static AdminAuctionSummary summary(ResultSet rs) throws SQLException {

@@ -10,6 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.studentunion.incentive.api.SpeechIntake;
+import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotSpeechCounter;
 import com.studentunion.telegrambot.state.BotSpeechCounterStore;
@@ -60,7 +61,11 @@ class SpeechSyncScheduler {
     /** 单条业务事务成功后只确认读到的计数，保留同步期间新增的发言供下轮采样。 */
     private void syncOne(BotSpeechCounter snapshot) {
         try {
-            SpeechDayFinalizer.apply(incentives, counters, snapshot);
+            SpeechSyncResult result = incentives.syncSpeechSample(snapshot.telegramUserId(), snapshot.statDate(),
+                    snapshot.messageCount(), snapshot.lastMessageAt());
+            if (result == SpeechSyncResult.APPLIED || result == SpeechSyncResult.COVERED) {
+                counters.markSynced(snapshot);
+            }
         } catch (RuntimeException failure) {
             log.warn("Telegram 发言快照同步失败，保留至下轮重试，统计日 {}，异常类型 {}",
                     snapshot.statDate(), failure.getClass().getSimpleName());

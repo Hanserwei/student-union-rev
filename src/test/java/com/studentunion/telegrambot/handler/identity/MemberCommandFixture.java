@@ -33,6 +33,7 @@ import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.testsupport.BotConversationStub;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
@@ -41,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,7 +57,7 @@ public abstract class MemberCommandFixture {
     protected final IdentityOpsPort identity = mock();
     protected final IncentiveOpsPort incentives = mock();
     protected final TelegramApiClient api = mock();
-    protected final BotConversationStore conversations = mock();
+    protected final BotConversationStore conversations = spy(new BotConversationStub());
     protected final BotCallbackStore callbacks = mock();
     protected final MemberAdminChat chat = new MemberAdminChat(textCards(api, callbacks), conversations);
     protected final ConsoleLinkBuilder links = new ConsoleLinkBuilder(properties(

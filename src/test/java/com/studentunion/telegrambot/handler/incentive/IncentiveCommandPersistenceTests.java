@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +24,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -31,15 +34,12 @@ import com.studentunion.identity.TelegramOperatorLookup;
 import com.studentunion.identity.UserProfileLookup;
 import com.studentunion.identity.api.IdentityOpsPort;
 import com.studentunion.identity.api.IdentityUserBrief;
-import com.studentunion.identity.api.IdentityUserFilter;
 import com.studentunion.incentive.api.AccountAdjustmentCommand;
 import com.studentunion.incentive.api.IncentiveAccountSnapshot;
 import com.studentunion.incentive.api.IncentiveOpsPort;
 import com.studentunion.incentive.api.ManualAdjustmentSnapshot;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
-import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramCallbackQuery;
 import com.studentunion.telegrambot.client.TelegramChat;
@@ -54,6 +54,7 @@ import com.studentunion.telegrambot.state.BotCallbackStore;
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -80,6 +81,8 @@ class IncentiveCommandPersistenceTests {
     TelegramUpdateDispatcher dispatcher;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    TransactionTemplate transactions;
     @Autowired
     IncentiveOpsPort incentives;
     @Autowired
@@ -144,6 +147,69 @@ class IncentiveCommandPersistenceTests {
     }
 
     @Test
+    @DisplayName("取消后对同一会员同金额重开，旧确认不能记账或清除新的确认")
+    void cancelledCardCannotConsumeReplacement() {
+        stubAdminAndMember();
+        String old = prepare(50);
+        dispatcher.dispatch(message(52, "/cancel"));
+        String replacement = prepare(53);
+
+        dispatcher.dispatch(click(55, old));
+
+        assertThat(entries()).isZero();
+        assertThat(audits()).isZero();
+        dispatcher.dispatch(click(56, replacement));
+        assertThat(entries()).isOne();
+        assertThat(audits()).isOne();
+    }
+
+    @Test
+    @DisplayName("按钮有效期长于对话时，步骤到期也会阻止确认")
+    void expiredConfirmation() {
+        stubAdminAndMember();
+        String data = prepare(60);
+        jdbc.sql("""
+                UPDATE telegram_bot_conversation
+                SET updated_at = now() - INTERVAL '1 hour', expires_at = now() - INTERVAL '1 minute'
+                WHERE telegram_user_id = ?
+                """).param(SENDER.id()).update();
+
+        dispatcher.dispatch(click(62, data));
+
+        assertThat(entries()).isZero();
+        assertThat(audits()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("取消和确认同时等待私聊锁，先取得锁的更新决定唯一业务结果")
+    void concurrentCancelAndConfirm(boolean cancelFirst) throws Exception {
+        stubAdminAndMember();
+        int start = cancelFirst ? 70 : 80;
+        String data = prepare(start);
+        TelegramUpdate cancel = message(start + 2, "/cancel");
+        TelegramUpdate confirm = click(start + 3, data);
+
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<?>> waiting = transactions.execute(_ -> {
+                jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('telegram-dialog:' || CAST(? AS text), 0))")
+                        .param(SENDER.id()).query((rs, row) -> true).single();
+                Future<?> first = pool.submit(() -> dispatcher.dispatch(cancelFirst ? cancel : confirm));
+                awaitDialogQueue(1);
+                Future<?> second = pool.submit(() -> dispatcher.dispatch(cancelFirst ? confirm : cancel));
+                awaitDialogQueue(2);
+                return List.of(first, second);
+            });
+            for (Future<?> update : waiting) {
+                update.get(10, TimeUnit.SECONDS);
+            }
+        }
+
+        assertThat(entries()).isEqualTo(cancelFirst ? 0 : 1);
+        assertThat(audits()).isEqualTo(cancelFirst ? 0 : 1);
+    }
+
+    @Test
     @DisplayName("提示仍在发送时取消对话，旧调用返回后不能恢复步骤")
     void cancelsDuringPrompt() throws Exception {
         stubAdminAndMember();
@@ -175,15 +241,27 @@ class IncentiveCommandPersistenceTests {
         when(operators.findActiveOperator(SENDER.id())).thenReturn(Optional.of(admin));
         when(profiles.accountExists(memberId)).thenReturn(true);
         var member = new IdentityUserBrief(memberId, "autumn", "小秋", "ACTIVE", Set.of(ActorRole.MEMBER), true, 1);
-        var filter = new IdentityUserFilter(member.username(), null, null);
-        when(identity.searchUsers(eq(filter), any(PageQuery.class)))
-                .thenAnswer(invocation -> new PageResult<>(List.of(member), invocation.getArgument(1), 1));
+        when(identity.findByUsername(member.username())).thenReturn(Optional.of(member));
         return admin;
+    }
+
+    /** 等待两个独立事务按指定次序入队，再释放测试线程持有的同一把私聊锁。 */
+    private void awaitDialogQueue(int count) {
+        await().pollInSameThread().until(() -> jdbc.sql("""
+                SELECT count(*) FROM pg_locks
+                WHERE locktype = 'advisory' AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+                """).query(Integer.class).single() == count);
+    }
+
+    private String prepare(int start) {
+        dispatcher.dispatch(message(start, "/adjust autumn points + 25"));
+        dispatcher.dispatch(message(start + 1, REASON));
+        return confirmationData();
     }
 
     private String confirmationData() {
         ArgumentCaptor<TelegramText> content = ArgumentCaptor.forClass(TelegramText.class);
-        verify(api, org.mockito.Mockito.times(2)).sendMessage(eq(SENDER.id()), content.capture());
+        verify(api, org.mockito.Mockito.atLeast(2)).sendMessage(eq(SENDER.id()), content.capture());
         String data = Objects.requireNonNull(content.getValue().replyMarkup())
                 .inlineKeyboard().getFirst().getFirst().callbackData();
         return Objects.requireNonNull(data);
@@ -196,6 +274,11 @@ class IncentiveCommandPersistenceTests {
     private static TelegramUpdate click(long id, String data) {
         var original = new TelegramMessage(12, PRIVATE, new TelegramUser(71, true, null), 100, "确认");
         return new TelegramUpdate(id, null, new TelegramCallbackQuery("q" + id, SENDER, original, data));
+    }
+
+    private int audits() {
+        return jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE target_id = ?")
+                .param(memberId.toString()).query(Integer.class).single();
     }
 
     private int entries() {

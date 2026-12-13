@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -55,6 +56,10 @@ class TransferSubmissionService {
     TransferJobView upload(String dataset, MultipartFile file, @Nullable ImportWriteStrategy strategy,
             Map<String, String> parameters) throws IOException {
         ImportDataset handler = datasets.importer(dataset);
+        // 表格没有预检模式。必须在工作卷接收文件前拒绝所有不适用的参数，避免误发正式任务。
+        if (!(handler instanceof FileImportHandler) && !Set.of("writeStrategy").containsAll(parameters.keySet())) {
+            throw new BusinessException("表格导入仅支持 writeStrategy 参数，不支持预检或资料包选项");
+        }
         if (file.isEmpty())
             throw new BusinessException("导入文件不能为空");
         String name = Objects.toString(file.getOriginalFilename(), "").toLowerCase(Locale.ROOT);

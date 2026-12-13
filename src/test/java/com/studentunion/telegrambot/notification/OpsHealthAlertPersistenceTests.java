@@ -7,19 +7,28 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.support.NoOpTaskScheduler;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -32,10 +41,15 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.security.BotSecurityContextRunner;
+import com.studentunion.telegrambot.state.BotAlertState;
+import com.studentunion.telegrambot.state.BotAlertStateStore;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,6 +75,16 @@ class OpsHealthAlertPersistenceTests {
 
     @Autowired
     OpsHealthAlertScheduler scheduler;
+    @Autowired
+    BotAlertStateStore alerts;
+    @Autowired
+    OpsHealthReader reader;
+    @Autowired
+    BotNotificationSender sender;
+    @Autowired
+    TransactionTemplate transactions;
+    @Autowired
+    JdbcClient jdbc;
     @MockitoBean
     Clock clock;
     @MockitoBean
@@ -109,10 +133,6 @@ class OpsHealthAlertPersistenceTests {
         verify(api, times(3)).sendMessage(eq(ADMIN), any(TelegramText.class));
     }
 
-    private static IncentiveStatsSnapshot rankings(long unsettledDays) {
-        return new IncentiveStatsSnapshot(0, BigInteger.ZERO, BigInteger.ZERO, 0, 0, unsettledDays, null);
-    }
-
     @Test
     @DisplayName("全部失败不消耗正常冷却，下次巡检即可重试")
     void retriesWhenNobodyReceived() {
@@ -139,5 +159,49 @@ class OpsHealthAlertPersistenceTests {
 
         verify(api).sendMessage(eq(ADMIN), any(TelegramText.class));
         verify(api, times(2)).sendMessage(eq(8002L), any(TelegramText.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("慢实例提交旧异常时，不能覆盖新指纹的送达名单或刚完成的恢复")
+    void discardsLateSample(int currentCount) throws Exception {
+        var slow = new OpsHealthAlertScheduler(operators, new BotSecurityContextRunner(), reader, alerts, sender);
+        var sampled = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(incentives.stats()).thenReturn(rankings(3));
+        scheduler.check();
+        doAnswer(_ -> {
+            sampled.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return rankings(1);
+        }).doReturn(rankings(currentCount)).when(incentives).stats();
+
+        // 慢实例保持独立的已提交读连接，让真实状态读取先于另一个实例的认领或恢复。
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> task = pool.submit(() -> transactions.executeWithoutResult(_ -> slow.check()));
+            BotAlertState latest;
+            try {
+                assertThat(sampled.await(10, TimeUnit.SECONDS)).isTrue();
+                scheduler.check();
+                latest = alerts.snapshot("ops-health").orElseThrow();
+            } finally {
+                release.countDown();
+            }
+            task.get(10, TimeUnit.SECONDS);
+
+            assertThat(alerts.snapshot("ops-health")).contains(latest);
+            assertThat(latest.resolved()).isEqualTo(currentCount == 0);
+            assertThat(jdbc
+                    .sql("SELECT cardinality(delivered) FROM telegram_bot_alert_state WHERE alert_key = 'ops-health'")
+                    .query(Integer.class).single()).isEqualTo(currentCount == 0 ? 0 : 1);
+            verify(api, times(currentCount == 0 ? 1 : 2)).sendMessage(eq(ADMIN), any(TelegramText.class));
+        } finally {
+            jdbc.sql("DELETE FROM telegram_bot_alert_state WHERE alert_key = 'ops-health'").update();
+        }
+    }
+
+    private static IncentiveStatsSnapshot rankings(long unsettledDays) {
+        return new IncentiveStatsSnapshot(0, BigInteger.ZERO, BigInteger.ZERO, 0, 0, unsettledDays, null);
     }
 }

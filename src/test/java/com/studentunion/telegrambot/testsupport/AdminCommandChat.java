@@ -38,7 +38,6 @@ import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackStore;
-import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationStore;
 import com.studentunion.telegrambot.state.BotInteraction;
 import com.studentunion.telegrambot.state.BotNavigation;
@@ -53,6 +52,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /** 可扫描单个功能包或完整处理器的单用户对话。只替换网络、持久化和业务端口，保留实际路由、鉴权上下文和错误提示。 */
@@ -66,7 +66,7 @@ public final class AdminCommandChat {
     private final TelegramOperator reviewer = operator(USER.id());
     private final TelegramOperatorLookup lookup = mock();
     private final TelegramApiClient api = mock(CALLS_REAL_METHODS);
-    private final BotConversationStore conversations = mock();
+    private final BotConversationStore conversations = spy(new BotConversationStub());
     private final BotCallbackStore callbacks = mock();
     private final Map<String, BotCallbackAction> actions = new HashMap<>();
     private final TelegramUpdateDispatcher dispatcher;
@@ -76,7 +76,6 @@ public final class AdminCommandChat {
             reviewer.displayName(),
             new CurrentUser(reviewer.userId().toString(), Set.of(ActorRole.MEMBER, ActorRole.ADMIN)),
             USER.id());
-    private @Nullable BotConversation active;
     private @Nullable TelegramText response;
     private long sequence;
     private boolean photo;
@@ -221,9 +220,6 @@ public final class AdminCommandChat {
                     }
                     return Optional.ofNullable(action);
                 });
-        when(conversations.findActive(any())).thenAnswer(_ -> Optional.ofNullable(active));
-        doAnswer(call -> active = call.getArgument(1)).when(conversations).save(any(), any());
-        doAnswer(_ -> active = null).when(conversations).clear(any());
     }
 
     private void stubReplies() {

@@ -16,9 +16,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
-import com.studentunion.incentive.api.SpeechSyncResult;
-import com.studentunion.incentive.domain.SpeechObservation;
-
 /** 持久化发言榜的日快照；调用方须在同一事务中持有日期锁直至结算完成。 */
 @Repository
 public class SpeechRankingStore {
@@ -176,31 +173,5 @@ public class SpeechRankingStore {
     public int settledCount(LocalDate date) {
         return jdbc.sql("SELECT count(*) FROM speech_daily_ranking WHERE stat_date=? AND settlement_status='SETTLED'")
                 .param(date).query(Integer.class).single();
-    }
-
-    /**
-     * 同来源按累计条数判新，反序提交不会推进最后发言时间。人工导入仍按原有严格时间顺序参与竞争。
-     * 未更新时 UPSERT 已持有冲突行锁，可以据当前来源可靠区分覆盖和跳过。
-     */
-    public SpeechSyncResult syncCounter(UUID user, long telegramId, SpeechObservation sample) {
-        int changed = jdbc.sql("""
-                INSERT INTO speech_daily_stat AS s (stat_date, user_id, message_count, synced_at, counter_source)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (stat_date, user_id) DO UPDATE SET
-                    message_count = excluded.message_count, synced_at = excluded.synced_at,
-                    counter_source = excluded.counter_source
-                WHERE CASE WHEN s.counter_source = excluded.counter_source
-                    THEN s.message_count < excluded.message_count
-                    ELSE s.synced_at < excluded.synced_at END
-                """).params(sample.date(), user, sample.count(), Timestamp.from(sample.sampledAt()), telegramId)
-                .update();
-        if (changed == 1) {
-            return SpeechSyncResult.APPLIED;
-        }
-        boolean covered = jdbc.sql("""
-                SELECT counter_source IS NOT DISTINCT FROM ? AND message_count >= ?
-                FROM speech_daily_stat WHERE stat_date = ? AND user_id = ?
-                """).params(telegramId, sample.count(), sample.date(), user).query(Boolean.class).single();
-        return covered ? SpeechSyncResult.COVERED : SpeechSyncResult.SUPERSEDED;
     }
 }

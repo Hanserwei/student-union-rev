@@ -105,16 +105,28 @@ class JdbcBotSpeechCounterStore implements BotSpeechCounterStore {
     }
 
     @Override
-    public List<BotSpeechCounter> pendingDay(LocalDate day, long afterUser, int limit) {
+    public List<BotSpeechCounter> settlementPage(LocalDate day, long afterUser, int limit) {
         return jdbc.sql("""
                 SELECT telegram_user_id, message_count, last_message_at, synced_count
                 FROM telegram_bot_speech_counter
-                WHERE stat_date = ? AND telegram_user_id > ? AND synced_count < message_count
+                WHERE stat_date = ? AND telegram_user_id > ?
                     AND finalized_at IS NULL ORDER BY telegram_user_id LIMIT ?
                 """).params(day, afterUser, limit)
                 .query((rs, _) -> new BotSpeechCounter(day, rs.getLong("telegram_user_id"), rs.getInt("message_count"),
                         rs.getTimestamp("last_message_at").toInstant(), rs.getInt("synced_count")))
                 .list();
+    }
+
+    @Override
+    public void markFinalCounts(LocalDate day, Set<Long> accepted) {
+        if (!accepted.isEmpty()) {
+            jdbc.sql("""
+                    UPDATE telegram_bot_speech_counter SET synced_count = message_count, synced_at = :now
+                    WHERE stat_date = :day AND telegram_user_id IN (:accepted)
+                        AND synced_count < message_count AND finalized_at IS NULL
+                    """).param("now", Timestamp.from(clock.instant())).param("day", day).param("accepted", accepted)
+                    .update();
+        }
     }
 
     @Override

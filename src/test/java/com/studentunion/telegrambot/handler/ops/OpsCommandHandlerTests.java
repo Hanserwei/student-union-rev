@@ -2,6 +2,7 @@ package com.studentunion.telegrambot.handler.ops;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -149,6 +150,21 @@ class OpsCommandHandlerTests {
 
             assertThat(chat.click("确认执行")).contains("权限不足");
             verify(events, never()).resubmitFailed(anyInt(), anyString());
+        }
+
+        @Test
+        @DisplayName("取消已签发的销毁确认卡后，旧令牌不能触发写入")
+        void rejectsCancelledConfirmation() {
+            showEvents();
+            openMedia();
+            chat.click(PURGE);
+            chat.send(REASON);
+            String token = Objects.requireNonNull(chat.buttons().getFirst().callbackData());
+
+            chat.send("/cancel");
+
+            assertThat(chat.clickToken(token)).contains("失效");
+            verify(media, never()).purgeExpired(anyInt(), anyBoolean(), any(), any());
         }
 
         @Test

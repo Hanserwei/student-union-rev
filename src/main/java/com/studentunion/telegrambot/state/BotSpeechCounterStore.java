@@ -24,8 +24,11 @@ public interface BotSpeechCounterStore {
     /** 按群内消息号持久认领并累计，同一投递跨实例、跨日也只计一次。 */
     void collect(GroupSpeechMessage message);
 
-    /** 读取指定日期尚未同步的首批计数，按用户标识续读。 */
-    List<BotSpeechCounter> pendingDay(LocalDate day, long afterUser, int limit);
+    /** 日结按用户标识续读当日全部未归档来源，已同步的计数也需要重新核验会员归属。 */
+    List<BotSpeechCounter> settlementPage(LocalDate day, long afterUser, int limit);
+
+    /** 仅供日期排他锁内的日结调用，批量确认已接纳的最终读数。 */
+    void markFinalCounts(LocalDate day, Set<Long> accepted);
 
     /** 返回尚未跟随榜单一起归档的统计日。 */
     Set<LocalDate> openDays(LocalDate before);

@@ -1,6 +1,7 @@
 package com.studentunion.telegrambot.handler.incentive;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -11,11 +12,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-import com.studentunion.identity.api.IdentityUserFilter;
 import com.studentunion.incentive.api.IncentiveAccountSnapshot;
 import com.studentunion.incentive.api.PointsLedgerSummary;
-import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
@@ -71,12 +69,9 @@ class IncentiveCommandTests extends IncentiveCommandFixture {
     }
 
     @Test
-    @DisplayName("多个候选中精确匹配完整用户名，展示余额、五笔倒序流水和管理台链接")
+    @DisplayName("按登录名精确定位，展示余额、五笔倒序流水和管理台链接")
     void matchesAccountByUsername() {
-        PageQuery page = PageQuery.of(0, PageQuery.MAX_SIZE);
-        when(identity.searchUsers(new IdentityUserFilter("Autumn", null, null), page))
-                .thenReturn(new PageResult<>(List.of(brief(UUID.randomUUID(), "autumn2"), brief(MEMBER, "autumn")),
-                        page, 2));
+        when(identity.findByUsername("Autumn")).thenReturn(Optional.of(brief(MEMBER, "autumn")));
         List<PointsLedgerSummary> entries = IntStream.rangeClosed(1, 5)
                 .mapToObj(index -> new PointsLedgerSummary(UUID.randomUUID(), "AUCTION_FREEZE",
                         -index, index, NOW.minusSeconds(index)))
@@ -94,24 +89,6 @@ class IncentiveCommandTests extends IncentiveCommandFixture {
     }
 
     @Test
-    @DisplayName("较早注册的完整用户名排在第二页时仍能精确核账")
-    void locatesOlderMember() {
-        var filter = new IdentityUserFilter("autumn", null, null);
-        PageQuery first = PageQuery.of(0, PageQuery.MAX_SIZE);
-        PageQuery second = PageQuery.of(1, PageQuery.MAX_SIZE);
-        when(identity.searchUsers(filter, first)).thenReturn(new PageResult<>(
-                IntStream.range(0, first.size()).mapToObj(i -> brief(UUID.randomUUID(), "autumn" + i)).toList(),
-                first, first.size() + 1));
-        when(identity.searchUsers(filter, second)).thenReturn(
-                new PageResult<>(List.of(brief(MEMBER, "autumn")), second, first.size() + 1));
-        when(incentives.accountSnapshot(MEMBER)).thenReturn(new IncentiveAccountSnapshot(MEMBER, 2, 0, 0, List.of()));
-
-        handler.handleCommand(command("account", "autumn"));
-
-        assertThat(card().text()).contains(MEMBER.toString(), "可用积分 2");
-    }
-
-    @Test
     @DisplayName("UUID 定位停用账号仍可核对零余额与空流水")
     void showsEmptyAccount() {
         when(identity.userDetail(MEMBER)).thenReturn(member(MEMBER, "SUSPENDED"));
@@ -124,11 +101,9 @@ class IncentiveCommandTests extends IncentiveCommandFixture {
 
     @ParameterizedTest
     @ValueSource(strings = {"account", "adjust"})
-    @DisplayName("只有一条模糊命中也不将相似用户名当成核账或调账目标")
+    @DisplayName("登录名未命中时拒绝按部分名称核账或调账")
     void refusesPartialMatch(String name) {
-        PageQuery page = PageQuery.of(0, PageQuery.MAX_SIZE);
-        when(identity.searchUsers(new IdentityUserFilter("aut", null, null), page))
-                .thenReturn(new PageResult<>(List.of(brief(MEMBER, "autumn")), page, 1));
+        when(identity.findByUsername("aut")).thenReturn(Optional.empty());
         String arguments = name.equals("account") ? "aut" : "aut points + 7";
 
         assertThatThrownBy(() -> handler.handleCommand(command(name, arguments))).isInstanceOf(BusinessException.class);

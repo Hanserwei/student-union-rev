@@ -22,6 +22,7 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
+import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
@@ -102,14 +103,22 @@ public final class MemberAdminChat {
     }
 
     /**
-     * 只有按钮签发成功才结束理由输入。此前不会执行任何业务写入。
+     * 签发按钮时推进到可取消的确认步骤，尚不执行任何业务写入。
      * @throws com.studentunion.shared.error.ConflictException 同一笔操作已签发过确认按钮
      */
     public void confirmReason(BotConversationContext context, BotCallbackAction action, String summary) {
         TelegramOperator operator = context.operator();
-        InlineKeyboardButton confirm = button(operator, "确认执行", action);
-        conversations.clear(operator);
-        send(operator, context.panel(), summary + "\n理由已收录。", List.of(List.of(confirm)));
+        BotCallbackAction pending = BotConfirmation.prepare(conversations, operator, action);
+        InlineKeyboardButton confirm = button(operator, "确认执行", pending);
+        send(operator, context.panel(), summary + "\n理由已收录。发送 /cancel 可取消。", List.of(List.of(confirm)));
+    }
+
+    /**
+     * 会员治理、调账与补结共用一次性确认，必须先认领再调用业务端口。
+     * @throws ConflictException 本轮确认已失效
+     */
+    public void claimConfirmation(BotCallbackContext context) {
+        BotConfirmation.claim(conversations, context);
     }
 
     /**

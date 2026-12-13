@@ -148,6 +148,26 @@ class TelegramHandlerAssemblyTests extends TelegramWorkspaceFixture {
         }
 
         @Test
+        @DisplayName("待确认时普通消息不会重新签发按钮，返回首页后原停用卡不可执行")
+        void leavingConfirmationInvalidatesCard() {
+            dashboard();
+            when(identity.userDetail(MEMBER)).thenReturn(member(7));
+            when(incentives.accountSnapshot(MEMBER))
+                    .thenReturn(new IncentiveAccountSnapshot(MEMBER, 0, 0, 0, List.of()));
+            chat.send("/user " + MEMBER);
+            chat.click("🚫 停用");
+            chat.send(REASON);
+            String confirm = Objects.requireNonNull(chat.buttons().getFirst().callbackData());
+            String home = Objects.requireNonNull(chat.buttons().getLast().callbackData());
+
+            assertThat(chat.send("再次输入")).contains("/cancel");
+            chat.clickToken(home);
+
+            assertThat(chat.clickToken(confirm)).contains("失效");
+            verify(identity, never()).suspend(any(), anyLong(), any(), any());
+        }
+
+        @Test
         @DisplayName("调账只使用签发确认令牌时的幂等键，重复点击不再记账")
         void postsOnlyOnce() {
             when(identity.userDetail(MEMBER)).thenReturn(member(7));

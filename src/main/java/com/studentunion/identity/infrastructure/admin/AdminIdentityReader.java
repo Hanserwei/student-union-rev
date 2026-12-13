@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -99,8 +100,13 @@ public class AdminIdentityReader {
     public PageResult<AdminUserSummary> users(@Nullable String q, @Nullable AccountStatus status,
             @Nullable ActorRole role, @Nullable Boolean telegramBound, @Nullable CityCode reviewCity, PageQuery page) {
         JdbcListQuery query = usersQuery(q, status, role, telegramBound, reviewCity);
-        List<AdminUserSummary> rows = query.page(SUMMARY, page).query((rs, row) -> summary(rs)).list();
-        return new PageResult<>(rows, page, query.count());
+        return query.readSnapshotPage(SUMMARY, page, (rs, row) -> summary(rs));
+    }
+
+    /** 由数据库按登录名唯一索引匹配，避免 Java 大小写规则将不同的 Unicode 用户名视为同一人。 */
+    public Optional<AdminUserSummary> findByUsername(String username) {
+        return jdbc.sql("SELECT " + SUMMARY + ACCOUNTS + " WHERE lower(a.username) = lower(:username)")
+                .param("username", username).query((rs, row) -> summary(rs)).optional();
     }
 
     /** 治理摘要只暴露站内身份、权限及绑定状态；外部标识与邀请码仅可参与筛选。 */

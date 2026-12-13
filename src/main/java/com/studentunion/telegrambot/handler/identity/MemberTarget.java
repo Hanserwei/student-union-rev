@@ -10,10 +10,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import com.studentunion.identity.api.IdentityOpsPort;
 import com.studentunion.identity.api.IdentityUserBrief;
-import com.studentunion.identity.api.IdentityUserFilter;
 import com.studentunion.identity.api.IdentityUserSnapshot;
-import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 
@@ -41,7 +38,7 @@ public record MemberTarget(UUID userId, String username) {
     /**
      * 核账和调账必须命中明确的站内账号。搜索还会匹配昵称、邀请码和外部标识，不能按结果顺序猜测。
      * @return 包含停用会员在内的精确匹配目标
-     * @throws BusinessException 无完整用户名匹配或匹配范围过大
+     * @throws BusinessException 用户名格式不合法或未精确命中
      * @throws com.studentunion.shared.error.ResourceNotFoundException 指定 UUID 对应的账号不存在
      */
     public static MemberTarget resolve(IdentityOpsPort identity, String input) {
@@ -54,21 +51,9 @@ public record MemberTarget(UUID userId, String username) {
             throw new BusinessException("请填写完整的站内用户名或会员 UUID。");
         }
 
-        var filter = new IdentityUserFilter(input, null, null);
-        // 端口按注册时间倒序返回，较早注册的完整用户名可能排在子串匹配项之后。
-        for (int page = 0; (long) page * PageQuery.MAX_SIZE <= PageQuery.MAX_OFFSET; page++) {
-            PageResult<IdentityUserBrief> matches = identity.searchUsers(filter,
-                    PageQuery.of(page, PageQuery.MAX_SIZE));
-            for (IdentityUserBrief user : matches.items()) {
-                if (user.username().equalsIgnoreCase(input)) {
-                    return new MemberTarget(user.userId(), user.username());
-                }
-            }
-            if (!matches.hasNext()) {
-                throw new BusinessException("未找到完整匹配的站内用户名，请用 /user 核对。");
-            }
-        }
-        throw new BusinessException("候选过多，请使用会员 UUID。");
+        IdentityUserBrief user = identity.findByUsername(input)
+                .orElseThrow(() -> new BusinessException("未找到完整匹配的站内用户名，请用 /user 核对。"));
+        return new MemberTarget(user.userId(), user.username());
     }
 
     /** 从对话或确认按钮的站内快照恢复会员，不再按名称重新检索。 */

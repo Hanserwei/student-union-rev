@@ -123,9 +123,15 @@ final class IncentiveCommandHandler implements BotCommandHandler {
             case BotNavigation.LEDGER ->
                 showAccount(context.operator(), context.message(), MemberTarget.from(context.action().payload()));
             case BotNavigation.RANKING -> ranking.page(context);
-            case CONFIRM -> adjust(context);
+            case CONFIRM -> {
+                chat.claimConfirmation(context);
+                adjust(context);
+            }
             case RankingCommand.REVIEW -> ranking.review(context);
-            case RankingCommand.SETTLE -> ranking.settle(context);
+            case RankingCommand.SETTLE -> {
+                chat.claimConfirmation(context);
+                ranking.settle(context);
+            }
             default -> throw new BusinessException("无效的激励操作，请重新查询。");
         }
     }

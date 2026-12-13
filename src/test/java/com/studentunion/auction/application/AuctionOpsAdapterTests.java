@@ -24,7 +24,6 @@ import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
 import com.studentunion.auction.application.admin.AuctionChangeReceipt;
 import com.studentunion.auction.application.admin.view.AdminAuctionDetail;
 import com.studentunion.auction.application.admin.view.AdminAuctionStats;
-import com.studentunion.auction.application.admin.view.AdminAuctionSummary;
 import com.studentunion.auction.domain.AuctionRules;
 import com.studentunion.auction.domain.AuctionStatus;
 import com.studentunion.auction.infrastructure.AdminAuctionReader;
@@ -72,12 +71,11 @@ class AuctionOpsAdapterTests {
         void list(@Nullable AuctionStatus filter) {
             PageQuery page = PageQuery.of(1, 5);
             AuctionStatus status = filter == null ? AuctionStatus.SCHEDULED : filter;
-            var row = new AdminAuctionSummary(id, "资格", status, START, END, END, null, 0, 3, START.minusSeconds(60));
-            when(reader.list(filter, null, null, page)).thenReturn(new PageResult<>(List.of(row), page, 6));
+            var expected = new AuctionBrief(id, "资格", status.name(), 3, null, 0, 0, START, END);
+            when(reader.briefs(filter, page)).thenReturn(new PageResult<>(List.of(expected), page, 6));
 
             PageResult<AuctionBrief> result = port.listAuctions(filter == null ? null : filter.name(), page);
 
-            var expected = new AuctionBrief(id, "资格", status.name(), 3, null, 0, 0, START, END);
             assertThat(result).isEqualTo(new PageResult<>(List.of(expected), page, 6));
         }
 

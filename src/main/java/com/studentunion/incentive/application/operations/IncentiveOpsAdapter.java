@@ -7,24 +7,18 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.incentive.api.AccountAdjustmentCommand;
 import com.studentunion.incentive.api.IncentiveAccountSnapshot;
 import com.studentunion.incentive.api.IncentiveOpsPort;
 import com.studentunion.incentive.api.IncentiveStatsSnapshot;
 import com.studentunion.incentive.api.ManualAdjustmentSnapshot;
-import com.studentunion.incentive.api.PointsLedgerSummary;
 import com.studentunion.incentive.api.RankingDaySnapshot;
 import com.studentunion.incentive.api.RankingEntrySnapshot;
 import com.studentunion.incentive.api.RankingSettlementSnapshot;
-import com.studentunion.incentive.application.ledger.AdminAccountQueries;
 import com.studentunion.incentive.application.ledger.ManualAdjustmentService;
 import com.studentunion.incentive.application.ledger.view.AdjustmentReceipt;
-import com.studentunion.incentive.application.ledger.view.AdminAccountSnapshot;
 import com.studentunion.incentive.application.operations.view.AdminIncentiveStats;
-import com.studentunion.incentive.application.personal.view.PointsLedgerEntry;
 import com.studentunion.incentive.application.ranking.RankingAdminService;
 import com.studentunion.incentive.application.ranking.view.AdminRankingDay;
 import com.studentunion.incentive.application.ranking.view.AdminRankingEntry;
@@ -32,6 +26,7 @@ import com.studentunion.incentive.application.ranking.view.RankingSettlement;
 import com.studentunion.incentive.domain.adjustment.AdjustmentDirection;
 import com.studentunion.incentive.domain.adjustment.AdjustmentKind;
 import com.studentunion.incentive.domain.adjustment.ManualAdjustment;
+import com.studentunion.incentive.infrastructure.ledger.AdminAccountReader;
 import com.studentunion.incentive.infrastructure.operations.IncentiveStatsReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
@@ -45,14 +40,13 @@ import com.studentunion.shared.error.ForbiddenException;
 @Service
 class IncentiveOpsAdapter implements IncentiveOpsPort {
     private static final String ADMIN_ONLY = "hasRole(T(com.studentunion.shared.domain.ActorRole).ADMIN.roleName())";
-    private static final PageQuery RECENT_POINTS = PageQuery.of(0, 5);
 
     private final IncentiveStatsReader statsReader;
-    private final AdminAccountQueries accounts;
+    private final AdminAccountReader accounts;
     private final ManualAdjustmentService adjustments;
     private final RankingAdminService rankings;
 
-    IncentiveOpsAdapter(IncentiveStatsReader statsReader, AdminAccountQueries accounts,
+    IncentiveOpsAdapter(IncentiveStatsReader statsReader, AdminAccountReader accounts,
             ManualAdjustmentService adjustments, RankingAdminService rankings) {
         this.statsReader = statsReader;
         this.accounts = accounts;
@@ -70,20 +64,11 @@ class IncentiveOpsAdapter implements IncentiveOpsPort {
                 stats.latestSettledSpeechDate());
     }
 
-    /**
-     * {@inheritDoc}
-     * 两次读取共用可重复读事务，防止并发入账使余额和最近流水来自不同快照。
-     */
+    /** {@inheritDoc} */
     @Override
     @PreAuthorize(ADMIN_ONLY)
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public IncentiveAccountSnapshot accountSnapshot(UUID userId) {
-        AdminAccountSnapshot account = accounts.account(userId);
-        List<PointsLedgerSummary> entries = accounts.points(userId, RECENT_POINTS).items().stream()
-                .map(IncentiveOpsAdapter::summary)
-                .toList();
-        return new IncentiveAccountSnapshot(account.userId(), account.availablePoints(), account.frozenPoints(),
-                account.reputationScore(), entries);
+        return accounts.withRecentPoints(userId);
     }
 
     /** {@inheritDoc} */
@@ -130,11 +115,6 @@ class IncentiveOpsAdapter implements IncentiveOpsPort {
     private static RankingSettlementSnapshot settlement(RankingSettlement result) {
         return new RankingSettlementSnapshot(result.statDate(), result.alreadySettled(), result.settledAt(),
                 result.settledCount());
-    }
-
-    private static PointsLedgerSummary summary(PointsLedgerEntry entry) {
-        return new PointsLedgerSummary(entry.id(), entry.entryType(), entry.availableDelta(), entry.frozenDelta(),
-                entry.occurredAt());
     }
 
     private static RankingEntrySnapshot entry(AdminRankingEntry entry) {
