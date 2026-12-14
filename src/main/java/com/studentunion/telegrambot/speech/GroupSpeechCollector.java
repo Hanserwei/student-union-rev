@@ -8,8 +8,6 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.handler.BotGroupMessageListener;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
-import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 /** 仅统计允许群内真人的普通文本。群内编号与计数一并提交，不缓存更新正文。 */
 @Component

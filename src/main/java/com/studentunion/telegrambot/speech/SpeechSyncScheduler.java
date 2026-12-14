@@ -12,8 +12,6 @@ import org.springframework.stereotype.Component;
 import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 /** 仅扫描有增量的发言记录，激励端按统计日、来源和累计数确认快照。 */
 @Component

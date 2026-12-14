@@ -36,13 +36,6 @@ public interface IncentiveOpsPort {
     RankingDaySnapshot rankingDay(LocalDate statDate, @Nullable String query, PageQuery page);
 
     /**
-     * 按当前管理员身份补结已结束的 UTC 自然日，重试返回首次结算的时间与人数。
-     *
-     * @throws ConflictException 指定统计日尚未结束
-     */
-    RankingSettlementSnapshot settleRankingDay(LocalDate statDate);
-
-    /**
      * 按当前管理员身份补结历史日榜，只有实际完成结算时记录本次原因。
      * @throws BusinessException 原因空白或超过 500 字
      * @throws ConflictException 统计日尚未结束

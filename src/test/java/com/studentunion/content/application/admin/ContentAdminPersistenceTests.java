@@ -24,6 +24,7 @@ import com.studentunion.content.application.admin.draft.EntertainmentDraft;
 import com.studentunion.content.application.admin.draft.FaqDraft;
 import com.studentunion.content.application.admin.draft.NoticeDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
+import com.studentunion.content.application.admin.view.NoticeScope;
 import com.studentunion.content.domain.PublishStatus;
 import com.studentunion.content.domain.announcement.AnnouncementCategory;
 import com.studentunion.content.domain.announcement.AnnouncementLink;
@@ -52,23 +53,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @WithMockUser(username = "00000000-0000-0000-0000-000000000001", roles = "ADMIN")
 @DisplayName("CMS 运营读写与数据库版本审计")
 class ContentAdminPersistenceTests {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
-
 
     private static final CityCode CD = new CityCode("cd");
     private static final String GUIDE = "https://example.org/guide";
     private static final PageQuery PAGE = PageQuery.of(0);
 
-    @Autowired JdbcClient jdbc;
-    @Autowired FaqEditor faqs;
-    @Autowired AnnouncementEditor announcements;
-    @Autowired EntertainmentEditor posts;
-    @Autowired NoticeEditor notices;
-    @Autowired AdminBulletinReader bulletins;
-    @Autowired AdminAnnouncementReader announcementReads;
-    @Autowired AdminEntertainmentReader postReads;
-    @Autowired ContentQueryService front;
+    @Autowired
+    JdbcClient jdbc;
+    @Autowired
+    FaqEditor faqs;
+    @Autowired
+    AnnouncementEditor announcements;
+    @Autowired
+    EntertainmentEditor posts;
+    @Autowired
+    NoticeEditor notices;
+    @Autowired
+    AdminBulletinReader bulletins;
+    @Autowired
+    AdminAnnouncementReader announcementReads;
+    @Autowired
+    AdminEntertainmentReader postReads;
+    @Autowired
+    ContentQueryService front;
 
     @BeforeEach
     void createCities() {
@@ -88,8 +98,10 @@ class ContentAdminPersistenceTests {
 
         ContentRevision published = announcements.publish(draft.id(), "cd", draft.version(), future);
 
-        assertThat(announcementReads.list("cd", AnnouncementCategory.OFFICIAL, PublishStatus.PUBLISHED, true, "正文", PAGE)
-                .items()).singleElement().satisfies(item -> assertThat(item.publishedAt()).isEqualTo(future));
+        assertThat(
+                announcementReads.list("cd", AnnouncementCategory.OFFICIAL, PublishStatus.PUBLISHED, true, "正文", PAGE)
+                        .items())
+                .singleElement().satisfies(item -> assertThat(item.publishedAt()).isEqualTo(future));
         assertThat(announcementReads.detail(draft.id()).externalLinks()).extracting("url").containsExactly(GUIDE);
         assertThat(front.announcements(CD, PAGE).items()).isEmpty();
         assertThat(published.version()).isGreaterThan(draft.version());
@@ -125,19 +137,22 @@ class ContentAdminPersistenceTests {
                     assertThat(item.updatedAt()).isAfter(Instant.EPOCH);
                 });
         assertThat(front.faqs(CD, null)).isEmpty();
-        assertThatThrownBy(() -> faqs.publish(draft.id(), "cd", published.version())).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> faqs.publish(draft.id(), "cd", published.version()))
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test
     @DisplayName("娱乐稿件可在后台读取媒体和外链，显式异城操作无权修改原稿")
     void retrievesEditorialMedia() {
         ContentRevision draft = posts.create(new EntertainmentDraft("cd", EntertainmentCategory.VPN,
-                "专栏", "摘要", "正文", null, true, List.of(new EntertainmentMedia(EntertainmentMediaType.IMAGE, GUIDE, null)),
+                "专栏", "摘要", "正文", null, true,
+                List.of(new EntertainmentMedia(EntertainmentMediaType.IMAGE, GUIDE, null)),
                 List.of(new EntertainmentLink("说明", GUIDE)), null));
 
         assertThat(postReads.list(null, EntertainmentCategory.VPN, PublishStatus.DRAFT, true, "正文", PAGE).items())
                 .extracting("id").containsExactly(draft.id());
         assertThat(postReads.detail(draft.id()).media()).extracting("url").containsExactly(GUIDE);
-        assertThatThrownBy(() -> posts.publish(draft.id(), "cq", draft.version(), null)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> posts.publish(draft.id(), "cq", draft.version(), null))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }

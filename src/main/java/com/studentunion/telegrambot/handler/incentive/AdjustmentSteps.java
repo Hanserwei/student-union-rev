@@ -11,6 +11,7 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.identity.MemberAdminChat;
 import com.studentunion.telegrambot.handler.identity.MemberTarget;
@@ -25,9 +26,11 @@ final class AdjustmentSteps {
     static final String AMOUNT = "incentive.adjust.amount";
 
     private final MemberAdminChat chat;
+    private final BotCardPresenter presenter;
 
-    AdjustmentSteps(MemberAdminChat chat) {
+    AdjustmentSteps(MemberAdminChat chat, BotCardPresenter presenter) {
         this.chat = chat;
+        this.presenter = presenter;
     }
 
     void choose(BotCallbackContext context) {
@@ -37,14 +40,15 @@ final class AdjustmentSteps {
         boolean ledger = MemberAdminChat.ADJUST.equals(context.action().actionType());
         String title = ledger ? "请选择账本" : kindLabel(data) + " · 请选择方向";
         List<InlineKeyboardButton> choices = ledger
-                ? List.of(option(operator, "积分", KIND, target.payload().put("kind", "POINTS")),
-                        option(operator, "信誉", KIND, target.payload().put("kind", "REPUTATION")))
-                : List.of(direction(operator, data, "增加", "CREDIT"), direction(operator, data, "扣减", "DEBIT"));
-        InlineKeyboardButton back = chat.button(operator, "← 返回会员卡",
+                ? List.of(presenter.button(operator, "积分", ledger(target, "POINTS")),
+                        presenter.button(operator, "信誉", ledger(target, "REPUTATION")))
+                : List.of(presenter.button(operator, "增加", direction(data, "CREDIT")),
+                        presenter.button(operator, "扣减", direction(data, "DEBIT")));
+        InlineKeyboardButton back = presenter.button(operator, "← 返回会员卡",
                 BotNavigation.to(BotNavigation.MEMBER, target.payload()));
         var keyboard = new InlineKeyboardMarkup(List.of(choices, List.of(back)));
-        chat.show(operator, context.message(), new TelegramText("人工调账\n" + target.label() + "\n" + title,
-                null, keyboard), null);
+        presenter.show(operator, context.message(), new TelegramText("人工调账\n" + target.label() + "\n" + title,
+                null, keyboard));
     }
 
     void requestAmount(BotCallbackContext context) {
@@ -73,12 +77,13 @@ final class AdjustmentSteps {
         return "POINTS".equals(data.required("kind").asString()) ? "积分" : "信誉";
     }
 
-    private InlineKeyboardButton direction(TelegramOperator operator, JsonNode data, String label, String direction) {
-        return option(operator, label, DIRECTION, MemberTarget.from(data).payload()
-                .put("kind", data.required("kind").asString()).put("direction", direction));
+    private static BotCallbackAction ledger(MemberTarget target, String kind) {
+        return new BotCallbackAction(KIND, target.payload().put("kind", kind), null, null);
     }
 
-    private InlineKeyboardButton option(TelegramOperator operator, String label, String type, ObjectNode data) {
-        return chat.button(operator, label, new BotCallbackAction(type, data, null, null));
+    private static BotCallbackAction direction(JsonNode data, String direction) {
+        ObjectNode payload = MemberTarget.from(data).payload()
+                .put("kind", data.required("kind").asString()).put("direction", direction);
+        return new BotCallbackAction(DIRECTION, payload, null, null);
     }
 }

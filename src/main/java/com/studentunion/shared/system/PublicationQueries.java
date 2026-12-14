@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -26,6 +27,10 @@ class PublicationQueries {
             """;
     private static final String UNFINISHED = " FROM event_publication WHERE completion_date IS NULL";
     private static final String OLDEST_FIRST = "publication_date, id";
+    private static final String STALE = """
+            status IN ('PUBLISHED', 'RESUBMITTED') AND coalesce(last_resubmission_date, publication_date) < :stale
+            """;
+    private static final String FAILED = "status = 'FAILED'";
     private final JdbcClient jdbc;
 
     PublicationQueries(JdbcClient jdbc) {
@@ -57,19 +62,30 @@ class PublicationQueries {
                 .param(id).query(this::read).optional().orElseThrow(() -> new ResourceNotFoundException("事件发布记录不存在"));
     }
 
+    /** 先在库内排除正常投递，再按与未完成列表相同的顺序截取前五条。 */
+    List<PublicationMetadata> incidents(Instant now) {
+        String from = UNFINISHED + " AND (" + FAILED + " OR (" + STALE + "))";
+        JdbcListQuery query = new JdbcListQuery(from, OLDEST_FIRST,
+                sql -> jdbc.sql(sql).param("stale", cutoff(now)));
+        return query.first(METADATA, 5).query(this::read).list();
+    }
+
     PublicationStats stats(Instant now) {
         return jdbc.sql("""
                 SELECT count(*) FILTER (WHERE completion_date IS NULL) AS incomplete_count,
-                       count(*) FILTER (WHERE completion_date IS NULL AND status = 'FAILED') AS failed_count,
+                       count(*) FILTER (WHERE completion_date IS NULL AND %s) AS failed_count,
                        count(*) FILTER (WHERE completion_date IS NULL AND status = 'PROCESSING')
                            AS processing_count,
-                       count(*) FILTER (WHERE completion_date IS NULL AND status IN ('PUBLISHED', 'RESUBMITTED')
-                           AND coalesce(last_resubmission_date, publication_date) < :stale) AS stale_published_count,
+                       count(*) FILTER (WHERE completion_date IS NULL AND %s) AS stale_published_count,
                        count(*) FILTER (WHERE completion_date BETWEEN :yesterday AND :now
                            AND status = 'COMPLETED') AS completed_last24h_count
                 FROM event_publication
-                """).param("stale", Timestamp.from(now.minusSeconds(300))).param("now", Timestamp.from(now))
+                """.formatted(FAILED, STALE)).param("stale", cutoff(now)).param("now", Timestamp.from(now))
                 .param("yesterday", Timestamp.from(now.minusSeconds(86_400))).query(PublicationStats.class).single();
+    }
+
+    private static Timestamp cutoff(Instant now) {
+        return Timestamp.from(now.minusSeconds(300));
     }
 
     private PublicationMetadata read(ResultSet rs, int index) throws SQLException {

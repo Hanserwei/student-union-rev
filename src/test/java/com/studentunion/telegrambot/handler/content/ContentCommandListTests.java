@@ -128,7 +128,8 @@ class ContentCommandListTests extends ContentCommandFixture {
         click("下一页");
         TelegramText response = click("1 停用");
 
-        assertThat(response.text()).contains("409", "刷新", "第 2 页", "已变更的通知", "版本 13");
+        assertThat(response.text()).contains("409", "刷新");
+        assertThat(click("↻ 刷新").text()).contains("第 2 页", "已变更的通知", "版本 13");
         assertThat(action("1 启用").expectedVersion()).isEqualTo(13L);
         assertThat(buttons()).extracting(InlineKeyboardButton::text).contains("上一页").doesNotContain("下一页");
         verify(content).listNotices(CD, FIRST);
@@ -148,6 +149,6 @@ class ContentCommandListTests extends ContentCommandFixture {
         TelegramText response = click("1 停用");
 
         assertThat(response.text()).contains("409", "刷新").doesNotContain("internal sql");
-        verify(content, times(2)).listNotices(CD, FIRST);
+        verify(content).listNotices(CD, FIRST);
     }
 }

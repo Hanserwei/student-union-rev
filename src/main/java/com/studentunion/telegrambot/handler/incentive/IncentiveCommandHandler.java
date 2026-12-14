@@ -46,18 +46,21 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     private final IdentityOpsPort identity;
     private final IncentiveOpsPort incentives;
     private final MemberAdminChat chat;
+    private final BotCardPresenter presenter;
     private final ConsoleLinkBuilder links;
     private final RankingCommand ranking;
     private final AdjustmentSteps steps;
 
     IncentiveCommandHandler(IdentityOpsPort identity, IncentiveOpsPort incentives, MemberAdminChat chat,
+            BotCardPresenter presenter,
             ConsoleLinkBuilder links, RankingCommand ranking) {
         this.identity = identity;
         this.incentives = incentives;
         this.chat = chat;
+        this.presenter = presenter;
         this.links = links;
         this.ranking = ranking;
-        this.steps = new AdjustmentSteps(chat);
+        this.steps = new AdjustmentSteps(chat, presenter);
     }
 
     /** {@inheritDoc} */
@@ -151,10 +154,11 @@ final class IncentiveCommandHandler implements BotCommandHandler {
                     entry.occurredAt(), entry.entryType(), entry.availableDelta(), entry.frozenDelta()));
         }
         var rows = new ArrayList<List<InlineKeyboardButton>>();
-        rows.add(List.of(chat.button(operator, "← 返回会员卡", BotNavigation.to(BotNavigation.MEMBER, member.payload()))));
+        rows.add(List
+                .of(presenter.button(operator, "← 返回会员卡", BotNavigation.to(BotNavigation.MEMBER, member.payload()))));
         links.link("admin", "incentives", "accounts", member.userId().toString())
                 .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url))));
-        chat.show(operator, original, new TelegramText(text.toString(), null, new InlineKeyboardMarkup(rows)), null);
+        presenter.show(operator, original, new TelegramText(text.toString(), null, new InlineKeyboardMarkup(rows)));
     }
 
     private void startAdjustment(BotCommandContext context) {

@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 import com.studentunion.identity.TelegramOperator;
+import com.studentunion.telegrambot.state.BotCommitActions;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationRepository;
 
@@ -18,6 +19,11 @@ public final class BotConversationStub implements BotConversationRepository {
     public void save(TelegramOperator operator, BotConversation conversation) {
         owner = operator;
         active = conversation;
+        BotCommitActions.onFailure(() -> {
+            if (active == conversation) {
+                clear(operator);
+            }
+        });
     }
 
     /** {@inheritDoc} */

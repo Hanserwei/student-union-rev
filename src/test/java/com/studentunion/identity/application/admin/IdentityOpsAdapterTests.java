@@ -87,23 +87,16 @@ class IdentityOpsAdapterTests {
         verifyNoInteractions(governance);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("分项查询和组合查询均拒绝审核员读取账号")
-    void protectsBothQueries(boolean useFilter) {
+    @Test
+    @DisplayName("具名筛选查询拒绝审核员读取账号")
+    void protectsSearch() {
         SecurityContextHolder.getContext().setAuthentication(
                 new TestingAuthenticationToken(UUID.randomUUID().toString(), null, ActorRole.REVIEWER.authority()));
 
         PageQuery page = PageQuery.of(0);
         var filter = new IdentityUserFilter(null, null, null);
 
-        assertThatThrownBy(() -> {
-            if (useFilter) {
-                port.searchUsers(filter, page);
-            } else {
-                port.searchUsers(null, null, null, page);
-            }
-        }).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> port.searchUsers(filter, page)).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(reader);
     }
 
@@ -145,7 +138,7 @@ class IdentityOpsAdapterTests {
             PageQuery page = PageQuery.of(1);
             when(reader.users(null, null, null, null, null, page)).thenReturn(new PageResult<>(List.of(), page, 8));
 
-            PageResult<IdentityUserBrief> result = port.searchUsers(null, status, null, page);
+            PageResult<IdentityUserBrief> result = port.searchUsers(new IdentityUserFilter(null, status, null), page);
 
             assertThat(result).isEqualTo(new PageResult<IdentityUserBrief>(List.of(), page, 8));
         }
@@ -153,7 +146,7 @@ class IdentityOpsAdapterTests {
         @Test
         @DisplayName("未知状态在读库前拒绝，避免扩大查询范围")
         void rejectsInvalidStatus() {
-            assertThatThrownBy(() -> port.searchUsers(null, "unknown", null, PageQuery.of(0)))
+            assertThatThrownBy(() -> port.searchUsers(new IdentityUserFilter(null, "unknown", null), PageQuery.of(0)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
             verifyNoInteractions(reader);

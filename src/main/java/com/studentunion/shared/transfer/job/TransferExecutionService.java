@@ -19,7 +19,9 @@ import com.studentunion.shared.audit.AuditTarget;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.transfer.FileImportHandler;
 import com.studentunion.shared.transfer.ImportRejection;
+import com.studentunion.shared.transfer.TransferRegistry;
 
 /** 为后台线程提供短事务边界，禁止在文件解析或整个导出期间持有任务行锁。 */
 @Service
@@ -31,13 +33,15 @@ public class TransferExecutionService {
     private final TransferJobReader reader;
     private final Clock clock;
     private final AdminAuditRecorder audit;
+    private final TransferRegistry datasets;
 
     TransferExecutionService(TransferJobRepository jobs, TransferJobReader reader, Clock clock,
-            AdminAuditRecorder audit) {
+            AdminAuditRecorder audit, TransferRegistry datasets) {
         this.jobs = jobs;
         this.reader = reader;
         this.clock = clock;
         this.audit = audit;
+        this.datasets = datasets;
     }
 
     /** 取消与其他领取者均可先于调度快照生效，只允许一次 PENDING → RUNNING。 */
@@ -74,10 +78,11 @@ public class TransferExecutionService {
         TransferJob job = jobs.lock(task.id()).orElseThrow();
         job.succeed(rows, result, errors, bytes, clock.instant());
         jobs.save(job);
-        if (task.direction() == TransferDirection.IMPORT && task.params().writeStrategy() == null) {
+        if (task.direction() == TransferDirection.IMPORT
+                && datasets.importer(task.dataset()) instanceof FileImportHandler) {
             var actor = new CurrentUser(task.createdBy().toString(), Set.of(ActorRole.ADMIN));
             audit.record(actor, COMPLETED, task.id().toString(), null, null,
-                    Map.of("processedRows", rows, "failedRows", reader.detail(task.id()).failedRows(),
+                    Map.of("processedRows", rows, "failedRows", job.failedRows(),
                             "dryRun", Boolean.parseBoolean(task.params().options().get("dryRun"))));
         }
     }

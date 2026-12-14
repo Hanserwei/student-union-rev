@@ -6,6 +6,10 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,8 +34,6 @@ import com.studentunion.telegrambot.client.TelegramChat;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
-import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,7 +77,7 @@ class SpeechSettlementPersistenceTests {
     @DisplayName("日结早于小时同步时仍按昨日末笔发言入账，重跑不重复发放")
     void settlesLastSample() {
         UUID user = bind(991);
-        counters.increment(991, Instant.parse("2026-05-01T23:59:59.999999999Z"));
+        counters.collect(new GroupSpeechMessage(-101, 101, 991, Instant.parse("2026-05-01T23:59:59.999999999Z")));
         LocalDate day = LocalDate.parse("2026-05-01");
 
         ranking.settleDailyRanking(day);
@@ -91,12 +93,12 @@ class SpeechSettlementPersistenceTests {
     @DisplayName("反序提交与同一微秒内的增量不能被旧采样时间吞掉")
     void countsLateCommits() {
         UUID user = bind(992);
-        counters.increment(992, NOW);
+        counters.collect(new GroupSpeechMessage(-101, 102, 992, NOW));
         sync.sync();
 
-        counters.increment(992, NOW.minusSeconds(1));
+        counters.collect(new GroupSpeechMessage(-101, 103, 992, NOW.minusSeconds(1)));
         sync.sync();
-        counters.increment(992, NOW);
+        counters.collect(new GroupSpeechMessage(-101, 104, 992, NOW));
         sync.sync();
 
         assertThat(count(user)).isEqualTo(3);
@@ -104,16 +106,25 @@ class SpeechSettlementPersistenceTests {
 
     @Test
     @DisplayName("两个采集实例交付同一条消息只计一次")
-    void countsAcrossInstances() {
+    void countsAcrossInstances() throws Exception {
         UUID user = bind(993);
         var message = new TelegramMessage(88, new TelegramChat(-101, "supergroup"),
                 new TelegramUser(993, false, null), 100, "普通消息");
 
-        new GroupSpeechCollector(settings, counters, clock).onGroupMessage(message);
-        new GroupSpeechCollector(settings, counters, clock).onGroupMessage(message);
+        var ready = new CountDownLatch(2);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> first = pool.submit(() -> collectTogether(message, ready));
+            Future<?> second = pool.submit(() -> collectTogether(message, ready));
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        }
         sync.sync();
 
         assertThat(count(user)).isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM telegram_bot_group_receipt WHERE chat_id = -101 AND message_id = 88")
+                .query(Long.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT message_count FROM telegram_bot_speech_counter WHERE telegram_user_id = 993")
+                .query(Integer.class).single()).isOne();
     }
 
     @Test
@@ -140,7 +151,7 @@ class SpeechSettlementPersistenceTests {
     void preservesManualSnapshot() {
         UUID user = bind(995);
         ranking.syncHourly(LocalDate.of(2026, 5, 2), user, 40, NOW);
-        counters.increment(995, NOW.minusSeconds(3));
+        counters.collect(new GroupSpeechMessage(-101, 105, 995, NOW.minusSeconds(3)));
 
         sync.sync();
 
@@ -155,7 +166,7 @@ class SpeechSettlementPersistenceTests {
         UUID user = bind(996);
         LocalDate day = LocalDate.parse("2026-04-28");
         Instant sent = day.atStartOfDay().toInstant(ZoneOffset.UTC);
-        counters.increment(996, sent);
+        counters.collect(new GroupSpeechMessage(-101, 106, 996, sent));
         transactions.executeWithoutResult(status -> {
             ranking.settleDailyRanking(day);
             status.setRollbackOnly();
@@ -165,7 +176,22 @@ class SpeechSettlementPersistenceTests {
 
         assertThat(ranking.settleDailyRanking(day)).isTrue();
         assertThat(count(user)).isOne();
-        assertThatThrownBy(() -> counters.increment(996, sent)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> counters.collect(new GroupSpeechMessage(-101, 107, 996, sent)))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    /** 两个事务均已取得连接后再放行，确保收据唯一键存在真实竞争。 */
+    private void collectTogether(TelegramMessage message, CountDownLatch ready) {
+        transactions.executeWithoutResult(_ -> {
+            ready.countDown();
+            try {
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+            new GroupSpeechCollector(settings, counters, clock).onGroupMessage(message);
+        });
     }
 
     private int count(UUID id) {

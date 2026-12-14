@@ -33,15 +33,6 @@ public interface AuctionOpsPort {
     AuctionDetailSnapshot auctionDetail(UUID auctionId);
 
     /**
-     * 上架尚未到原定截止时间的待上架场次，返回新状态和版本。
-     *
-     * @throws ForbiddenException 操作者没有管理员角色
-     * @throws ResourceNotFoundException 场次不存在
-     * @throws ConflictException 版本已变化或场次已不能上架
-     */
-    AuctionChangeSnapshot activate(UUID auctionId, long expectedVersion, CurrentUser actor);
-
-    /**
      * 按原版本上架，将人工操作原因与结果一并记入审计。
      * @throws ForbiddenException 操作者不是管理员
      * @throws BusinessException 原因空白或超过 500 字
@@ -49,15 +40,6 @@ public interface AuctionOpsPort {
      * @throws ConflictException 版本过时或场次不允许上架
      */
     AuctionChangeSnapshot activate(UUID auctionId, long expectedVersion, String reason, CurrentUser actor);
-
-    /**
-     * 对已到实际截止时间的场次执行交割，空场也可结算。返回交割后的场次版本。
-     *
-     * @throws ForbiddenException 操作者没有管理员角色
-     * @throws ResourceNotFoundException 场次不存在
-     * @throws ConflictException 版本已变化、场次未到期或状态不允许交割
-     */
-    AuctionChangeSnapshot settleNow(UUID auctionId, long expectedVersion, CurrentUser actor);
 
     /**
      * 按原版本手动交割，将人工操作原因与结果一并记入审计。

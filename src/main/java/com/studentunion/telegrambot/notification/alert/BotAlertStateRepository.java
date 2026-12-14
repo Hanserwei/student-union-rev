@@ -1,4 +1,4 @@
-package com.studentunion.telegrambot.state;
+package com.studentunion.telegrambot.notification.alert;
 
 import java.time.Duration;
 import java.util.Optional;

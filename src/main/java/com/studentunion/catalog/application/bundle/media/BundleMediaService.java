@@ -47,7 +47,7 @@ public final class BundleMediaService {
         boolean imageSeen = false;
         for (int i = 0; i < inputs.size(); ++i) {
             BundleMediaInput input = inputs.get(i);
-            MediaType type = type(input, source, owner, mode != BundleMediaMode.IMPORT);
+            MediaType type = type(input, source, owner, mode);
             AccessLevel access = input.access(policy, type, !imageSeen && type == MediaType.IMAGE);
             imageSeen |= type == MediaType.IMAGE;
             UUID id = Objects.requireNonNullElseGet(input.stagedMemberMediaId(), UUID::randomUUID);
@@ -78,11 +78,13 @@ public final class BundleMediaService {
         return gallery;
     }
 
-    private MediaType type(BundleMediaInput input, BundleSource source, UUID owner, boolean dryRun) {
+    private MediaType type(BundleMediaInput input, BundleSource source, UUID owner, BundleMediaMode mode) {
         if (input.bundlePath() != null)
             return source.asset(input.bundlePath()).type();
-        if (input.stagedMemberMediaId() != null)
-            return staging.resolve(new StagedMediaClaim(input.stagedMemberMediaId(), owner), dryRun);
+        if (input.stagedMemberMediaId() != null) {
+            var claim = new StagedMediaClaim(input.stagedMemberMediaId(), owner);
+            return mode == BundleMediaMode.IMPORT ? staging.claim(claim) : staging.preview(claim);
+        }
         return Objects.requireNonNull(input.declaredType());
     }
 }

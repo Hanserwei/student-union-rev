@@ -1,5 +1,6 @@
 package com.studentunion.telegrambot.handler.ops;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,8 +17,10 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.shared.system.ModulithEventOpsService;
 import com.studentunion.shared.system.PublicationMetadata;
-import com.studentunion.shared.system.PublicationStats;
+import com.studentunion.shared.system.PublicationOverview;
 import com.studentunion.shared.system.resubmission.FailedResubmissionResult;
+import com.studentunion.telegrambot.client.InlineKeyboardButton;
+import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
@@ -115,14 +118,19 @@ final class OpsCommandHandler implements BotCommandHandler {
             return;
         }
 
-        BotCallbackAction action = reasons.claim(operator, context.conversation());
-        reasons.confirm(context, action, reason.strip(), prompt(action));
+        BotCallbackAction action = reasons.operation(context);
+        String impact = prompt(action);
+        BotCallbackAction pending = reasons.confirm(operator, action, reason.strip());
+        InlineKeyboardButton button = presenter.button(operator, "确认执行", pending);
+        var keyboard = new InlineKeyboardMarkup(List.of(List.of(button)));
+        presenter.show(operator, context.panel(),
+                new TelegramText(impact + "\n原因已收录，确认后执行。发送 /cancel 可取消。", null, keyboard));
     }
 
     private void showEvents(TelegramOperator operator, @Nullable TelegramMessage original) {
-        PublicationStats stats = events.stats();
-        presenter.show(operator, original, panels.events(operator, stats),
-                () -> panels.banner(stats, media.stats(null)));
+        PublicationOverview overview = events.overview();
+        presenter.show(operator, original, panels.events(operator, overview),
+                () -> panels.banner(overview.stats(), media.stats(null)));
     }
 
     /** 先校验已认领确认卡的理由和动作，避免运维任务执行后才因审计失败报错。 */

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -15,7 +14,6 @@ import com.studentunion.content.api.ContentStatsSnapshot;
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
-import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.banner.BannerMetric;
 import com.studentunion.telegrambot.banner.BannerSpec;
 import com.studentunion.telegrambot.banner.BannerTone;
@@ -26,37 +24,29 @@ import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
-/** 管理员内容列表。一次写入可能改变排序，成功和冲突后均按原筛选范围重查并重签按钮。 */
+/** 管理员内容列表。一次写入可能改变排序，成功后按原筛选范围重查，冲突后通过只读导航刷新。 */
 @Component
 final class ContentListService {
     static final String PAGE = BotNavigation.CONTENT;
     static final String CHANGE = "content.change";
-    static final String CONFLICT = "操作冲突（409），已刷新，请核对最新状态后再操作。\n";
 
     private final ContentOpsPort content;
-    private final BotCallbackRepository callbacks;
+    private final BotCardPresenter presenter;
     private final ConsoleLinkBuilder console;
 
-    ContentListService(ContentOpsPort content, BotCallbackRepository callbacks, ConsoleLinkBuilder console) {
+    ContentListService(ContentOpsPort content, BotCardPresenter presenter, ConsoleLinkBuilder console) {
         this.content = content;
-        this.callbacks = callbacks;
+        this.presenter = presenter;
         this.console = console;
     }
 
-    /** 只提交签发时的目标状态和版本。出现业务冲突或仓储乐观锁冲突时，保留页码并更新可选动作。 */
-    TelegramText change(TelegramOperator operator, BotCallbackAction button) {
-        ContentPage page = ContentPage.restore(button.payload());
+    /** 只提交签发时的目标状态和版本。冲突向外传播，避免在回滚事务中重签按钮。 */
+    TelegramText change(TelegramOperator operator, ContentPage page, BotCallbackAction button) {
         ContentAction action = ContentAction.valueOf(button.payload().required("action").asString());
-        String notice;
-        try {
-            ContentChangeSnapshot result = action.apply(content, button);
-            notice = action.label() + "成功，版本 " + result.version() + "。\n";
-        } catch (ConflictException | OptimisticLockingFailureException conflict) {
-            notice = CONFLICT;
-        }
+        ContentChangeSnapshot result = action.apply(content, button);
+        String notice = action.label() + "成功，版本 " + result.version() + "。\n";
         return show(operator, page, notice);
     }
 
@@ -112,7 +102,7 @@ final class ContentListService {
                 data.put("city", item.cityCode());
             }
             var button = new BotCallbackAction(CHANGE, data, item.version(), null);
-            row.add(new InlineKeyboardButton(number + " " + action.label(), callbacks.issue(operator, button), null));
+            row.add(presenter.button(operator, number + " " + action.label(), button));
         }
         if (!"notices".equals(page.command())) {
             console.link("admin", "content", page.command(), item.id().toString())
@@ -128,7 +118,7 @@ final class ContentListService {
 
     private InlineKeyboardButton navigate(TelegramOperator operator, ContentPage page, int index, String label) {
         var button = new BotCallbackAction(PAGE, page.payload(index).put("paging", index != page.index()), null, null);
-        return new InlineKeyboardButton(label, callbacks.issue(operator, button), null);
+        return presenter.button(operator, label, button);
     }
 
     private static String status(ContentItemBrief item) {

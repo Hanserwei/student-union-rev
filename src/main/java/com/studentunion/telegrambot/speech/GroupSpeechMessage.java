@@ -1,4 +1,4 @@
-package com.studentunion.telegrambot.state;
+package com.studentunion.telegrambot.speech;
 
 import java.time.Instant;
 

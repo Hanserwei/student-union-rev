@@ -20,7 +20,6 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
-import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.city;
 import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.target;
@@ -34,22 +33,20 @@ final class ReviewWorkspace {
     private final ReviewQueryService queries;
     private final ReportOpsPort reports;
     private final CatalogOpsPort catalog;
-    private final BotCallbackRepository callbacks;
     private final BotCardPresenter presenter;
 
     ReviewWorkspace(ReviewQueryService queries, ReportOpsPort reports,
-            CatalogOpsPort catalog, BotCallbackRepository callbacks, BotCardPresenter presenter) {
+            CatalogOpsPort catalog, BotCardPresenter presenter) {
         this.queries = queries;
         this.reports = reports;
         this.catalog = catalog;
-        this.callbacks = callbacks;
         this.presenter = presenter;
     }
 
     /** 分城授权可能在两次翻页之间缩小，重新计算末页，避免在空页上失去选择入口。 */
     TelegramText choose(TelegramOperator operator, int page) {
         List<CityCode> granted = queries.cities(operator.actor());
-        var keyboard = new ReviewKeyboard(callbacks, operator);
+        var keyboard = new ReviewKeyboard(presenter, operator);
         int current = Math.min(page, (granted.size() - 1) / CITIES_PER_PAGE);
         int start = current * CITIES_PER_PAGE;
         int end = Math.min(start + CITIES_PER_PAGE, granted.size());
@@ -75,7 +72,7 @@ final class ReviewWorkspace {
         queries.requireCity(operator.actor(), code);
         ReviewMetrics counts = ReviewMetrics.from(reports.reviewStats(operator.actor(), code),
                 catalog.reviewStats(operator.actor(), code));
-        var keyboard = new ReviewKeyboard(callbacks, operator);
+        var keyboard = new ReviewKeyboard(presenter, operator);
         keyboard.tabs(code, counts, action);
         if (granted.size() > 1) {
             keyboard.add("切换城市 · " + code.value(), ReviewAction.CITIES,

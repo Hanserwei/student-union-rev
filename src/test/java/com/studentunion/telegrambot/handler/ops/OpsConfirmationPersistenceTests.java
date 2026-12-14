@@ -1,5 +1,6 @@
 package com.studentunion.telegrambot.handler.ops;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -37,7 +38,9 @@ import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackRepository;
+import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationRepository;
+import com.studentunion.telegrambot.testsupport.BotReplyRecorder;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,6 +81,56 @@ class OpsConfirmationPersistenceTests {
     TelegramApiClient api;
     @MockitoSpyBean
     MediaOpsPort media;
+
+    @Test
+    @DisplayName("理由回复沿用原步骤和目标，重复消息只签一张确认卡，重复点击只执行一次")
+    void confirmsWithoutIntermediateToken() {
+        failedJob();
+        var operator = new TelegramOperator(user, "admin", "管理员", actor, 43);
+        when(operators.findActiveOperator(43)).thenReturn(Optional.of(operator));
+        var replies = new BotReplyRecorder(43, api);
+        var sender = new TelegramUser(43, false, null);
+        var panel = new TelegramMessage(1, new TelegramChat(43, "private"), null, 1, "媒体");
+        var target = JsonNodeFactory.instance.objectNode().put("id", job.toString());
+        var action = new BotCallbackAction(OpsPanels.RETRY, target, null, null);
+        String token = callbacks.issue(operator, action);
+
+        dispatcher.dispatch(new TelegramUpdate(43, null, new TelegramCallbackQuery("start", sender, panel, token)));
+
+        BotConversation step = conversations.findActive(operator).orElseThrow();
+        assertThat(step.payload().has("token")).isFalse();
+        assertThat(step.payload().required("target")).isEqualTo(target);
+        assertThat(issued(OpsPanels.RETRY)).isOne();
+
+        var input = new TelegramUpdate(44, new TelegramMessage(2, panel.chat(), sender, 2, REASON), null);
+        dispatcher.dispatch(input);
+        String confirm = Objects.requireNonNull(replies.buttons().getFirst().callbackData());
+        dispatcher.dispatch(input);
+        assertThat(issued(OpsReasonStep.CONFIRM)).isOne();
+        dispatcher.dispatch(new TelegramUpdate(45, null, new TelegramCallbackQuery("ok", sender, panel, confirm)));
+        dispatcher.dispatch(new TelegramUpdate(46, null, new TelegramCallbackQuery("again", sender, panel, confirm)));
+
+        verify(media).retryJob(job, REASON, actor);
+        assertThat(audits()).isOne();
+        assertThat(conversations.findActive(operator)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("升级前只保留内部令牌的旧理由步骤退出并提示重新发起")
+    void retiresOldPrompt() {
+        var operator = new TelegramOperator(user, "admin", "管理员", actor, 47);
+        when(operators.findActiveOperator(47)).thenReturn(Optional.of(operator));
+        conversations.save(operator, new BotConversation(OpsReasonStep.STEP,
+                JsonNodeFactory.instance.objectNode().put("token", "old")));
+        var input = new TelegramMessage(1, new TelegramChat(47, "private"), new TelegramUser(47, false, null),
+                1, REASON);
+
+        dispatcher.dispatch(new TelegramUpdate(47, input, null));
+
+        assertThat(conversations.findActive(operator)).isEmpty();
+        assertThat(issued(OpsReasonStep.CONFIRM)).isZero();
+        assertThat(audits()).isZero();
+    }
 
     @Test
     @DisplayName("任务重置后事务临时失败，重投原更新只提交一次任务重置与审计")
@@ -130,14 +183,19 @@ class OpsConfirmationPersistenceTests {
         return new TelegramUpdate(id, null, new TelegramCallbackQuery("confirm", sender, message, token));
     }
 
+    private int issued(String type) {
+        return jdbc.sql("SELECT count(*) FROM telegram_bot_callback_action WHERE operator_id = ? AND action_type = ?")
+                .params(user, type).query(Integer.class).single();
+    }
+
     private void failedJob() {
         UUID asset = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO media_asset (id, access_level, storage_scope, object_key, content_type, size_bytes, sha256,
                     processing_status, claim_token_hash, city_code, retention_expires_at)
-                VALUES (?, 'PRIVATE_REVIEW_EVIDENCE', 'private-review-evidence', 'test', 'image/png', 10,
+                VALUES (?, 'PRIVATE_REVIEW_EVIDENCE', 'private-review-evidence', ?, 'image/png', 10,
                     repeat('a', 64), 'FAILED', repeat('b', 64), 'cd', now() + interval '1 day')
-                """).param(asset).update();
+                """).params(asset, asset.toString()).update();
         jdbc.sql("""
                 INSERT INTO media_processing_job (id, asset_id, job_type, status, attempts, next_run_at,
                     created_at, updated_at)

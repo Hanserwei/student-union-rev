@@ -8,7 +8,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -26,7 +25,6 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
-import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.banner.BannerMetric;
 import com.studentunion.telegrambot.banner.BannerSpec;
 import com.studentunion.telegrambot.banner.BannerTone;
@@ -63,13 +61,16 @@ final class IdentityCommandHandler implements BotCommandHandler {
     private final IdentityOpsPort identity;
     private final IncentiveOpsPort incentives;
     private final MemberAdminChat chat;
+    private final BotCardPresenter presenter;
     private final ConsoleLinkBuilder links;
 
     IdentityCommandHandler(IdentityOpsPort identity, IncentiveOpsPort incentives, MemberAdminChat chat,
+            BotCardPresenter presenter,
             ConsoleLinkBuilder links) {
         this.identity = identity;
         this.incentives = incentives;
         this.chat = chat;
+        this.presenter = presenter;
         this.links = links;
     }
 
@@ -174,18 +175,11 @@ final class IdentityCommandHandler implements BotCommandHandler {
         ObjectNode target = JsonNodeFactory.instance.objectNode().put("userId",
                 request.member().userId().toString());
         var action = new BotCallbackAction(DETAIL, target, null, null);
-        chat.refreshOnConflict(context, action);
-        try {
-            String receipt = request.execute(identity, reason, operator.actor());
-            UUID id = request.member().userId();
-            chat.finishMember(context, request.member(), receipt,
-                    () -> MemberAdminChat.banner(identity.userDetail(id), incentives.accountSnapshot(id)));
-        } catch (ConflictException | OptimisticLockingFailureException conflict) {
-            var keyboard = new InlineKeyboardMarkup(
-                    List.of(List.of(chat.button(operator, BotCardPresenter.REFRESH, action))));
-            chat.show(operator, context.message(), new TelegramText("账号操作冲突（409），请刷新后核对版本和状态。",
-                    null, keyboard), null);
-        }
+        presenter.refreshOnConflict(context, action);
+        String receipt = request.execute(identity, reason, operator.actor());
+        UUID id = request.member().userId();
+        chat.finishMember(context, request.member(), receipt,
+                () -> MemberAdminChat.banner(identity.userDetail(id), incentives.accountSnapshot(id)));
     }
 
     /** 候选按钮只保存站内 UUID，选择后才读取余额、治理版本与授权快照。 */
@@ -197,7 +191,7 @@ final class IdentityCommandHandler implements BotCommandHandler {
             var action = new BotCallbackAction(DETAIL, data, null, null);
             String label = BotTextFormatter
                     .truncate(user.username() + " · " + OperatorText.summary(user.displayName(), 128), 60);
-            rows.add(List.of(chat.button(operator, label, action)));
+            rows.add(List.of(presenter.button(operator, label, action)));
         }
         String hint = matches.hasNext() ? "仅展示前 " + rows.size() + " 位，可缩小搜索范围。" : "";
         chat.send(operator, original, "匹配到 " + matches.totalElements() + " 位会员，请选择查看详情。" + hint, rows);
@@ -208,12 +202,13 @@ final class IdentityCommandHandler implements BotCommandHandler {
         TelegramOperator operator = context.operator();
         IdentityStatsSnapshot members = identity.stats();
         IncentiveStatsSnapshot balances = incentives.stats();
-        var keyboard = new InlineKeyboardMarkup(List.of(List.of(findButton(operator)), List.of(chat.button(operator,
-                BotCardPresenter.REFRESH, BotNavigation.to(BotNavigation.MEMBERS)))));
+        var keyboard = new InlineKeyboardMarkup(
+                List.of(List.of(findButton(operator)), List.of(presenter.button(operator,
+                        BotCardPresenter.REFRESH, BotNavigation.to(BotNavigation.MEMBERS)))));
         String text = "会员与积分\n会员总数 %d · 已绑定 TG %d\n24h 新增 %d · 冻结积分 %s\n选择会员查看流水或调整账本。".formatted(
                 members.totalUsers(), members.telegramBoundUsers(), members.newUsersLast24h(),
                 balances.totalFrozenPoints());
-        chat.show(operator, context.message(), new TelegramText(text, null, keyboard),
+        presenter.show(operator, context.message(), new TelegramText(text, null, keyboard),
                 () -> new BannerSpec("会员与积分", "全站", "管理员 · 会员与账本概况", BannerTone.INDIGO, List.of(
                         new BannerMetric("会员总数", members.totalUsers(), BannerTone.INFO),
                         new BannerMetric("已绑定 TG", members.telegramBoundUsers(), BannerTone.GOOD),
@@ -222,7 +217,7 @@ final class IdentityCommandHandler implements BotCommandHandler {
     }
 
     private InlineKeyboardButton findButton(TelegramOperator operator) {
-        return chat.button(operator, "🔍 查找会员", BotNavigation.to(BotNavigation.FIND_MEMBER));
+        return presenter.button(operator, "🔍 查找会员", BotNavigation.to(BotNavigation.FIND_MEMBER));
     }
 
     /** 治理与账本按同一会员标识取数，图片内只出现数值和受控账号状态。 */
@@ -231,23 +226,25 @@ final class IdentityCommandHandler implements BotCommandHandler {
         IncentiveAccountSnapshot account = incentives.accountSnapshot(id);
         var rows = new ArrayList<List<InlineKeyboardButton>>();
         var member = new MemberTarget(user.userId(), user.username());
-        rows.add(List.of(chat.button(operator, "📜 最近流水", BotNavigation.to(BotNavigation.LEDGER, member.payload())),
-                chat.button(operator, "💰 积分/信誉调账",
-                        new BotCallbackAction(MemberAdminChat.ADJUST, member.payload(), null, null))));
+        rows.add(
+                List.of(presenter.button(operator, "📜 最近流水", BotNavigation.to(BotNavigation.LEDGER, member.payload())),
+                        presenter.button(operator, "💰 积分/信誉调账",
+                                new BotCallbackAction(MemberAdminChat.ADJUST, member.payload(), null, null))));
         for (GovernanceOperation operation : GovernanceOperation.values()) {
             if (operation.available(user, operator)) {
                 GovernanceRequest request = GovernanceRequest.of(user, operation);
                 var action = new BotCallbackAction(START, request.payload(), request.expectedVersion(), null);
-                rows.add(List.of(chat.button(operator, operation.label(), action)));
+                rows.add(List.of(presenter.button(operator, operation.label(), action)));
             }
         }
-        rows.add(List.of(chat.button(operator, BotCardPresenter.REFRESH, BotNavigation.to(DETAIL, member.payload())),
+        rows.add(List.of(
+                presenter.button(operator, BotCardPresenter.REFRESH, BotNavigation.to(DETAIL, member.payload())),
                 findButton(operator)));
         links.link("admin", "users", id.toString())
                 .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url))));
         String hint = operator.userId().equals(id) ? "\n这是你的账号，已禁用可能中断本人访问的操作。" : "";
         var card = new TelegramText(detail(user, account) + hint, "HTML", new InlineKeyboardMarkup(rows));
-        chat.show(operator, original, card, () -> MemberAdminChat.banner(user, account));
+        presenter.show(operator, original, card, () -> MemberAdminChat.banner(user, account));
     }
 
     private static String detail(IdentityUserSnapshot user, IncentiveAccountSnapshot account) {

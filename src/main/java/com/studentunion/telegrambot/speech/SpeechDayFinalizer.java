@@ -11,8 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.incentive.api.SpeechCounterSample;
 import com.studentunion.incentive.api.SpeechDaySource;
 import com.studentunion.incentive.api.SpeechIntake;
-import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 /** 持久计数的收尾不随接收开关停用，关停或重启前的未同步日期仍可完成结算。 */
 @Component

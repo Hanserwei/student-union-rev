@@ -17,12 +17,6 @@ class BotTextFormatterTests {
     }
 
     @Test
-    @DisplayName("MarkdownV2 保留字符和反斜线逐一转义")
-    void escapesMarkdown() {
-        assertThat(BotTextFormatter.escapeMarkdown("*a_[b]\\.")).isEqualTo("\\*a\\_\\[b\\]\\\\\\.");
-    }
-
-    @Test
     @DisplayName("HTML 不会把动态文本解析为标签")
     void escapesHtml() {
         assertThat(BotTextFormatter.escapeHtml("<b>&\"")).isEqualTo("&lt;b&gt;&amp;&quot;");

@@ -1,4 +1,4 @@
-package com.studentunion.content.api.config;
+package com.studentunion.content.application.admin;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,15 +22,12 @@ import com.studentunion.content.api.ContentChangeSnapshot;
 import com.studentunion.content.api.ContentItemBrief;
 import com.studentunion.content.api.ContentOpsPort;
 import com.studentunion.content.api.ContentStatsSnapshot;
-import com.studentunion.content.application.admin.AnnouncementEditor;
-import com.studentunion.content.application.admin.EntertainmentEditor;
-import com.studentunion.content.application.admin.NoticeEditor;
-import com.studentunion.content.application.admin.NoticeScope;
 import com.studentunion.content.application.admin.view.AdminAnnouncementCard;
 import com.studentunion.content.application.admin.view.AdminContentStats;
 import com.studentunion.content.application.admin.view.AdminEntertainmentCard;
 import com.studentunion.content.application.admin.view.AdminNotice;
 import com.studentunion.content.application.admin.view.ContentRevision;
+import com.studentunion.content.application.admin.view.NoticeScope;
 import com.studentunion.content.domain.PublishStatus;
 import com.studentunion.content.domain.announcement.AnnouncementCategory;
 import com.studentunion.content.domain.entertainment.EntertainmentCategory;
@@ -66,7 +63,7 @@ class ContentOpsAdapterTests {
     private final AnnouncementEditor announcementEditor = mock(AnnouncementEditor.class);
     private final EntertainmentEditor entertainmentEditor = mock(EntertainmentEditor.class);
     private final ContentOpsPort port = AuthorizationAdvisorProxyFactory.withDefaults().proxy(
-            new ContentOpsConfig().contentOpsPort(stats, bulletins, announcements, entertainments,
+            new ContentOpsAdapter(stats, bulletins, announcements, entertainments,
                     noticeEditor, announcementEditor, entertainmentEditor));
 
     @BeforeEach

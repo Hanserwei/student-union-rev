@@ -60,13 +60,6 @@ class IdentityOpsAdapter implements IdentityOpsPort {
                 stats.pendingReferrals());
     }
 
-    /** 两个签名都在适配器上实现，确保分项查询也经过本类的管理员方法授权。 */
-    @Override
-    public PageResult<IdentityUserBrief> searchUsers(@Nullable String query, @Nullable String status,
-            @Nullable ActorRole role, PageQuery page) {
-        return searchUsers(new IdentityUserFilter(query, status, role), page);
-    }
-
     /** 不附加绑定或分城限制，保留读模型的分页条件、匹配总数和条目顺序。 */
     @Override
     public PageResult<IdentityUserBrief> searchUsers(IdentityUserFilter filter, PageQuery page) {

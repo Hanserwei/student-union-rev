@@ -14,10 +14,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotAlert;
-import com.studentunion.telegrambot.state.BotAlertClaim;
-import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateRepository;
+import com.studentunion.telegrambot.notification.alert.BotAlert;
+import com.studentunion.telegrambot.notification.alert.BotAlertClaim;
+import com.studentunion.telegrambot.notification.alert.BotAlertState;
+import com.studentunion.telegrambot.notification.alert.BotAlertStateRepository;
 
 /** 认领和恢复共用代次检查，慢实例不得用旧样本替换新租约或撤销已经提交的恢复。 */
 @Repository

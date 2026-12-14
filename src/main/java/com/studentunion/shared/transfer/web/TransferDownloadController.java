@@ -20,10 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.export.AdminExportResponses;
-import com.studentunion.shared.export.ExportFormat;
 import com.studentunion.shared.transfer.FileImportHandler;
 import com.studentunion.shared.transfer.TransferFormat;
 import com.studentunion.shared.transfer.TransferRegistry;
+import com.studentunion.shared.transfer.exporting.TransferExportFormats;
 import com.studentunion.shared.transfer.files.TransferWorkspace;
 import com.studentunion.shared.transfer.job.TransferJobReader;
 import com.studentunion.shared.transfer.job.TransferJobView;
@@ -70,7 +70,7 @@ class TransferDownloadController {
         TransferFormat format = errors ? TransferFormat.XLSX : job.format();
         try (FileChannel file = files.open(id, format, errors)) {
             long size = file.size();
-            response.setContentType(ExportFormat.valueOf(format.name()).mediaType().toString());
+            response.setContentType(TransferExportFormats.asExport(format).mediaType().toString());
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()

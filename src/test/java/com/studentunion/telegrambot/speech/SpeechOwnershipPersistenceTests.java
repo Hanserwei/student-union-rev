@@ -36,8 +36,6 @@ import com.studentunion.incentive.application.ranking.SpeechRankingService;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
-import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,14 +78,14 @@ class SpeechOwnershipPersistenceTests {
         long source = 1000 + extra;
         UUID first = member(source);
         Instant time = noon(day);
-        counters.increment(source, time);
+        counters.collect(new GroupSpeechMessage(-101, 201 + extra * 10, source, time));
         sync.sync();
         assertThat(owner(day, source)).isEqualTo(first);
 
         rebind(first, 2000 + extra);
         UUID second = member(source);
         if (extra > 0) {
-            counters.increment(source, time.minusSeconds(1));
+            counters.collect(new GroupSpeechMessage(-101, 202 + extra * 10, source, time.minusSeconds(1)));
             sync.sync();
             assertThat(owner(day, source)).isEqualTo(second);
         }
@@ -110,8 +108,8 @@ class SpeechOwnershipPersistenceTests {
     void staleDeliveryAfterRebinding() {
         LocalDate day = LocalDate.of(2020, 1, 3);
         UUID first = member(1010);
-        counters.increment(1010, noon(day));
-        counters.increment(1010, noon(day).minusSeconds(2));
+        counters.collect(new GroupSpeechMessage(-101, 203, 1010, noon(day)));
+        counters.collect(new GroupSpeechMessage(-101, 204, 1010, noon(day).minusSeconds(2)));
         sync.sync();
         rebind(first, 2010);
         UUID second = member(1010);
@@ -128,7 +126,7 @@ class SpeechOwnershipPersistenceTests {
     void removesUnboundSource() {
         LocalDate day = LocalDate.of(2020, 1, 4);
         UUID first = member(1020);
-        counters.increment(1020, noon(day));
+        counters.collect(new GroupSpeechMessage(-101, 205, 1020, noon(day)));
         sync.sync();
         rebind(first, 2020);
 
@@ -144,7 +142,7 @@ class SpeechOwnershipPersistenceTests {
         LocalDate day = LocalDate.of(2020, 1, 5);
         Instant time = noon(day);
         UUID first = member(1030);
-        counters.increment(1030, time);
+        counters.collect(new GroupSpeechMessage(-101, 206, 1030, time));
         sync.sync();
         ranking.syncHourly(day, first, 40, time.plusSeconds(1));
         rebind(first, 2030);
@@ -192,7 +190,7 @@ class SpeechOwnershipPersistenceTests {
     void overlappingSettlementsWaitForLastReceipt() throws Exception {
         LocalDate day = LocalDate.of(2020, 1, 7);
         UUID first = member(1040);
-        counters.increment(1040, noon(day));
+        counters.collect(new GroupSpeechMessage(-101, 207, 1040, noon(day)));
         sync.sync();
         rebind(first, 2040);
         UUID second = member(1040);
@@ -216,6 +214,34 @@ class SpeechOwnershipPersistenceTests {
         assertThat(winners(day)).containsExactly(second);
         assertThat(score(day, second)).isEqualTo(2);
         assertThat(rewards(day)).containsExactly(second);
+    }
+
+    @Test
+    @DisplayName("小时同步持有日期共享锁时日结等待，提交后归档、冻结和奖励均只有一份")
+    void settlementWaitsForSync() throws Exception {
+        LocalDate day = LocalDate.of(2020, 1, 8);
+        UUID user = member(1050);
+        counters.collect(new GroupSpeechMessage(-101, 818, 1050, noon(day)));
+
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Boolean> settlement = transactions.execute(_ -> {
+                assertThat(intake.syncSpeechSample(1050, day, 1, noon(day))).isEqualTo(SpeechSyncResult.APPLIED);
+                Future<Boolean> waiting = pool.submit(() -> ranking.settleDailyRanking(day));
+                await().pollInSameThread().until(() -> jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+                            AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+                        """).query(Boolean.class).single());
+                return waiting;
+            });
+            assertThat(settlement.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+
+        assertThat(intake.syncSpeechSample(1050, day, 2, noon(day))).isEqualTo(SpeechSyncResult.CLOSED);
+        assertThat(winners(day)).containsExactly(user);
+        assertThat(rewards(day)).containsExactly(user);
+        assertThat(jdbc.sql("""
+                SELECT synced_count FROM telegram_bot_speech_counter WHERE stat_date = ? AND finalized_at IS NOT NULL
+                """).param(day).query(Integer.class).single()).isOne();
     }
 
     private static Instant noon(LocalDate day) {

@@ -1,6 +1,7 @@
 package com.studentunion.telegrambot.handler;
 
 import java.math.BigInteger;
+import java.util.List;
 
 import com.studentunion.auction.api.AuctionOpsPort;
 import com.studentunion.auction.api.AuctionStatsSnapshot;
@@ -20,8 +21,9 @@ import com.studentunion.report.api.ReportOpsPort;
 import com.studentunion.shared.audit.AdminAuditQueryService;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.shared.system.ModulithEventOpsService;
+import com.studentunion.shared.system.PublicationOverview;
 import com.studentunion.shared.system.PublicationStats;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
+import com.studentunion.telegrambot.speech.BotSpeechCounterRepository;
 import com.studentunion.telegrambot.testsupport.AdminCommandChat;
 
 import static org.mockito.Mockito.mock;
@@ -48,7 +50,9 @@ abstract class TelegramWorkspaceFixture {
         when(catalog.adminStats(null)).thenReturn(mock(CatalogAdminStatsSnapshot.class));
         when(reports.adminStats(null)).thenReturn(new ReportAdminStatsSnapshot(12, 1, 0, 0, 0, 0));
         when(media.stats(null)).thenReturn(mock(MediaStatsSnapshot.class));
-        when(events.stats()).thenReturn(mock(PublicationStats.class));
+        PublicationStats stats = mock();
+        when(events.stats()).thenReturn(stats);
+        when(events.overview()).thenReturn(new PublicationOverview(stats, List.of()));
         when(auctions.stats()).thenReturn(mock(AuctionStatsSnapshot.class));
         when(incentives.stats())
                 .thenReturn(new IncentiveStatsSnapshot(12, BigInteger.TEN, BigInteger.ONE, 0, 0, 0, null));

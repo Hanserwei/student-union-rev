@@ -14,9 +14,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.studentunion.content.application.admin.NoticeScope;
 import com.studentunion.content.application.admin.view.AdminFaq;
 import com.studentunion.content.application.admin.view.AdminNotice;
+import com.studentunion.content.application.admin.view.NoticeScope;
 import com.studentunion.content.application.view.LinkView;
 import com.studentunion.content.domain.PublishStatus;
 import com.studentunion.shared.domain.PageQuery;

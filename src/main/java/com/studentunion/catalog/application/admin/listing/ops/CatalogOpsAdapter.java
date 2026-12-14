@@ -27,6 +27,7 @@ import com.studentunion.catalog.application.admin.listing.view.ListingChangeResu
 import com.studentunion.catalog.application.admin.listing.view.ListingReviewStats;
 import com.studentunion.catalog.application.review.ListingReviews;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
+import com.studentunion.catalog.infrastructure.admin.CatalogTargetReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
@@ -44,13 +45,15 @@ class CatalogOpsAdapter implements CatalogOpsPort {
     private final ListingAdministration listings;
     private final ListingReviews reviews;
     private final CollectionAdministration collections;
+    private final CatalogTargetReader targets;
     private final CurrentUserResolver actors;
 
     CatalogOpsAdapter(ListingAdministration listings, ListingReviews reviews, CollectionAdministration collections,
-            CurrentUserResolver actors) {
+            CatalogTargetReader targets, CurrentUserResolver actors) {
         this.listings = listings;
         this.reviews = reviews;
         this.collections = collections;
+        this.targets = targets;
         this.actors = actors;
     }
 
@@ -77,6 +80,18 @@ class CatalogOpsAdapter implements CatalogOpsPort {
         requireAdmin(actors.resolve());
         var filter = new AdminListingFilter(city, null, null, null, null, query);
         return listingPage(listings.search(filter, page));
+    }
+
+    @Override
+    public Optional<CatalogListingBrief> listingByCode(CityCode city, String displayCode) {
+        requireAdmin(actors.resolve());
+        return targets.listingByCode(city, displayCode);
+    }
+
+    @Override
+    public Optional<CatalogCollectionBrief> collection(CityCode city, UUID id) {
+        requireAdmin(actors.resolve());
+        return targets.collection(city, id);
     }
 
     @Override

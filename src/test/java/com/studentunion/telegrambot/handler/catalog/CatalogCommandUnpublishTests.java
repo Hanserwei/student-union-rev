@@ -15,8 +15,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import com.studentunion.catalog.api.CatalogListingChange;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ResourceNotFoundException;
-import com.studentunion.telegrambot.client.TelegramApiException;
-import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.common.BotCommandChat;
 import com.studentunion.telegrambot.state.BotConversation;
@@ -32,8 +30,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -70,18 +66,6 @@ class CatalogCommandUnpublishTests {
         assertThat(chat.last().text()).contains("已有未完成", "/cancel");
         verify(fixture.conversations, never()).save(any(), any());
         verify(fixture.conversations, never()).clear(any());
-    }
-
-    @Test
-    @DisplayName("补录提示发送失败时清理步骤，避免后续消息误触发下架")
-    void clearsUndeliveredPrompt() {
-        fixture.open(PUBLISHED);
-        doThrow(mock(TelegramApiException.class)).when(chat.api()).editMessageText(any(), any(TelegramText.class));
-
-        assertThatThrownBy(() -> fixture.click("下架")).isInstanceOf(TelegramApiException.class);
-
-        verify(fixture.conversations).clear(ADMIN);
-        verify(fixture.catalog, never()).unpublishListing(any(), anyLong(), any(), any(), any());
     }
 
     static Stream<String> invalidReasons() {
@@ -165,7 +149,7 @@ class CatalogCommandUnpublishTests {
         fixture.click("确认下架");
 
         verify(fixture.conversations).clear(ADMIN);
-        assertThat(chat.last().text()).contains("409", "已被他人修改");
+        assertThat(chat.last().text()).contains("409", "请刷新");
         assertThat(chat.action("↻ 刷新").payload().toString()).doesNotContain("运营调整", "expectedVersion");
         fixture.click("↻ 刷新");
         assertThat(chat.last().text()).contains("编号：<code>A01</code>");

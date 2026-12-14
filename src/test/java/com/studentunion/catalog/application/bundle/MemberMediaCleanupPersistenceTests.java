@@ -63,7 +63,7 @@ class MemberMediaCleanupPersistenceTests extends BundleHttpFixture {
         UUID failed = jdbc.sql("SELECT id FROM catalog_staged_member_media LIMIT 1").query(UUID.class).single();
         assertThatThrownBy(
                 () -> transactions.executeWithoutResult(
-                        _ -> staging.resolve(new StagedMediaClaim(failed, UUID.fromString(ACTOR)), false)))
+                        _ -> staging.claim(new StagedMediaClaim(failed, UUID.fromString(ACTOR)))))
                 .isInstanceOf(BusinessException.class);
         jdbc.sql("UPDATE catalog_staged_member_media SET next_cleanup_at = now()").update();
         staging.purgeExpired();
@@ -79,7 +79,7 @@ class MemberMediaCleanupPersistenceTests extends BundleHttpFixture {
         Path original = volume.resolve("members").resolve(id.toString()).resolve("original.jpg");
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             transactions.executeWithoutResult(status -> {
-                staging.resolve(claim, false);
+                staging.claim(claim);
                 // 另一连接已到清理时刻，能看到未提交删除之前的登记，必须跳过被认领事务锁住的行。
                 doReturn(now.plus(8, ChronoUnit.DAYS)).when(clock).instant();
                 try {
@@ -92,7 +92,7 @@ class MemberMediaCleanupPersistenceTests extends BundleHttpFixture {
         }
         doReturn(now).when(clock).instant();
         assertThat(original).hasBinaryContent(JPEG);
-        transactions.executeWithoutResult(_ -> staging.resolve(claim, false));
+        transactions.executeWithoutResult(_ -> staging.claim(claim));
         assertThat(count("SELECT count(*) FROM catalog_staged_member_media")).isZero();
     }
 

@@ -16,12 +16,10 @@ import org.junit.jupiter.params.provider.NullSource;
 
 import com.studentunion.auction.api.AuctionBrief;
 import com.studentunion.auction.api.AuctionCancellationSnapshot;
-import com.studentunion.auction.api.AuctionChangeSnapshot;
 import com.studentunion.auction.api.AuctionDetailSnapshot;
 import com.studentunion.auction.api.AuctionOpsPort;
 import com.studentunion.auction.api.AuctionStatsSnapshot;
 import com.studentunion.auction.application.admin.AuctionCancellationReceipt;
-import com.studentunion.auction.application.admin.AuctionChangeReceipt;
 import com.studentunion.auction.application.admin.view.AdminAuctionDetail;
 import com.studentunion.auction.application.admin.view.AdminAuctionStats;
 import com.studentunion.auction.domain.AuctionRules;
@@ -117,22 +115,6 @@ class AuctionOpsAdapterTests {
     @DisplayName("场次变更")
     class Changes {
         @Test
-        @DisplayName("上架沿用操作员和预期版本，回传实际保存版本")
-        void activate() {
-            when(service.activate(id, 4, admin)).thenReturn(new AuctionChangeReceipt(id, AuctionStatus.ACTIVE, 5));
-
-            assertThat(port.activate(id, 4, admin)).isEqualTo(new AuctionChangeSnapshot(id, "ACTIVE", 5));
-        }
-
-        @Test
-        @DisplayName("手动交割委派给到期结算用例")
-        void settleNow() {
-            when(service.settleNow(id, 7, admin)).thenReturn(new AuctionChangeReceipt(id, AuctionStatus.SETTLED, 8));
-
-            assertThat(port.settleNow(id, 7, admin)).isEqualTo(new AuctionChangeSnapshot(id, "SETTLED", 8));
-        }
-
-        @Test
         @DisplayName("取消原因交给原用例审计，回传实际退款人数和金额")
         void cancel() {
             when(service.cancel(id, 8, "场次撤回", admin))
@@ -154,9 +136,9 @@ class AuctionOpsAdapterTests {
         @DisplayName("保留服务报告的版本冲突，不替换预期版本重试")
         void propagatesConflict() {
             var conflict = new ConflictException("资料版本已变更");
-            when(service.activate(id, 2, admin)).thenThrow(conflict);
+            when(service.activate(id, 2, "复核通过", admin)).thenThrow(conflict);
 
-            assertThatThrownBy(() -> port.activate(id, 2, admin)).isSameAs(conflict);
+            assertThatThrownBy(() -> port.activate(id, 2, "复核通过", admin)).isSameAs(conflict);
         }
 
         @Test
@@ -164,7 +146,7 @@ class AuctionOpsAdapterTests {
         void rejectsReviewer() {
             var reviewer = new CurrentUser(UUID.randomUUID().toString(), Set.of(ActorRole.REVIEWER));
 
-            assertThatThrownBy(() -> port.settleNow(id, 1, reviewer)).isInstanceOf(ForbiddenException.class);
+            assertThatThrownBy(() -> port.settleNow(id, 1, "到期核对", reviewer)).isInstanceOf(ForbiddenException.class);
 
             verifyNoInteractions(service);
         }

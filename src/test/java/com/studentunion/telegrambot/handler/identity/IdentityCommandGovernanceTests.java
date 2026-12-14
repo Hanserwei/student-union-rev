@@ -28,7 +28,8 @@ import static org.mockito.Mockito.when;
 @DisplayName("会员治理的理由、确认与执行边界")
 class IdentityCommandGovernanceTests extends MemberCommandFixture {
     private static final String REASON = "设备异常，已核对";
-    private final IdentityCommandHandler handler = new IdentityCommandHandler(identity, incentives, chat, links);
+    private final IdentityCommandHandler handler = new IdentityCommandHandler(identity, incentives, chat, presenter,
+            links);
 
     @ParameterizedTest
     @EnumSource(GovernanceOperation.class)

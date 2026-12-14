@@ -1,9 +1,6 @@
 package com.studentunion.telegrambot.handler.common;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -23,13 +20,10 @@ import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCallbackRepository;
+import com.studentunion.telegrambot.testsupport.BotCallbackStub;
+import com.studentunion.telegrambot.testsupport.BotReplyRecorder;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /** 用真实回复中的令牌找回处理器签发的动作，避免测试自行拼装与实际按钮不一致的业务参数。 */
 public final class BotCommandChat {
@@ -41,30 +35,8 @@ public final class BotCommandChat {
     private static final TelegramUser SENDER = new TelegramUser(81, false, "external_name");
     private static final TelegramChat CHAT = new TelegramChat(SENDER.id(), "private");
 
-    private final TelegramApiClient api = mock();
-    private final BotCallbackRepository callbacks = mock();
-    private final Map<String, BotCallbackAction> actions = new HashMap<>();
-    private final List<TelegramText> messages = new ArrayList<>();
-
-    /** 纯文本与键盘消息通过同一出口记录，只接收发往测试操作者本人的回复。 */
-    public BotCommandChat() {
-        when(api.sendMessage(eq(CHAT.id()), anyString())).thenCallRealMethod();
-        when(api.sendMessage(eq(CHAT.id()), any(TelegramText.class))).thenAnswer(call -> {
-            TelegramText message = call.getArgument(1);
-            messages.add(message);
-            return input(message.text());
-        });
-        when(api.editMessageText(any(), any())).thenAnswer(call -> {
-            TelegramText message = call.getArgument(1);
-            messages.add(message);
-            return input(message.text());
-        });
-        when(callbacks.issue(any(), any())).thenAnswer(call -> {
-            String token = BotCallbackRepository.PREFIX + actions.size();
-            actions.put(token, call.getArgument(1));
-            return token;
-        });
-    }
+    private final BotReplyRecorder replies = new BotReplyRecorder(CHAT.id());
+    private final BotCallbackStub callbacks = new BotCallbackStub();
 
     /** 模拟已由分发器去掉斜线及首尾空白的私聊命令。 */
     public static BotCommandContext command(TelegramOperator operator, String line) {
@@ -82,12 +54,13 @@ public final class BotCommandChat {
         InlineKeyboardButton button = button(label);
         var original = new TelegramMessage(1, CHAT, new TelegramUser(99, true, null), 100, last().text());
         var query = new TelegramCallbackQuery("q", SENDER, original, button.callbackData());
-        return new BotCallbackContext(operator, query, original, action(label));
+        String token = Objects.requireNonNull(button.callbackData()).substring(BotCallbackRepository.PREFIX.length());
+        return new BotCallbackContext(operator, query, original, callbacks.consume(operator, token).orElseThrow());
     }
 
     /** 测试用出站端口，不访问 Telegram。 */
     public TelegramApiClient api() {
-        return api;
+        return replies.api();
     }
 
     /** 测试用回调存储，用于核对令牌与动作映射。 */
@@ -97,14 +70,12 @@ public final class BotCommandChat {
 
     /** 返回最近一次回复的内容和完整键盘。 */
     public TelegramText last() {
-        return messages.getLast();
+        return replies.last();
     }
 
     /** 保留键盘中的显示顺序，无键盘时返回空列表。 */
     public List<InlineKeyboardButton> buttons() {
-        return last().replyMarkup() == null
-                ? List.of()
-                : last().replyMarkup().inlineKeyboard().stream().flatMap(List::stream).toList();
+        return replies.buttons();
     }
 
     /** 找出最近一条回复中指定文字的按钮。 */
@@ -115,6 +86,6 @@ public final class BotCommandChat {
 
     /** 通过最近一条回复的按钮还原服务端快照。 */
     public BotCallbackAction action(String label) {
-        return Objects.requireNonNull(actions.get(button(label).callbackData()), "未签发该按钮对应的动作");
+        return callbacks.peek(Objects.requireNonNull(button(label).callbackData()));
     }
 }

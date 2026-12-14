@@ -109,7 +109,7 @@ public final class MemberAdminChat {
     public void confirmReason(BotConversationContext context, BotCallbackAction action, String summary) {
         TelegramOperator operator = context.operator();
         BotCallbackAction pending = BotConfirmation.prepare(conversations, operator, action);
-        InlineKeyboardButton confirm = button(operator, "确认执行", pending);
+        InlineKeyboardButton confirm = presenter.button(operator, "确认执行", pending);
         send(operator, context.panel(), summary + "\n理由已收录。发送 /cancel 可取消。", List.of(List.of(confirm)));
     }
 
@@ -121,29 +121,10 @@ public final class MemberAdminChat {
         BotConfirmation.claim(conversations, context);
     }
 
-    /**
-     * @return 绑定当前操作员的按钮，写操作只能消费一次
-     * @throws com.studentunion.shared.error.ConflictException 业务键已被其他按钮使用
-     */
-    public InlineKeyboardButton button(TelegramOperator operator, String label, BotCallbackAction action) {
-        return presenter.button(operator, label, action);
-    }
-
     /** 会员摘要使用统一的转义与返回入口。 */
     void send(TelegramOperator operator, @Nullable TelegramMessage original, String text,
             List<List<InlineKeyboardButton>> rows) {
-        show(operator, original, new TelegramText(text, null, new InlineKeyboardMarkup(rows)), null);
-    }
-
-    /** 新发命令面板或替换发起点击的卡片。 */
-    public void show(TelegramOperator operator, @Nullable TelegramMessage original, TelegramText card,
-            @Nullable Supplier<BannerSpec> banner) {
-        presenter.show(operator, original, card, banner);
-    }
-
-    /** 会员治理冲突后只允许按会员标识重读，原版本、操作和理由不进入新按钮。 */
-    void refreshOnConflict(BotCallbackContext context, BotCallbackAction refresh) {
-        presenter.refreshOnConflict(context, refresh);
+        presenter.show(operator, original, new TelegramText(text, null, new InlineKeyboardMarkup(rows)));
     }
 
     /** 只允许账本数值和受控状态进入会员头图，用户名与分城仅供私聊配文使用。 */
@@ -159,14 +140,9 @@ public final class MemberAdminChat {
     /** 确认卡来自会员图片时，提交后重读余额与账号状态，避免回执和图中的旧值矛盾。 */
     public void finishMember(BotCallbackContext context, MemberTarget member, String receipt,
             Supplier<BannerSpec> banner) {
-        InlineKeyboardButton back = button(context.operator(), "← 返回会员卡",
+        InlineKeyboardButton back = presenter.button(context.operator(), "← 返回会员卡",
                 BotNavigation.to(BotNavigation.MEMBER, member.payload()));
         var card = new TelegramText(receipt, null, new InlineKeyboardMarkup(List.of(List.of(back))));
-        show(context.operator(), context.message(), card, context.message().hasPhoto() ? banner : null);
-    }
-
-    /** 用业务回执替换原确认卡片上的一次性按钮，点击应答仍由分发器统一发送。 */
-    public void finish(BotCallbackContext context, String receipt) {
-        presenter.show(context.operator(), context.message(), new TelegramText(receipt, null, null));
+        presenter.show(context.operator(), context.message(), card, context.message().hasPhoto() ? banner : null);
     }
 }

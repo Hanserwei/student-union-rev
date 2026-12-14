@@ -1,17 +1,13 @@
-package com.studentunion.telegrambot.state;
+package com.studentunion.telegrambot.speech;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
-/** 按用户和 UTC 自然日累计群发言。外部消息通过 collect 持久去重，原始计数仅用于受控快照验证。 */
+/** 按用户和 UTC 自然日累计群发言。所有增量均须在收据认领事务内写入。 */
 public interface BotSpeechCounterRepository {
-    /** 按采集方提供的计数时刻归日，原子增加一条，乱序写入不会倒退最后计数时刻。 */
-    void increment(long telegramUserId, Instant sentAt);
-
     /**
      * 按统计日、用户标识升序读取有增量的快照。首次传空，续页传上一批末项，可跳过本轮无法同步的用户。
      * @throws IllegalArgumentException 批量非正

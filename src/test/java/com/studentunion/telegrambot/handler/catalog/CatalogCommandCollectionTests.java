@@ -1,6 +1,7 @@
 package com.studentunion.telegrambot.handler.catalog;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -110,18 +111,15 @@ class CatalogCommandCollectionTests {
     @DisplayName("专区冲突后按原筛选刷新，重排时按原标识在所属城市找回详情")
     void refreshesMovedCollection() {
         when(fixture.catalog.listCollections(null, FIRST))
-                .thenReturn(new PageResult<>(List.of(DRAFT), FIRST, 6))
-                .thenReturn(new PageResult<>(List.of(OTHER), FIRST, 6));
-        PageQuery largePage = PageQuery.of(0, PageQuery.MAX_SIZE);
-        when(fixture.catalog.listCollections(CITY, largePage))
-                .thenReturn(new PageResult<>(List.of(OTHER, LIVE), largePage, 2));
+                .thenReturn(new PageResult<>(List.of(DRAFT), FIRST, 6));
+        when(fixture.catalog.collection(CITY, ID)).thenReturn(Optional.of(LIVE));
         when(fixture.catalog.setCollectionPublished(ID, 4, true, "cd", ADMIN.actor()))
                 .thenThrow(new ConflictException("已修改"));
         fixture.handler.handleCommand(command(ADMIN, "collections"));
 
         fixture.click("1. 发布 近期");
 
-        assertThat(chat.last().text()).contains("409", "已被他人修改");
+        assertThat(chat.last().text()).contains("409", "请刷新");
         assertThat(chat.action("↻ 刷新").expectedVersion()).isNull();
         fixture.click("↻ 刷新");
         assertThat(chat.last().text()).contains("近期", "PUBLISHED", "版本号：5").doesNotContain("其他");

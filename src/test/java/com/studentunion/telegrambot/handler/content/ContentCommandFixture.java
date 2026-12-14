@@ -16,7 +16,6 @@ import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.telegrambot.handler.review.CommandTestChat;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 
-import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
 import static org.mockito.Mockito.mock;
 
 /** 默认使用管理员，测试可在收到按钮后切换同账号的实时角色。 */
@@ -30,9 +29,9 @@ abstract class ContentCommandFixture extends CommandTestChat {
     final ReportOpsPort reports = mock();
     final ReviewCityAuthorizer authorization = mock();
     final ReviewQueryService queries = mock();
-    private final ContentCommandHandler handler = new ContentCommandHandler(textCards(api, callbacks),
-            new ContentListService(content, callbacks, links),
-            new ReportPinControls(queries, authorization, reports, callbacks));
+    private final ContentCommandHandler handler = new ContentCommandHandler(presenter,
+            new ContentListService(content, presenter, links),
+            new ReportPinControls(queries, authorization, reports, presenter));
 
     @BeforeEach
     void asAdmin() {

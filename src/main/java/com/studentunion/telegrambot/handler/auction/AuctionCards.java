@@ -28,7 +28,6 @@ import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
@@ -43,15 +42,15 @@ final class AuctionCards {
     private static final int PAGE_SIZE = 5;
 
     private final AuctionOpsPort auctions;
-    private final BotCallbackRepository callbacks;
+    private final BotCardPresenter presenter;
     private final ConsoleLinkBuilder links;
     private final Clock clock;
     private final AuctionDashboard dashboard;
 
-    AuctionCards(AuctionOpsPort auctions, BotCallbackRepository callbacks,
+    AuctionCards(AuctionOpsPort auctions, BotCardPresenter presenter,
             ConsoleLinkBuilder links, Clock clock, AuctionDashboard dashboard) {
         this.auctions = auctions;
-        this.callbacks = callbacks;
+        this.presenter = presenter;
         this.links = links;
         this.clock = clock;
         this.dashboard = dashboard;
@@ -78,7 +77,7 @@ final class AuctionCards {
             text.append("\n%d. %s · 最高价 %s · 出价人数 %s（%d 笔）".formatted(
                     number, auction.status(), price(auction.highestBidAmount()), auction.bidderCount(),
                     auction.bidCount()));
-            rows.add(List.of(button(operator, number + ". " + OperatorText.summary(auction.title(), 32),
+            rows.add(List.of(presenter.button(operator, number + ". " + OperatorText.summary(auction.title(), 32),
                     new BotCallbackAction(DETAIL, target(auction.auctionId()), null, null))));
         }
         if (page.isEmpty()) {
@@ -87,11 +86,11 @@ final class AuctionCards {
 
         List<InlineKeyboardButton> navigation = new ArrayList<>();
         if (index > 0) {
-            navigation.add(button(operator, "上一页", pageAction(status, index - 1)));
+            navigation.add(presenter.button(operator, "上一页", pageAction(status, index - 1)));
         }
-        navigation.add(button(operator, BotCardPresenter.REFRESH, pageAction(status, index)));
+        navigation.add(presenter.button(operator, BotCardPresenter.REFRESH, pageAction(status, index)));
         if (page.hasNext() && query.offset() + PAGE_SIZE <= PageQuery.MAX_OFFSET) {
-            navigation.add(button(operator, "下一页", pageAction(status, index + 1)));
+            navigation.add(presenter.button(operator, "下一页", pageAction(status, index + 1)));
         }
         rows.add(navigation);
         return card(text.toString(), rows);
@@ -105,14 +104,14 @@ final class AuctionCards {
         for (AuctionOperation operation : AuctionOperation.values()) {
             if (operation.available(detail, now)) {
                 ObjectNode payload = target(auctionId).put("operation", operation.name());
-                rows.add(List.of(button(operator, operation.label(),
+                rows.add(List.of(presenter.button(operator, operation.label(),
                         new BotCallbackAction(PREPARE, payload, detail.version(), null))));
             }
         }
         rows.add(List.of(
-                button(operator, BotCardPresenter.REFRESH,
+                presenter.button(operator, BotCardPresenter.REFRESH,
                         new BotCallbackAction(DETAIL, target(auctionId), null, null)),
-                button(operator, "← 返回竞拍场次", pageAction(null, 0))));
+                presenter.button(operator, "← 返回竞拍场次", pageAction(null, 0))));
         links.link("admin", "auctions", auctionId.toString())
                 .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url))));
         return card(summary(detail), rows);
@@ -136,7 +135,7 @@ final class AuctionCards {
         }
         BotCallbackAction confirm = BotConfirmation.prepare(conversations, operator,
                 new BotCallbackAction(CONFIRM, payload, detail.version(), null));
-        return card(text, List.of(List.of(button(operator, "确认" + operation.label(), confirm))));
+        return card(text, List.of(List.of(presenter.button(operator, "确认" + operation.label(), confirm))));
     }
 
     BotCallbackAction refresh(UUID id) {
@@ -147,22 +146,18 @@ final class AuctionCards {
     TelegramText conflict(TelegramOperator operator, UUID id) {
         BotCallbackAction refresh = refresh(id);
         return card("操作冲突（409），场次状态或版本已变更，请刷新核对后再操作。",
-                List.of(List.of(button(operator, BotCardPresenter.REFRESH, refresh))));
+                List.of(List.of(presenter.button(operator, BotCardPresenter.REFRESH, refresh))));
     }
 
     private InlineKeyboardButton filter(TelegramOperator operator, @Nullable String selected, @Nullable String status,
             String label) {
-        return button(operator, BotCardPresenter.tab(label, Objects.equals(selected, status)),
+        return presenter.button(operator, BotCardPresenter.tab(label, Objects.equals(selected, status)),
                 pageAction(status, 0));
     }
 
     private static BotCallbackAction pageAction(@Nullable String status, int index) {
         ObjectNode payload = JsonNodeFactory.instance.objectNode().put("page", index).put("status", status);
         return new BotCallbackAction(PAGE, payload, null, null);
-    }
-
-    private InlineKeyboardButton button(TelegramOperator operator, String label, BotCallbackAction action) {
-        return new InlineKeyboardButton(label, callbacks.issue(operator, action), null);
     }
 
     private static ObjectNode target(UUID auctionId) {

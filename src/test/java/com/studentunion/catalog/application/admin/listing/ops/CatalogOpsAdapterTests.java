@@ -34,6 +34,7 @@ import com.studentunion.catalog.application.review.ListingReviews;
 import com.studentunion.catalog.domain.PublishStatus;
 import com.studentunion.catalog.domain.collection.RuleMode;
 import com.studentunion.catalog.domain.listing.ComplianceStatus;
+import com.studentunion.catalog.infrastructure.admin.CatalogTargetReader;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
@@ -65,7 +66,8 @@ class CatalogOpsAdapterTests {
     private final ListingReviews reviews = mock();
     private final CollectionAdministration collections = mock();
     private final CurrentUserResolver actors = mock();
-    private final CatalogOpsPort port = new CatalogOpsAdapter(listings, reviews, collections, actors);
+    private final CatalogTargetReader targets = mock(CatalogTargetReader.class);
+    private final CatalogOpsPort port = new CatalogOpsAdapter(listings, reviews, collections, targets, actors);
 
     @Test
     @DisplayName("运营端口只允许约定操作，不能签发核验结论或取得实拍")
@@ -73,7 +75,8 @@ class CatalogOpsAdapterTests {
         assertThat(CatalogOpsPort.class.getMethods()).extracting(Method::getName)
                 .containsExactlyInAnyOrder("adminStats", "reviewStats", "searchListings", "listingDetail",
                         "changeAvailability", "publishListing", "unpublishListing", "reviewQueue", "pendingListing",
-                        "revokeListingVerification", "listCollections", "setCollectionPublished");
+                        "revokeListingVerification", "listingByCode", "collection", "listCollections",
+                        "setCollectionPublished");
     }
 
     @Nested
@@ -89,6 +92,8 @@ class CatalogOpsAdapterTests {
         void forbidsAdminQueryByReviewer() {
             when(actors.resolve()).thenReturn(REVIEWER);
 
+            assertThatThrownBy(() -> port.listingByCode(CITY, "A01")).isInstanceOf(ForbiddenException.class);
+            assertThatThrownBy(() -> port.collection(CITY, UUID.randomUUID())).isInstanceOf(ForbiddenException.class);
             assertThatThrownBy(() -> port.searchListings(null, null, PAGE)).isInstanceOf(ForbiddenException.class);
 
             verifyNoInteractions(listings);

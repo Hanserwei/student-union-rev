@@ -45,11 +45,11 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.notification.alert.BotAlert;
+import com.studentunion.telegrambot.notification.alert.BotAlertClaim;
+import com.studentunion.telegrambot.notification.alert.BotAlertState;
+import com.studentunion.telegrambot.notification.alert.BotAlertStateRepository;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
-import com.studentunion.telegrambot.state.BotAlert;
-import com.studentunion.telegrambot.state.BotAlertClaim;
-import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateRepository;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;

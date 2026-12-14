@@ -17,8 +17,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,8 +35,8 @@ import static org.mockito.Mockito.when;
 class SpeechSyncSchedulerTests {
     private static final Instant LAST = Instant.parse("2026-05-01T23:59:59Z");
     private static final LocalDate DATE = LocalDate.ofInstant(LAST, ZoneOffset.UTC);
-    private static final BotSpeechCounter FIRST = new BotSpeechCounter(DATE, 41, 13, LAST, 10);
-    private static final BotSpeechCounter SECOND = new BotSpeechCounter(DATE, 42, 20, LAST, 0);
+    private static final BotSpeechCounter FIRST = new BotSpeechCounter(DATE, 41, 13, LAST);
+    private static final BotSpeechCounter SECOND = new BotSpeechCounter(DATE, 42, 20, LAST);
 
     private final TelegramBotProperties settings = properties(
             Map.of("app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", "test",
@@ -80,7 +78,7 @@ class SpeechSyncSchedulerTests {
     @DisplayName("页尾同步失败也按末项续读下一日，下轮再从头重试失败项")
     void advancesPastFailedPageEnd() {
         Instant midnight = LAST.plusSeconds(1);
-        var next = new BotSpeechCounter(DATE.plusDays(1), 41, 1, midnight, 0);
+        var next = new BotSpeechCounter(DATE.plusDays(1), 41, 1, midnight);
         when(counters.pending(null, 2)).thenReturn(List.of(FIRST, SECOND)).thenReturn(List.of(SECOND));
         when(counters.pending(SECOND, 2)).thenReturn(List.of(next));
         doThrow(new IllegalStateException()).doReturn(SpeechSyncResult.APPLIED).when(incentives).syncSpeechSample(42,

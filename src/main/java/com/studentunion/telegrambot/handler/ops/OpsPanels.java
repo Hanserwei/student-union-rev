@@ -1,11 +1,7 @@
 package com.studentunion.telegrambot.handler.ops;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -19,10 +15,8 @@ import com.studentunion.media.api.MediaJobBrief;
 import com.studentunion.media.api.MediaOpsPort;
 import com.studentunion.media.api.MediaStatsSnapshot;
 import com.studentunion.shared.domain.PageQuery;
-import com.studentunion.shared.domain.PageResult;
-import com.studentunion.shared.system.IncompletePublicationStatus;
-import com.studentunion.shared.system.ModulithEventOpsService;
 import com.studentunion.shared.system.PublicationMetadata;
+import com.studentunion.shared.system.PublicationOverview;
 import com.studentunion.shared.system.PublicationStats;
 import com.studentunion.telegrambot.banner.BannerMetric;
 import com.studentunion.telegrambot.banner.BannerSpec;
@@ -34,7 +28,6 @@ import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 全站运维面板。只展示服务提供的统计和最小任务元数据，不接触事件正文、凭证或存储地址。 */
@@ -48,39 +41,33 @@ final class OpsPanels {
     static final String PURGE = "ops.media.purge";
 
     private static final PageQuery FIRST_FIVE = PageQuery.of(0, 5);
-    private static final Duration STALE_AFTER = Duration.ofMinutes(5);
 
-    private final ModulithEventOpsService events;
     private final MediaOpsPort media;
-    private final BotCallbackRepository callbacks;
+    private final BotCardPresenter presenter;
     private final ConsoleLinkBuilder links;
-    private final Clock clock;
 
-    OpsPanels(ModulithEventOpsService events, MediaOpsPort media, BotCallbackRepository callbacks,
-            ConsoleLinkBuilder links, Clock clock) {
-        this.events = events;
+    OpsPanels(MediaOpsPort media, BotCardPresenter presenter, ConsoleLinkBuilder links) {
         this.media = media;
-        this.callbacks = callbacks;
+        this.presenter = presenter;
         this.links = links;
-        this.clock = clock;
     }
 
-    /** 媒体端口按过期、孤立两个队列统计，数量表示待处理项。 */
+    /** 同一凭证可能既过期又未认领，两条清理队列分别展示，不能相加作为资产数。 */
     BannerSpec banner(PublicationStats publications, MediaStatsSnapshot jobs) {
         long failures = publications.failedCount() + publications.stalePublishedCount();
         boolean healthy = failures == 0 && jobs.failedJobCount() == 0;
         return new BannerSpec("系统运维", "全站", healthy ? "管理员 · 无失败或停滞任务" : "管理员 · 有异常任务待处理",
                 healthy ? BannerTone.GOOD : BannerTone.ERROR, List.of(
-                        new BannerMetric("未完成事件", publications.incompleteCount(), BannerTone.INFO),
                         BannerMetric.failures("失败与停滞", failures),
                         BannerMetric.failures("媒体失败任务", jobs.failedJobCount()),
-                        BannerMetric.pending("待销毁资产",
-                                jobs.expiredPendingPurgeCount() + jobs.orphanPendingPurgeCount())));
+                        BannerMetric.pending("过期待销毁", jobs.expiredPendingPurgeCount()),
+                        BannerMetric.pending("孤立待销毁", jobs.orphanPendingPurgeCount())));
     }
 
     /** 已被框架认领的 RESUBMITTED 仍可能停滞，只展示进度，不能再次人工认领。 */
-    TelegramText events(TelegramOperator operator, PublicationStats stats) {
-        List<PublicationMetadata> issues = incidents(stats);
+    TelegramText events(TelegramOperator operator, PublicationOverview overview) {
+        PublicationStats stats = overview.stats();
+        List<PublicationMetadata> issues = overview.incidents();
         StringBuilder text = new StringBuilder("""
                 Modulith 事件健康
                 未完成 %d · 失败 %d · 处理中 %d
@@ -96,7 +83,7 @@ final class OpsPanels {
                     index + 1, state, event.status(), BotTextFormatter.truncate(event.eventType(), 30),
                     event.id(), event.completionAttempts()));
             if (event.status() != Status.RESUBMITTED) {
-                rows.add(List.of(button(operator, "单条重投 " + (index + 1), action(RESUBMIT, event.id()))));
+                rows.add(List.of(presenter.button(operator, "单条重投 " + (index + 1), action(RESUBMIT, event.id()))));
             }
         }
         if (issues.isEmpty()) {
@@ -104,7 +91,7 @@ final class OpsPanels {
         }
         // 批量端口只认领 FAILED。单纯停滞的事件须逐条核对。
         if (stats.failedCount() > 0) {
-            rows.add(List.of(button(operator, "重投全部失败事件", action(RESUBMIT_FAILED, null))));
+            rows.add(List.of(presenter.button(operator, "重投全部失败事件", action(RESUBMIT_FAILED, null))));
         }
         return panel(operator, text, rows, "events");
     }
@@ -125,57 +112,22 @@ final class OpsPanels {
             MediaJobBrief job = jobs.get(index);
             text.append("%d. %s · 已尝试 %d/%d 次 · 到期 %s\n".formatted(index + 1, job.jobId(),
                     job.attempts(), job.maxAttempts(), job.retentionExpiresAt()));
-            rows.add(List.of(button(operator, "重试该失败任务 " + (index + 1), action(RETRY, job.jobId()))));
+            rows.add(List.of(presenter.button(operator, "重试该失败任务 " + (index + 1), action(RETRY, job.jobId()))));
         }
         if (jobs.isEmpty()) {
             text.append("暂无失败任务。");
         }
         if (stats.expiredPendingPurgeCount() > 0 || stats.orphanPendingPurgeCount() > 0) {
-            rows.add(List.of(button(operator, "执行分批清理", action(PURGE, null))));
+            rows.add(List.of(presenter.button(operator, "执行分批清理", action(PURGE, null))));
         }
         return panel(operator, text, rows, "media");
     }
 
-    /**
-     * 发布列表按初次发布时间升序。存在停滞项时按统计口径过滤后再取前五条，
-     * 避免处理中和最近重投的记录占掉名额。只有失败项时直接使用服务端筛选。
-     */
-    private List<PublicationMetadata> incidents(PublicationStats stats) {
-        if (stats.stalePublishedCount() == 0) {
-            return stats.failedCount() == 0
-                    ? List.of()
-                    : events.incomplete(IncompletePublicationStatus.FAILED, null, null, FIRST_FIVE).items();
-        }
-        Instant cutoff = clock.instant().minus(STALE_AFTER);
-        long limit = Math.min(FIRST_FIVE.size(), stats.stalePublishedCount() + stats.failedCount());
-        List<PublicationMetadata> result = new ArrayList<>();
-        for (int index = 0; (long) index * PageQuery.MAX_SIZE <= PageQuery.MAX_OFFSET; index++) {
-            PageResult<PublicationMetadata> page = events.incomplete(null, null, null,
-                    PageQuery.of(index, PageQuery.MAX_SIZE));
-            for (PublicationMetadata event : page.items()) {
-                boolean waiting = event.status() == Status.PUBLISHED || event.status() == Status.RESUBMITTED;
-                if (event.status() == Status.FAILED || waiting && lastAttempt(event).isBefore(cutoff)) {
-                    result.add(event);
-                    if (result.size() == limit) {
-                        return result;
-                    }
-                }
-            }
-            if (!page.hasNext()) {
-                break;
-            }
-        }
-        return result;
-    }
-
-    private static Instant lastAttempt(PublicationMetadata event) {
-        return Objects.requireNonNullElse(event.lastResubmissionDate(), event.publicationDate());
-    }
-
     private List<List<InlineKeyboardButton>> navigation(TelegramOperator operator, String current) {
         List<List<InlineKeyboardButton>> rows = new ArrayList<>();
-        rows.add(List.of(button(operator, BotCardPresenter.tab("事件健康", EVENTS.equals(current)), action(EVENTS, null)),
-                button(operator, BotCardPresenter.tab("媒体运维", MEDIA.equals(current)), action(MEDIA, null))));
+        rows.add(List.of(
+                presenter.button(operator, BotCardPresenter.tab("事件健康", EVENTS.equals(current)), action(EVENTS, null)),
+                presenter.button(operator, BotCardPresenter.tab("媒体运维", MEDIA.equals(current)), action(MEDIA, null))));
         return rows;
     }
 
@@ -187,14 +139,11 @@ final class OpsPanels {
         return new BotCallbackAction(type, payload, null, null);
     }
 
-    private InlineKeyboardButton button(TelegramOperator operator, String label, BotCallbackAction action) {
-        return new InlineKeyboardButton(label, callbacks.issue(operator, action), null);
-    }
-
     private TelegramText panel(TelegramOperator operator, StringBuilder text, List<List<InlineKeyboardButton>> rows,
             String path) {
         var tools = new ArrayList<InlineKeyboardButton>();
-        tools.add(button(operator, BotCardPresenter.REFRESH, action("events".equals(path) ? EVENTS : MEDIA, null)));
+        tools.add(presenter.button(operator, BotCardPresenter.REFRESH,
+                action("events".equals(path) ? EVENTS : MEDIA, null)));
         links.link("admin", "ops", path)
                 .ifPresent(url -> tools.add(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url)));
         rows.add(tools);

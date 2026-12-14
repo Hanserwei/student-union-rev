@@ -7,7 +7,6 @@ import com.studentunion.shared.error.ConflictException;
 
 /** 处理器共用的纯文本长度约束和安全插值。转义仅用于消息正文，不能代替 URL 校验。 */
 public final class BotTextFormatter {
-    private static final String MARKDOWN_RESERVED = "\\_*[]()~`>#+-=|{}.!";
 
     private static final Pattern COPYABLE = Pattern.compile(
             "(?i)\\b(?:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|"
@@ -53,18 +52,6 @@ public final class BotTextFormatter {
         return text.codePointCount(0, text.length()) <= limit
                 ? text
                 : text.substring(0, text.offsetByCodePoints(0, limit - 1)) + "…";
-    }
-
-    /** 对 Telegram MarkdownV2 普通正文里的动态内容转义。 */
-    public static String escapeMarkdown(String text) {
-        StringBuilder result = new StringBuilder();
-        text.codePoints().forEach(code -> {
-            if (MARKDOWN_RESERVED.indexOf(code) >= 0) {
-                result.append('\\');
-            }
-            result.appendCodePoint(code);
-        });
-        return result.toString();
     }
 
     /** 返回可安全插入 Telegram HTML 正文的文本。 */

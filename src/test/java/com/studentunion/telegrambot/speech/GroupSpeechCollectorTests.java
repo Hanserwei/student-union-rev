@@ -19,8 +19,6 @@ import com.studentunion.telegrambot.client.TelegramChat;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
-import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static org.assertj.core.api.Assertions.assertThat;

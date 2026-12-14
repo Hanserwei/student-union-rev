@@ -41,6 +41,18 @@ public interface CatalogOpsPort {
     PageResult<CatalogListingBrief> searchListings(@Nullable CityCode city, @Nullable String query, PageQuery page);
 
     /**
+     * 按同城当前编号区分大小写查找，未命中返回空，不解析历史别名。
+     * @throws ForbiddenException 当前主体不是管理员
+     */
+    Optional<CatalogListingBrief> listingByCode(CityCode city, String displayCode);
+
+    /**
+     * 按原城市和稳定标识刷新专区摘要，不存在或不属于该城市时返回空。
+     * @throws ForbiddenException 当前主体不是管理员
+     */
+    Optional<CatalogCollectionBrief> collection(CityCode city, UUID id);
+
+    /**
      * 返回档案的运营状态、实拍数量及版本，指定城市时同时核对归属。
      * @throws ForbiddenException 当前主体不是管理员
      * @throws ResourceNotFoundException 指定范围内没有该档案

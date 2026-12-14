@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -21,7 +19,6 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
-import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.banner.BannerMetric;
 import com.studentunion.telegrambot.banner.BannerSpec;
 import com.studentunion.telegrambot.banner.BannerTone;
@@ -48,12 +45,12 @@ final class ListingCommandService {
     private static final int SEARCH_LIMIT = 5;
 
     private final CatalogOpsPort catalog;
-    private final CatalogReplies replies;
+    private final BotCardPresenter presenter;
     private final ConsoleLinkBuilder links;
 
-    ListingCommandService(CatalogOpsPort catalog, CatalogReplies replies, ConsoleLinkBuilder links) {
+    ListingCommandService(CatalogOpsPort catalog, BotCardPresenter presenter, ConsoleLinkBuilder links) {
         this.catalog = catalog;
-        this.replies = replies;
+        this.presenter = presenter;
         this.links = links;
     }
 
@@ -117,13 +114,13 @@ final class ListingCommandService {
 
     TelegramText changeAvailability(TelegramOperator operator, ListingTarget target, long version,
             AvailabilityStatus status) {
-        return update(operator, target, "营业状态已更新为 " + status,
-                () -> catalog.changeAvailability(target.id(), version, status, target.city(), operator.actor()));
+        return receipt(operator, target, "营业状态已更新为 " + status,
+                catalog.changeAvailability(target.id(), version, status, target.city(), operator.actor()));
     }
 
     TelegramText publish(TelegramOperator operator, ListingTarget target, long version) {
-        return update(operator, target, "档案已发布",
-                () -> catalog.publishListing(target.id(), version, target.city(), operator.actor()));
+        return receipt(operator, target, "档案已发布",
+                catalog.publishListing(target.id(), version, target.city(), operator.actor()));
     }
 
     /** 确认卡固定最初查阅的城市、档案和版本，不能在收到理由后重读版本覆盖并发修改。 */
@@ -132,18 +129,18 @@ final class ListingCommandService {
         var action = new BotCallbackAction(CONFIRM_UNPUBLISH, target.payload().put("reason", reason), version, null);
         String summary = "确认下架档案 " + target.label() + "（版本 " + version + "）\n原因已收录。确认后将停止公开。";
         BotCallbackAction confirmation = BotConfirmation.prepare(conversations, operator, action);
-        return CatalogReplies.withButton(summary + "发送 /cancel 可取消。", replies.button(operator, "确认下架", confirmation));
+        return CatalogReplies.withButton(summary + "发送 /cancel 可取消。", presenter.button(operator, "确认下架", confirmation));
     }
 
     TelegramText unpublish(TelegramOperator operator, ListingTarget target, long version, String reason) {
-        return update(operator, target, "档案已下架",
-                () -> catalog.unpublishListing(target.id(), version, reason, target.city(), operator.actor()));
+        return receipt(operator, target, "档案已下架",
+                catalog.unpublishListing(target.id(), version, reason, target.city(), operator.actor()));
     }
 
     /** 引导搜索始终要求点选，避免模糊结果直接进入写操作。检索词不写入导航令牌。 */
     private TelegramText choices(TelegramOperator operator, PageResult<CatalogListingBrief> matches, boolean latest) {
         var rows = new ArrayList<List<InlineKeyboardButton>>();
-        rows.add(replies.tabs(operator, false));
+        rows.add(CatalogReplies.tabs(presenter, operator, false));
         String text = "档案与专区\n" + (latest ? "最新档案" : "匹配档案") + " " + matches.totalElements() + " 条";
         if (matches.isEmpty()) {
             text += "\n未找到匹配档案，请核对编号或关键词。";
@@ -152,24 +149,24 @@ final class ListingCommandService {
             ListingTarget target = ListingTarget.of(item);
             String label = BotTextFormatter.truncate(target.label(), 32) + " · "
                     + OperatorText.summary(item.stageName(), 18);
-            rows.add(List.of(replies.button(operator, label, target.detail())));
+            rows.add(List.of(presenter.button(operator, label, target.detail())));
         }
         if (latest) {
             int page = matches.query().page();
             text += "\n第 " + (page + 1) + " 页 · 选择档案查看详情";
             var navigation = new ArrayList<InlineKeyboardButton>();
             if (page > 0) {
-                navigation.add(replies.button(operator, "上一页", pageAction(page - 1)));
+                navigation.add(presenter.button(operator, "上一页", pageAction(page - 1)));
             }
-            navigation.add(replies.button(operator, BotCardPresenter.REFRESH, pageAction(page)));
+            navigation.add(presenter.button(operator, BotCardPresenter.REFRESH, pageAction(page)));
             if (matches.hasNext() && matches.query().offset() + SEARCH_LIMIT <= PageQuery.MAX_OFFSET) {
-                navigation.add(replies.button(operator, "下一页", pageAction(page + 1)));
+                navigation.add(presenter.button(operator, "下一页", pageAction(page + 1)));
             }
             rows.add(navigation);
         } else if (matches.hasNext()) {
             text += "\n仅显示前 5 条，请缩小检索范围。";
         }
-        rows.add(List.of(replies.button(operator, "🔍 搜索档案", BotNavigation.to(BotNavigation.FIND_LISTING))));
+        rows.add(List.of(presenter.button(operator, "🔍 搜索档案", BotNavigation.to(BotNavigation.FIND_LISTING))));
         return CatalogReplies.withButtons(text, rows);
     }
 
@@ -177,31 +174,26 @@ final class ListingCommandService {
         return BotNavigation.to(BotNavigation.LISTINGS, JsonNodeFactory.instance.objectNode().put("page", page));
     }
 
-    /** 端口按修改时间返回模糊命中，精确编号可能不在首页。仅同城当前编号唯一，不能按花名或前缀写入。 */
+    /** 快捷写入只认可当前城市与编号，同一快照的版本随操作提交。 */
     private TelegramText changeByCode(TelegramOperator operator, CityCode city, String displayCode,
             AvailabilityStatus status) {
-        Optional<CatalogListingBrief> target = CatalogPageSearch.find(
-                page -> catalog.searchListings(city, displayCode, page),
-                item -> city.value().equals(item.cityCode()) && displayCode.equals(item.displayCode()));
+        Optional<CatalogListingBrief> target = catalog.listingByCode(city, displayCode);
         if (target.isEmpty()) {
             return CatalogReplies.text("该城市未找到完全匹配的档案编号，请核对城市及编号大小写。");
         }
         CatalogListingBrief item = target.orElseThrow();
-        return changeAvailability(operator, ListingTarget.of(item), item.version(), status);
+        ListingTarget exact = ListingTarget.of(item);
+        presenter.refreshOnConflict(operator, null, exact.detail());
+        return changeAvailability(operator, exact, item.version(), status);
     }
 
-    /** 同时处理业务版本预检与仓储提交时的并发冲突，成功回执沿用端口返回的新版本。 */
-    private TelegramText update(TelegramOperator operator, ListingTarget target, String outcome,
-            Supplier<CatalogListingChange> write) {
-        CatalogListingChange result;
-        try {
-            result = write.get();
-        } catch (ConflictException | OptimisticLockingFailureException stale) {
-            return replies.conflict(operator, target.detail());
-        }
+    /** 成功回执沿用端口返回的新版本。冲突必须传播到私聊事务外，回滚后才能签发可用的刷新按钮。 */
+    private TelegramText receipt(TelegramOperator operator, ListingTarget target, String outcome,
+            CatalogListingChange result) {
         BotCommitActions.recordWrite(target.id(), result.version());
         String receipt = "%s · %s（版本号：%d）".formatted(target.label(), outcome, result.version());
-        return CatalogReplies.withButton(receipt, replies.button(operator, BotCardPresenter.REFRESH, target.detail()));
+        return CatalogReplies.withButton(receipt,
+                presenter.button(operator, BotCardPresenter.REFRESH, target.detail()));
     }
 
     /** 合规结论只能在 Web 工作台作出。按钮按当前资格显示，真正发布时由业务端口再次校验。 */
@@ -217,20 +209,20 @@ final class ListingCommandService {
                 case RESTING -> "🟡 休息";
                 case UNKNOWN -> "⚪ 未知";
             };
-            statuses.add(replies.button(operator, label, action));
+            statuses.add(presenter.button(operator, label, action));
         }
         rows.add(statuses);
         if ("PUBLISHED".equals(listing.publishStatus())) {
-            rows.add(List.of(replies.button(operator, "下架",
+            rows.add(List.of(presenter.button(operator, "下架",
                     new BotCallbackAction(UNPUBLISH, target.payload(), listing.version(), null))));
         } else if ("VERIFIED".equals(listing.complianceStatus())) {
-            rows.add(List.of(replies.button(operator, "发布",
+            rows.add(List.of(presenter.button(operator, "发布",
                     new BotCallbackAction(PUBLISH, target.payload(), listing.version(), null))));
         }
         links.link("admin", "listings", listing.id().toString())
                 .ifPresent(url -> rows.add(List.of(new InlineKeyboardButton(BotCardPresenter.CONSOLE, null, url))));
-        rows.add(List.of(replies.button(operator, BotCardPresenter.REFRESH, target.detail()),
-                replies.button(operator, "← 返回档案管理", BotNavigation.to(BotNavigation.LISTINGS))));
+        rows.add(List.of(presenter.button(operator, BotCardPresenter.REFRESH, target.detail()),
+                presenter.button(operator, "← 返回档案管理", BotNavigation.to(BotNavigation.LISTINGS))));
         return rows;
     }
 }

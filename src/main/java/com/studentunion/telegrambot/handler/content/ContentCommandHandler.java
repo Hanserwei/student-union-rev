@@ -40,7 +40,8 @@ final class ContentCommandHandler implements BotCommandHandler {
     /** {@inheritDoc} */
     @Override
     public Set<String> callbackActions() {
-        return Set.of(ContentListService.PAGE, ContentListService.CHANGE, ReportPinControls.PIN);
+        return Set.of(ContentListService.PAGE, ContentListService.CHANGE, ReportPinControls.PIN,
+                BotNavigation.REPORT_PIN);
     }
 
     /**
@@ -69,30 +70,31 @@ final class ContentCommandHandler implements BotCommandHandler {
     public void handleCallback(BotCallbackContext context) {
         TelegramOperator operator = context.operator();
         requireAdmin(operator);
-        TelegramText message = switch (context.action().actionType()) {
-            case ContentListService.PAGE -> lists.show(operator, ContentPage.restore(context.action().payload()), "");
-            case ContentListService.CHANGE -> {
-                ContentPage current = ContentPage.restore(context.action().payload());
-                presenter.refreshOnConflict(context,
-                        BotNavigation.to(BotNavigation.CONTENT, current.payload(current.index())));
-                yield lists.change(operator, context.action());
+        JsonNode payload = context.action().payload();
+        switch (context.action().actionType()) {
+            case ContentListService.PAGE -> {
+                ContentPage page = ContentPage.restore(payload);
+                TelegramText message = lists.show(operator, page, "");
+                boolean paging = payload.path("paging").booleanValueOpt().orElse(false);
+                presenter.show(operator, context.message(), message,
+                        context.message().hasPhoto() && paging ? null : () -> lists.banner(page));
             }
+            case ContentListService.CHANGE -> {
+                ContentPage page = ContentPage.restore(payload);
+                presenter.refreshOnConflict(context,
+                        BotNavigation.to(BotNavigation.CONTENT, page.payload(page.index())));
+                presenter.show(operator, context.message(), lists.change(operator, page, context.action()),
+                        () -> lists.banner(page));
+            }
+            case BotNavigation.REPORT_PIN ->
+                presenter.show(operator, context.message(), pins.refresh(operator, payload));
             case ReportPinControls.PIN -> {
-                JsonNode pin = context.action().payload();
-                presenter.refreshOnConflict(context, BotNavigation.to(BotNavigation.REPORT,
-                        JsonNodeFactory.instance.objectNode().put("city", pin.required("city").asString())
-                                .put("id", pin.required("id").asString())));
-                yield pins.change(operator, context.action());
+                presenter.refreshOnConflict(context, BotNavigation.to(BotNavigation.REPORT_PIN,
+                        JsonNodeFactory.instance.objectNode().put("city", payload.required("city").asString())
+                                .put("id", payload.required("id").asString())));
+                presenter.show(operator, context.message(), pins.change(operator, context.action()));
             }
             default -> throw new BusinessException("内容操作已失效，请重新查询");
-        };
-        if (ReportPinControls.PIN.equals(context.action().actionType())
-                || context.message().hasPhoto()
-                        && context.action().payload().path("paging").booleanValueOpt().orElse(false)) {
-            presenter.show(operator, context.message(), message);
-        } else {
-            ContentPage page = ContentPage.restore(context.action().payload());
-            presenter.show(operator, context.message(), message, () -> lists.banner(page));
         }
     }
 

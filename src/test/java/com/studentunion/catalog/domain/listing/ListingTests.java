@@ -1,6 +1,7 @@
 package com.studentunion.catalog.domain.listing;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -158,6 +159,19 @@ class ListingTests {
         listing.verifyCompliance(REVIEWER, CONFIRMED, NOW);
         listing.publish(NOW);
         return listing;
+    }
+
+    @Test
+    @DisplayName("批量历史路径忽略本号和重复项，非法项不会留下部分修改")
+    void mergesLegacyCodesAtomically() {
+        Listing listing = draft(21);
+        listing.rememberLegacyCode("old");
+        listing.rememberLegacyCodes(List.of("A01", "B01", "B01", "old"));
+
+        assertThatThrownBy(() -> listing.rememberLegacyCodes(List.of("C01", "bad/path")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(listing.aliasCodes()).containsExactlyInAnyOrder("old", "B01");
     }
 
     private static Listing draft(@Nullable Integer age) {

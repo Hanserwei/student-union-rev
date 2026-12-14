@@ -21,6 +21,8 @@ public final class BotNavigation {
     public static final String FIND_LISTING = "catalog.search";
     public static final String COLLECTIONS = "catalog.collections.page";
     public static final String CONTENT = "content.page";
+    /** 只按原城市和报告标识重读置顶资格，不携带旧写入意图。 */
+    public static final String REPORT_PIN = "content.report_pin.detail";
     public static final String MEMBERS = "identity.members";
     public static final String FIND_MEMBER = "identity.search";
     public static final String MEMBER = "identity.detail";
@@ -32,7 +34,8 @@ public final class BotNavigation {
     public static final String MEDIA = "ops.media";
 
     private static final Set<String> ROUTES = Set.of(HOME, IDENTITY, STATS, REVIEW, CITIES, REPORTS, REPORT,
-            REVIEWS, REVIEW_LISTING, LISTINGS, LISTING, FIND_LISTING, COLLECTIONS, CONTENT, MEMBERS, FIND_MEMBER,
+            REVIEWS, REVIEW_LISTING, LISTINGS, LISTING, FIND_LISTING, COLLECTIONS, CONTENT, REPORT_PIN, MEMBERS,
+            FIND_MEMBER,
             MEMBER, LEDGER, AUCTIONS, AUCTION, RANKING, EVENTS, MEDIA);
 
     private BotNavigation() {}

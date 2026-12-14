@@ -19,6 +19,7 @@ import com.studentunion.shared.transfer.ImportWriteStrategy;
 import com.studentunion.shared.transfer.TransferFormat;
 import com.studentunion.shared.transfer.TransferProperties;
 import com.studentunion.shared.transfer.TransferRegistry;
+import com.studentunion.shared.transfer.exporting.TransferExportFormats;
 import com.studentunion.shared.transfer.files.TransferWorkspace;
 import com.studentunion.shared.transfer.job.TransferCommandService;
 import com.studentunion.shared.transfer.job.TransferDirection;
@@ -50,7 +51,8 @@ class TransferSubmissionService {
         var params = new TransferParameters(Objects.requireNonNullElse(request.readStrategy(), config.readStrategy()),
                 null, request.from(), request.to(), Map.of());
         return commands.submit(new TransferTask(UUID.randomUUID(), TransferDirection.EXPORT, dataset,
-                TransferFormat.valueOf(request.format().name()), params, creator(), RequestIdFilter.currentOrNew()), 0);
+                TransferExportFormats.fromExport(request.format()), params, creator(), RequestIdFilter.currentOrNew()),
+                0);
     }
 
     TransferJobView upload(String dataset, MultipartFile file, @Nullable ImportWriteStrategy strategy,

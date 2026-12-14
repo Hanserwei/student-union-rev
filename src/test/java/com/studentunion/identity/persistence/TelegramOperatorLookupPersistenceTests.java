@@ -85,6 +85,24 @@ class TelegramOperatorLookupPersistenceTests {
         assertThat(lookup.activeReviewerTelegramUserIds(new CityCode("cq"))).containsExactly(20L, 101L);
     }
 
+    @Test
+    @DisplayName("排队后撤销分城即失去单人收件资格，无城市的通知始终要求管理员")
+    void rechecksQueuedRecipient() {
+        var city = new CityCode("cd");
+        jdbc.sql("INSERT INTO city (code, name, site_domain) VALUES ('cd', '成都', 'cd.test')").update();
+        UUID reviewer = account(9, ActorRole.REVIEWER);
+        grant(reviewer);
+        account(10, ActorRole.ADMIN);
+        assertThat(lookup.canNotify(9, city)).isTrue();
+        assertThat(lookup.canNotify(9, null)).isFalse();
+        assertThat(lookup.canNotify(10, null)).isTrue();
+
+        jdbc.sql("DELETE FROM reviewer_city_grant WHERE user_id = ?").param(reviewer).update();
+
+        assertThat(lookup.canNotify(9, city)).isFalse();
+        assertThat(lookup.canNotify(10, city)).isTrue();
+    }
+
     private UUID account(long telegramId, ActorRole... roles) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""

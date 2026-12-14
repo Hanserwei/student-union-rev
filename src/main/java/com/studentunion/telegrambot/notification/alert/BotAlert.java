@@ -1,4 +1,4 @@
-package com.studentunion.telegrambot.state;
+package com.studentunion.telegrambot.notification.alert;
 
 /**
  * 告警维度和异常状态摘要，禁止存放请求、密钥或异常原文。

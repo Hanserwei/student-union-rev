@@ -10,7 +10,6 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.error.BusinessException;
-import com.studentunion.telegrambot.client.TelegramApiException;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
@@ -96,44 +95,35 @@ final class CatalogCommandHandler implements BotCommandHandler {
         }
         BotCallbackAction action = context.action();
         JsonNode payload = action.payload();
-        if (ListingCommandService.UNPUBLISH.equals(action.actionType())) {
-            beginUnpublish(operator, context.message(), ListingTarget.from(payload), version(action));
-            return;
-        }
-        if (ListingCommandService.CONFIRM_UNPUBLISH.equals(action.actionType())) {
-            BotConfirmation.claim(conversations, context);
-        }
-        if (CollectionPage.TOGGLE.equals(action.actionType())) {
-            presenter.refreshOnConflict(context, CollectionPage.from(payload).open());
-        } else if (action.expectedVersion() != null) {
-            presenter.refreshOnConflict(context, ListingTarget.from(payload).detail());
-        }
-        TelegramText result = switch (action.actionType()) {
-            case BotNavigation.LISTINGS -> listings.latest(operator, payload.path("page").intValue(0));
-            case BotNavigation.FIND_LISTING -> {
-                conversations.save(operator,
-                        BotConversationContext.prompted(new BotConversation(SEARCH_STEP, payload), context.message()));
-                yield CatalogReplies.text("搜索档案\n请直接发送档案编号或花名，无需输入命令。");
-            }
-            case ListingTarget.DETAIL -> listings.detail(operator, ListingTarget.from(payload));
-            case ListingCommandService.AVAILABILITY -> listings.changeAvailability(operator,
-                    ListingTarget.from(payload), version(action),
-                    AvailabilityStatus.valueOf(payload.required("availabilityStatus").asString()));
-            case ListingCommandService.PUBLISH ->
-                listings.publish(operator, ListingTarget.from(payload), version(action));
-            case ListingCommandService.CONFIRM_UNPUBLISH -> listings.unpublish(operator, ListingTarget.from(payload),
-                    version(action), OperatorText.requireReason(payload.path("reason").stringValue(null)));
-            case CollectionPage.PAGE -> collections.page(operator, payload);
-            case CollectionPage.TOGGLE -> collections.toggle(operator, payload, version(action));
-            default -> throw new BusinessException("车库按钮已失效，请重新查询");
-        };
+        TelegramMessage original = context.message();
         switch (action.actionType()) {
-            case BotNavigation.LISTINGS, ListingCommandService.AVAILABILITY, ListingCommandService.PUBLISH,
-                    ListingCommandService.CONFIRM_UNPUBLISH ->
-                presenter.show(operator, context.message(), result, () -> listings.banner(null));
-            case CollectionPage.PAGE, CollectionPage.TOGGLE -> presenter.show(operator, context.message(), result,
+            case BotNavigation.LISTINGS -> presenter.show(operator, original,
+                    listings.latest(operator, payload.path("page").intValue(0)), () -> listings.banner(null));
+            case BotNavigation.FIND_LISTING -> {
+                var step = new BotConversation(SEARCH_STEP, payload);
+                conversations.save(operator, BotConversationContext.prompted(step, original));
+                presenter.show(operator, original, "搜索档案\n请直接发送档案编号或花名，无需输入命令。");
+            }
+            case ListingTarget.DETAIL -> presenter.show(operator, original,
+                    listings.detail(operator, ListingTarget.from(payload)));
+            case ListingCommandService.UNPUBLISH ->
+                beginUnpublish(operator, original, ListingTarget.from(payload), version(action));
+            case ListingCommandService.AVAILABILITY -> showChange(context,
+                    listings.changeAvailability(operator, writeTarget(context), version(action),
+                            AvailabilityStatus.valueOf(payload.required("availabilityStatus").asString())));
+            case ListingCommandService.PUBLISH -> showChange(context,
+                    listings.publish(operator, writeTarget(context), version(action)));
+            case ListingCommandService.CONFIRM_UNPUBLISH -> {
+                BotConfirmation.claim(conversations, context);
+                showChange(context, listings.unpublish(operator, writeTarget(context), version(action),
+                        OperatorText.requireReason(payload.path("reason").stringValue(null))));
+            }
+            case CollectionPage.PAGE -> presenter.show(operator, original, collections.page(operator, payload),
                     () -> listings.banner(CollectionPage.from(payload).filter()));
-            default -> presenter.show(operator, context.message(), result);
+            case CollectionPage.TOGGLE ->
+                presenter.show(operator, original, collections.toggle(context, version(action)),
+                        () -> listings.banner(CollectionPage.from(payload).filter()));
+            default -> throw new BusinessException("车库按钮已失效，请重新查询");
         }
     }
 
@@ -164,6 +154,17 @@ final class CatalogCommandHandler implements BotCommandHandler {
         presenter.show(operator, context.panel(), confirmation);
     }
 
+    /** 冲突时只能刷新原档案，令牌不带理由、版本或待提交的状态。 */
+    private ListingTarget writeTarget(BotCallbackContext context) {
+        ListingTarget target = ListingTarget.from(context.action().payload());
+        presenter.refreshOnConflict(context, target.detail());
+        return target;
+    }
+
+    private void showChange(BotCallbackContext context, TelegramText result) {
+        presenter.show(context.operator(), context.message(), result, () -> listings.banner(null));
+    }
+
     /** 按钮可以在其他步骤期间被点击，不能让新的目标覆盖正在等待输入的操作。 */
     private void beginUnpublish(TelegramOperator operator, TelegramMessage original, ListingTarget target,
             long expectedVersion) {
@@ -173,14 +174,8 @@ final class CatalogCommandHandler implements BotCommandHandler {
         }
         var step = new BotConversation(REASON_STEP, target.payload().put(VERSION, expectedVersion));
         conversations.save(operator, BotConversationContext.prompted(step, original));
-        try {
-            String prompt = "下架档案 " + target.label() + "（版本 " + expectedVersion + "）\n" + REASON_HINT;
-            presenter.show(operator, original, CatalogReplies.text(prompt));
-        } catch (TelegramApiException failure) {
-            // 分发器会确认发送失败的更新，不能遗留一个操作者可能从未看见的待输入步骤。
-            conversations.clear(operator);
-            throw failure;
-        }
+        String prompt = "下架档案 " + target.label() + "（版本 " + expectedVersion + "）\n" + REASON_HINT;
+        presenter.show(operator, original, prompt);
     }
 
     private boolean allowed(TelegramOperator operator) {

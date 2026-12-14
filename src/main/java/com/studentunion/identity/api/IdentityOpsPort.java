@@ -3,9 +3,6 @@ package com.studentunion.identity.api;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.jspecify.annotations.Nullable;
-
-import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
@@ -22,19 +19,6 @@ public interface IdentityOpsPort {
 
     /** 返回同一时刻的全站账号、角色、绑定及邀请统计。 */
     IdentityStatsSnapshot stats();
-
-    /**
-     * 保留原有分项查询签名。新调用使用 {@link #searchUsers(IdentityUserFilter, PageQuery)} 区分关键词和状态。
-     *
-     * @param query 匹配站内用户名、昵称、邀请码或 Telegram 编号的字面子串
-     * @param status 账号状态 ACTIVE 或 SUSPENDED，忽略大小写，空白表示不限
-     * @param role 账号须持有的站内角色
-     * @param page 零基页码与页长
-     * @return 按注册时间倒序排列的当前页及全部匹配账号数
-     * @throws BusinessException 无法识别指定的账号状态
-     */
-    PageResult<IdentityUserBrief> searchUsers(@Nullable String query, @Nullable String status,
-            @Nullable ActorRole role, PageQuery page);
 
     /**
      * 按组合条件检索账号，返回按注册时间倒序排列的当前页及全部匹配账号数。

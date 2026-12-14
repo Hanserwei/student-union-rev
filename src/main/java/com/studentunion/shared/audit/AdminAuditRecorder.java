@@ -79,25 +79,9 @@ public class AdminAuditRecorder {
 
     /** 只序列化校验后的值快照，避免集合或业务枚举的自定义序列化附带私有数据。 */
     static Object checkAttribute(String key, Object value) {
-        if (key.equals("roles") && value instanceof Collection<?> roles && !roles.isEmpty()) {
-            return roles.stream().map(item -> {
-                if (!(item instanceof ActorRole role) || role == ActorRole.GUEST) {
-                    throw rejected();
-                }
-                return role.roleName();
-            }).distinct().sorted().toList();
+        if (value instanceof Collection<?> values) {
+            return collection(key, values);
         }
-        if (key.equals("grantedCities") && value instanceof Collection<?> cities) {
-            return cities.stream().map(AdminAuditRecorder::city).distinct().sorted().toList();
-        }
-        if (key.equals("orders") && value instanceof Collection<?> orders) {
-            return orders.stream().map(AdminAuditRecorder::orderDetail).toList();
-        }
-        if ((key.equals("orderedMediaIds") || key.equals("removedMediaIds"))
-                && value instanceof Collection<?> ids && ids.stream().allMatch(UUID.class::isInstance)) {
-            return ids.stream().map(UUID.class::cast).toList();
-        }
-
         // 历史编码和标题允许长文本，审计仅保留可追溯的前 256 个 Unicode 码点。
         if (Set.of("title", "code", "displayCode", "slug").contains(key)) {
             if (!(value instanceof String text) || text.isEmpty()) {
@@ -107,7 +91,41 @@ public class AdminAuditRecorder {
             return text.substring(0, text.offsetByCodePoints(0, length));
         }
         Object name = value instanceof Enum<?> state ? state.name() : value;
-        boolean valid = switch (key) {
+        if (!validScalar(key, value, name)) {
+            throw rejected();
+        }
+        return name;
+    }
+
+    /** 只有白名单集合可逐项转成审计值，拒绝直接序列化任意对象或未获准的角色。 */
+    private static Object collection(String key, Collection<?> values) {
+        return switch (key) {
+            case "roles" -> {
+                if (values.isEmpty()) {
+                    throw rejected();
+                }
+                yield values.stream().map(item -> {
+                    if (!(item instanceof ActorRole role) || role == ActorRole.GUEST) {
+                        throw rejected();
+                    }
+                    return role.roleName();
+                }).distinct().sorted().toList();
+            }
+            case "grantedCities" -> values.stream().map(AdminAuditRecorder::city).distinct().sorted().toList();
+            case "orders" -> values.stream().map(AdminAuditRecorder::orderDetail).toList();
+            case "orderedMediaIds", "removedMediaIds" -> values.stream().map(item -> {
+                if (!(item instanceof UUID id)) {
+                    throw rejected();
+                }
+                return id;
+            }).toList();
+            default -> throw rejected();
+        };
+    }
+
+    /** 计数允许零，金额和文件长度必须为正。需要业务类型的字段保留原值校验。 */
+    private static boolean validScalar(String key, Object value, Object name) {
+        return switch (key) {
             case "version" -> value instanceof Long || value instanceof Integer;
             case "mediaId", "eventId", "ledgerEntryId", "winnerUserId", "jobId", "publicationId" ->
                 value instanceof UUID;
@@ -119,30 +137,33 @@ public class AdminAuditRecorder {
             case "dryRun", "pinned", "enabled", "quickFilter", "complianceVerified", "evidenceVerified",
                     "authorizedMediaBonus" ->
                 value instanceof Boolean;
-            case "publishStatus", "complianceStatus", "availabilityStatus" ->
-                named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
-                        "OPEN", "RESTING", "UNKNOWN");
-            case "accountStatus" -> named(name, "ACTIVE", "SUSPENDED");
-            case "provider" -> named(name, "TELEGRAM");
             case "format" -> named(value, "csv", "xlsx", "json", "zip");
-            case "adjustmentKind" -> named(name, "POINTS", "REPUTATION");
-            case "direction" -> named(name, "CREDIT", "DEBIT");
             case "amount" -> value instanceof Long amount && amount > 0;
             case "statDate" -> date(value);
             case "processedRows", "failedRows", "reorderedCount", "revokedSessionCount", "settledCount",
                     "refundedCount",
                     "purgedExpiredCount", "purgedOrphanCount", "resubmittedCount", "exportedCount" ->
                 value instanceof Integer count && count >= 0 || value instanceof Long count64 && count64 >= 0;
-            case "jobStatus" -> named(name, "PENDING", "PROCESSING", "SUCCEEDED", "FAILED");
             case "tierLevel" -> value instanceof Integer tier && tier >= 1 && tier <= 4;
-            case "auctionStatus" -> named(name, "SCHEDULED", "ACTIVE", "SETTLED", "CANCELLED");
             case "refundedPointsTotal" -> value instanceof Long total && total >= 0;
+            default -> validState(key, name);
+        };
+    }
+
+    /** 仅匹配允许公开留存的状态名，不调用业务枚举的自定义序列化方法。 */
+    private static boolean validState(String key, Object name) {
+        return switch (key) {
+            case "publishStatus", "complianceStatus", "availabilityStatus" ->
+                named(name, "DRAFT", "PUBLISHED", "UNPUBLISHED", "PENDING", "VERIFIED", "REVOKED",
+                        "OPEN", "RESTING", "UNKNOWN");
+            case "accountStatus" -> named(name, "ACTIVE", "SUSPENDED");
+            case "provider" -> named(name, "TELEGRAM");
+            case "adjustmentKind" -> named(name, "POINTS", "REPUTATION");
+            case "direction" -> named(name, "CREDIT", "DEBIT");
+            case "jobStatus" -> named(name, "PENDING", "PROCESSING", "SUCCEEDED", "FAILED");
+            case "auctionStatus" -> named(name, "SCHEDULED", "ACTIVE", "SETTLED", "CANCELLED");
             default -> false;
         };
-        if (!valid) {
-            throw rejected();
-        }
-        return name;
     }
 
     /** 排序审计仅保留稳定标识、序号与读到的版本，避免序列化命令上的其他属性。 */

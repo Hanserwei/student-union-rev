@@ -5,7 +5,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -15,12 +14,10 @@ import com.studentunion.report.api.ReportOpsPort;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.error.BusinessException;
-import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
-import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
@@ -189,18 +186,7 @@ final class ReviewDecisionService {
         if (decision.action() == ReviewAction.REJECT && !saved.has("reasonVersion") && RETIRED_REASON.equals(reason)) {
             throw expired();
         }
-        try {
-            execute(operator.actor(), decision, reason);
-        } catch (ConflictException | OptimisticLockingFailureException conflict) {
-            ReviewKeyboard keyboard = cards.keyboard(operator);
-            ReviewAction refresh = switch (decision.action()) {
-                case REVOKE_LISTING, REVOKE_PUBLIC_LISTING -> ReviewAction.LISTING;
-                default -> ReviewAction.REPORT;
-            };
-            keyboard.add(BotCardPresenter.REFRESH, refresh, decision.target(),
-                    null);
-            return keyboard.message("操作冲突（409），请刷新摘要并核对最新状态。");
-        }
+        execute(operator.actor(), decision, reason);
         return new TelegramText(decision.label() + "已完成\n" + decision.id(), null, null);
     }
 

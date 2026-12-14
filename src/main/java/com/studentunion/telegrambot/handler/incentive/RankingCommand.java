@@ -47,12 +47,15 @@ final class RankingCommand {
 
     private final IncentiveOpsPort incentives;
     private final MemberAdminChat chat;
+    private final BotCardPresenter presenter;
     private final Clock clock;
     private final AuctionDashboard dashboard;
 
-    RankingCommand(IncentiveOpsPort incentives, MemberAdminChat chat, Clock clock, AuctionDashboard dashboard) {
+    RankingCommand(IncentiveOpsPort incentives, MemberAdminChat chat, BotCardPresenter presenter, Clock clock,
+            AuctionDashboard dashboard) {
         this.incentives = incentives;
         this.chat = chat;
+        this.presenter = presenter;
         this.clock = clock;
         this.dashboard = dashboard;
     }
@@ -71,7 +74,7 @@ final class RankingCommand {
         LocalDate date = endedDay(context.action());
         RankingDaySnapshot day = incentives.rankingDay(date, null, TOP_TEN);
         if (day.settled()) {
-            chat.finish(context, date + " UTC 日榜已结算，无需补结。");
+            presenter.show(context.operator(), context.message(), date + " UTC 日榜已结算，无需补结。");
             return;
         }
         ObjectNode data = JsonNodeFactory.instance.objectNode()
@@ -99,7 +102,7 @@ final class RankingCommand {
         String status = result.alreadySettled() ? "已结算，未重复发奖" : "补结完成";
         String receipt = result.statDate() + " UTC 日榜" + status + "\n结算人数 " + result.settledCount()
                 + " · 结算时间 " + result.settledAt();
-        chat.show(context.operator(), context.message(), new TelegramText(receipt, null, null),
+        presenter.show(context.operator(), context.message(), new TelegramText(receipt, null, null),
                 context.message().hasPhoto() ? dashboard::banner : null);
     }
 
@@ -114,15 +117,15 @@ final class RankingCommand {
         var rows = new ArrayList<List<InlineKeyboardButton>>();
         rows.add(dashboard.tabs(operator, true));
         LocalDate yesterday = today.minusDays(1);
-        rows.add(List.of(chat.button(operator, BotCardPresenter.tab("昨日", date.equals(yesterday)),
+        rows.add(List.of(presenter.button(operator, BotCardPresenter.tab("昨日", date.equals(yesterday)),
                 action(BotNavigation.RANKING, yesterday)),
-                chat.button(operator, BotCardPresenter.tab("今日", date.equals(today)),
+                presenter.button(operator, BotCardPresenter.tab("今日", date.equals(today)),
                         action(BotNavigation.RANKING, today))));
         if (date.isBefore(today) && !day.settled()) {
-            rows.add(List.of(chat.button(operator, "✅ 补结日榜", action(REVIEW, date))));
+            rows.add(List.of(presenter.button(operator, "✅ 补结日榜", action(REVIEW, date))));
         }
-        rows.add(List.of(chat.button(operator, BotCardPresenter.REFRESH, action(BotNavigation.RANKING, date))));
-        chat.show(operator, original, new TelegramText(format(day, today), "HTML", new InlineKeyboardMarkup(rows)),
+        rows.add(List.of(presenter.button(operator, BotCardPresenter.REFRESH, action(BotNavigation.RANKING, date))));
+        presenter.show(operator, original, new TelegramText(format(day, today), "HTML", new InlineKeyboardMarkup(rows)),
                 dashboard::banner);
     }
 

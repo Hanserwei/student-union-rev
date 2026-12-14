@@ -40,14 +40,14 @@ class AuctionEventPersistenceTests extends AuctionAdminFixture {
     @WithActor(ActorRole.ADMIN)
     @DisplayName("管理员上架和到期手结分别提交后，监听器收到不同标识的场次事件")
     void commitsLifecycle() {
-        operations.activate(auctionId, initialVersion, admin);
+        operations.activate(auctionId, initialVersion, "核对场次", admin);
         clock.set(START);
         UUID winner = member();
         bidding.placeBid(auctionId, winner, 350);
         long version = operations.auctionDetail(auctionId).version();
         clock.set(END);
 
-        operations.settleNow(auctionId, version, admin);
+        operations.settleNow(auctionId, version, "核对场次", admin);
 
         assertThat(probe.committed()).extracting(DomainEvent::eventId).doesNotContainNull().doesNotHaveDuplicates();
         assertThat(probe.committed()).satisfiesExactly(
@@ -79,9 +79,9 @@ class AuctionEventPersistenceTests extends AuctionAdminFixture {
     @DisplayName("外层事务回滚时上架和交割均撤销，监听器收不到两次变更")
     void rollsBackBothTransitions() {
         transactions.executeWithoutResult(status -> {
-            AuctionChangeSnapshot active = operations.activate(auctionId, initialVersion, admin);
+            AuctionChangeSnapshot active = operations.activate(auctionId, initialVersion, "核对场次", admin);
             clock.set(END);
-            operations.settleNow(auctionId, active.version(), admin);
+            operations.settleNow(auctionId, active.version(), "核对场次", admin);
             assertThat(probe.committed()).isEmpty();
             status.setRollbackOnly();
         });

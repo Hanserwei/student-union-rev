@@ -26,6 +26,7 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
+import com.studentunion.telegrambot.testsupport.BotCallbackStub;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +61,25 @@ class BotInteractionPersistenceTests extends BotStatePersistenceFixture {
         assertThat(tokens.consume(operator(101), token)).isEmpty();
         assertThat(tokens.consume(owner, token)).contains(action);
         assertThat(tokens.consume(owner, token)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("内存替身与真实仓储按同一规则拒绝换绑重放，允许重复导航并仅消费一次写入")
+    void sharesReplayRules() {
+        TelegramOperator owner = operator(125);
+        TelegramOperator rebound = operator(125);
+        BotCallbackAction read = BotNavigation.to(BotNavigation.REPORT_PIN, PAYLOAD);
+        var write = new BotCallbackAction("content.report_pin", PAYLOAD, 1L, null);
+        for (BotCallbackRepository repository : List.of(tokens, new BotCallbackStub())) {
+            String navigation = repository.issue(owner, read).substring(BotCallbackRepository.PREFIX.length());
+            String change = repository.issue(owner, write).substring(BotCallbackRepository.PREFIX.length());
+
+            assertThat(repository.consume(rebound, change)).isEmpty();
+            assertThat(repository.consume(owner, navigation)).contains(read);
+            assertThat(repository.consume(owner, navigation)).contains(read);
+            assertThat(repository.consume(owner, change)).contains(write);
+            assertThat(repository.consume(owner, change)).isEmpty();
+        }
     }
 
     @Test

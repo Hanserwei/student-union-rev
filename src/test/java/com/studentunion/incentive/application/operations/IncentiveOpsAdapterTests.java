@@ -146,9 +146,10 @@ class IncentiveOpsAdapterTests {
         @ValueSource(booleans = {false, true})
         @DisplayName("补结透传首次结算时间、人数和是否重放")
         void settleRankingDay(boolean replay) {
-            when(rankings.settle(DAY)).thenReturn(new RankingSettlement(DAY, replay, NOW, 15));
+            when(rankings.settle(DAY, "核对补结")).thenReturn(new RankingSettlement(DAY, replay, NOW, 15));
 
-            assertThat(port.settleRankingDay(DAY)).isEqualTo(new RankingSettlementSnapshot(DAY, replay, NOW, 15));
+            assertThat(port.settleRankingDay(DAY, "核对补结"))
+                    .isEqualTo(new RankingSettlementSnapshot(DAY, replay, NOW, 15));
         }
     }
 }

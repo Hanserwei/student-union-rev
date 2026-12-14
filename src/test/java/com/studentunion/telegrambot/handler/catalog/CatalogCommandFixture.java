@@ -11,6 +11,7 @@ import com.studentunion.catalog.api.CatalogOpsPort;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.common.BotCommandChat;
 import com.studentunion.telegrambot.state.BotConversationRepository;
@@ -18,6 +19,7 @@ import com.studentunion.telegrambot.testsupport.BotConversationStub;
 
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.ADMIN;
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.command;
+import static com.studentunion.telegrambot.testsupport.BotTestSettings.deliver;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
 import static org.mockito.Mockito.mock;
@@ -47,9 +49,9 @@ final class CatalogCommandFixture {
 
     CatalogCommandFixture(String consoleUrl) {
         var links = new ConsoleLinkBuilder(properties(Map.of("app.telegram-bot.console-base-url", consoleUrl)));
-        var replies = new CatalogReplies(chat.callbacks());
-        handler = new CatalogCommandHandler(textCards(chat.api(), chat.callbacks()), conversations,
-                new ListingCommandService(catalog, replies, links), new CollectionCommandService(catalog, replies));
+        BotCardPresenter presenter = textCards(chat.api(), chat.callbacks());
+        handler = new CatalogCommandHandler(presenter, conversations,
+                new ListingCommandService(catalog, presenter, links), new CollectionCommandService(catalog, presenter));
     }
 
     void open(CatalogListingSnapshot snapshot) {
@@ -60,6 +62,6 @@ final class CatalogCommandFixture {
     }
 
     void click(String label) {
-        handler.handleCallback(chat.click(ADMIN, label));
+        deliver(() -> handler.handleCallback(chat.click(ADMIN, label)));
     }
 }

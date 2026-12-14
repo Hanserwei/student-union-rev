@@ -88,6 +88,11 @@ final class TransferJob {
         return status;
     }
 
+    /** 完成审计使用当前行锁下的已提交拒绝计数，无须再次读取任务详情。 */
+    long failedRows() {
+        return failedRows;
+    }
+
     private void finish(TransferStatus terminal, Instant now) {
         status = terminal;
         finishedAt = now;

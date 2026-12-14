@@ -30,6 +30,39 @@ class CatalogBundleRowPersistenceTests extends BundleHttpFixture {
     @Autowired
     PlatformTransactionManager manager;
 
+    @Test
+    @DisplayName("媒体写入期间同城仍可占号，保存前复核发现别名冲突并补偿两类新文件")
+    void rechecksAfterMedia() throws Exception {
+        long covers = files("public");
+        long members = files("members");
+        var other = new TransactionTemplate(manager);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            other.executeWithoutResult(_ -> {
+                boolean locked = jdbc.sql("SELECT pg_try_advisory_xact_lock(19547, hashtext('cd'))")
+                        .query(Boolean.class).single();
+                assertThat(locked).isTrue();
+                jdbc.sql("""
+                        INSERT INTO listing (city_code, display_code, district_id, stage_name)
+                        SELECT city_code, 'RACE', id, '先提交者' FROM district WHERE city_code = 'cd'
+                        """).update();
+            });
+            return result;
+        }).when(media).resolve(any(), any(), any(), any(), any());
+        byte[] input = archive(manifest("""
+                {"displayCode":"LATE","aliasCodes":["RACE"],"stageName":"并发导入","media":%s}
+                """.formatted(GALLERY)));
+
+        TransferJobView job = run("race.zip", input, Map.of());
+
+        assertThat(job.failedRows()).isOne();
+        assertThat(errors(job).toString()).contains("RACE", "历史别名");
+        assertThat(jdbc.sql("SELECT display_code FROM listing").query(String.class).list()).containsExactly("RACE");
+        assertThat(files("public")).isEqualTo(covers);
+        assertThat(files("members")).isEqualTo(members);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"city", "district"})
     @DisplayName("上一行提交后停用站点或行政区，下一行拒绝并补偿新写入的两类文件")

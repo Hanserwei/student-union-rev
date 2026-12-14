@@ -21,7 +21,6 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 
-import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -39,10 +38,10 @@ abstract class ReviewCommandFixture extends CommandTestChat {
     final CatalogOpsPort catalog = mock();
     final ReviewCityAuthorizer authorization = mock();
     final PublicListingLookup published = mock();
-    private final ReviewCards cards = new ReviewCards(callbacks, links);
+    private final ReviewCards cards = new ReviewCards(presenter, links);
     private final ReviewQueryService queries = new ReviewQueryService(authorization, reports, catalog, published);
-    private final ReviewCommandHandler handler = new ReviewCommandHandler(textCards(api, callbacks),
-            new ReviewWorkspace(queries, reports, catalog, callbacks, textCards(api, callbacks)), queries, cards,
+    private final ReviewCommandHandler handler = new ReviewCommandHandler(presenter,
+            new ReviewWorkspace(queries, reports, catalog, presenter), queries, cards,
             new ReviewDecisionService(queries, cards, conversations, reports, catalog));
 
     @BeforeEach

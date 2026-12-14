@@ -15,6 +15,6 @@ abstract class IncentiveCommandFixture extends MemberCommandFixture {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneId.of("Asia/Shanghai"));
 
     final IncentiveCommandHandler handler = new IncentiveCommandHandler(
-            identity, incentives, chat, links,
-            new RankingCommand(incentives, chat, CLOCK, mock(AuctionDashboard.class)));
+            identity, incentives, chat, presenter, links,
+            new RankingCommand(incentives, chat, presenter, CLOCK, mock(AuctionDashboard.class)));
 }

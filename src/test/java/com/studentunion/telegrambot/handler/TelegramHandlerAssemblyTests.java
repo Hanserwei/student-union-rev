@@ -50,7 +50,7 @@ class TelegramHandlerAssemblyTests extends TelegramWorkspaceFixture {
                     "review", "report", "listing_review", "listing", "avail", "collections",
                     "notices", "announcements", "entertainments", "report_pin", "user", "account",
                     "adjust", "rank", "auctions", "auction", "ops");
-            assertThat(callbacks()).hasSize(52).doesNotHaveDuplicates();
+            assertThat(callbacks()).hasSize(53).doesNotHaveDuplicates().contains(BotNavigation.REPORT_PIN);
             List<String> steps = chat.handlers().stream().flatMap(handler -> handler.conversationSteps().stream())
                     .toList();
             assertThat(steps).hasSize(12).doesNotHaveDuplicates().doesNotContainAnyElementsOf(callbacks());

@@ -31,7 +31,8 @@ import static org.mockito.Mockito.when;
 
 @DisplayName("会员检索与管理员权限")
 class IdentityCommandTests extends MemberCommandFixture {
-    private final IdentityCommandHandler handler = new IdentityCommandHandler(identity, incentives, chat, links);
+    private final IdentityCommandHandler handler = new IdentityCommandHandler(identity, incentives, chat, presenter,
+            links);
 
     @Nested
     @DisplayName("实时角色")

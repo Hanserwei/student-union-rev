@@ -98,6 +98,35 @@ class AvailabilityDeliveryPersistenceTests {
     }
 
     @Test
+    @DisplayName("同城一万零一百个较新模糊候选不影响精确写入，大小写和历史别名不参与匹配")
+    void findsExactCodeBeyondPageLimit() {
+        jdbc.sql("INSERT INTO city (code, name, site_domain) VALUES ('sz', '深圳', 'sz.example.org')").update();
+        UUID district = jdbc.sql("""
+                INSERT INTO district (id, city_code, code, name)
+                VALUES (gen_random_uuid(), 'sz', 'a', '示例区') RETURNING id
+                """).query(UUID.class).single();
+        UUID id = jdbc.sql("""
+                INSERT INTO listing (city_code, display_code, district_id, stage_name, modified_at)
+                VALUES ('sz', 'Rare', ?, '目标', now() - interval '1 day') RETURNING id
+                """).param(district).query(UUID.class).single();
+        jdbc.sql("INSERT INTO listing_code_alias (city_code, listing_id, alias_code) VALUES ('sz', ?, 'Old')")
+                .param(id).update();
+        jdbc.sql("""
+                INSERT INTO listing (city_code, display_code, district_id, stage_name)
+                SELECT 'sz', 'Rare' || n, ?, 'Rare' FROM generate_series(1, 10100) n
+                """).param(district).update();
+
+        dispatcher.dispatch(message(71, "/avail sz rare open"));
+        dispatcher.dispatch(message(72, "/avail sz Old open"));
+        dispatcher.dispatch(message(73, "/avail sz Rare open"));
+
+        assertThat(jdbc.sql("SELECT id FROM listing WHERE city_code = 'sz' AND version = 1")
+                .query(UUID.class).list()).containsExactly(id);
+        assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE city_code = 'sz'")
+                .query(Long.class).single()).isOne();
+    }
+
+    @Test
     @DisplayName("同一目标较早发出的指令首次到达时已过时，整次操作和审计均回滚")
     void outOfOrderFirstDelivery() {
         jdbc.sql("INSERT INTO city (code, name, site_domain) VALUES ('hz', '杭州', 'hz.example.org')").update();

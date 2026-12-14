@@ -181,7 +181,7 @@ class CatalogCommandHandlerTests {
 
             fixture.click("发布");
 
-            assertThat(chat.last().text()).contains("409", "已被他人修改");
+            assertThat(chat.last().text()).contains("409", "请刷新");
             assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).containsExactly("↻ 刷新", "← 返回首页");
             fixture.click("↻ 刷新");
             assertThat(chat.last().text()).contains("A02", "新花名");

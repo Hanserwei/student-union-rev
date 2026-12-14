@@ -4,7 +4,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -25,11 +24,13 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.security.CurrentUserResolver;
-import com.studentunion.shared.system.IncompletePublicationStatus;
 import com.studentunion.shared.system.ModulithEventOpsService;
 import com.studentunion.shared.system.PublicationMetadata;
+import com.studentunion.shared.system.PublicationOverview;
 import com.studentunion.shared.system.PublicationStats;
 import com.studentunion.shared.system.resubmission.FailedResubmissionResult;
+import com.studentunion.telegrambot.banner.BannerMetric;
+import com.studentunion.telegrambot.banner.BannerSpec;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.testsupport.AdminCommandChat;
 
@@ -129,14 +130,14 @@ class OpsCommandHandlerTests {
         }
 
         @Test
-        @DisplayName("认领令牌提前过期时不重投并结束旧步骤")
-        void discardsExpiredRequest() {
+        @DisplayName("输入步骤只依赖自身有效期，原面板令牌提前过期仍可签发确认卡")
+        void keepsReasonUntilStepExpires() {
             showEvents();
             chat.click(ALL);
             chat.expireTokens();
 
-            assertThat(chat.send(REASON)).contains("409", "过期");
-            assertThat(chat.send("/ops")).contains("事件健康");
+            assertThat(chat.send(REASON)).contains("原因已收录");
+            assertThat(chat.buttons()).extracting(InlineKeyboardButton::text).contains("确认执行");
             verify(events, never()).resubmitFailed(anyInt(), anyString());
         }
 
@@ -185,45 +186,22 @@ class OpsCommandHandlerTests {
     @DisplayName("事件健康与重投")
     class Publications {
         @Test
-        @DisplayName("按最近投递时刻严格过滤超过五分钟的等待项，失败和停滞合计最多五条")
+        @DisplayName("展示异常摘要，已认领的停滞项不提供单条重投")
         void showsFirstFiveIssues() {
-            PublicationMetadata processing = event(Status.PROCESSING, null);
-            PublicationMetadata boundary = event(Status.PUBLISHED, NOW.minusSeconds(300));
             PublicationMetadata stale = event(Status.PUBLISHED, null);
             PublicationMetadata claimed = event(Status.RESUBMITTED, NOW.minusSeconds(301));
-            PublicationMetadata recent = event(Status.RESUBMITTED, NOW.minusSeconds(1));
-            PublicationMetadata sixth = event(Status.FAILED, null);
-            List<PublicationMetadata> rows = List.of(processing, boundary, stale, claimed, recent, FAILED,
-                    event(Status.FAILED, null), event(Status.FAILED, null), sixth);
-            var page = PageQuery.of(0, PageQuery.MAX_SIZE);
-            when(events.stats()).thenReturn(new PublicationStats(9, 4, 1, 2, 89));
-            when(events.incomplete(null, null, null, page)).thenReturn(new PageResult<>(rows, page, 9));
+            List<PublicationMetadata> rows = List.of(stale, claimed, FAILED,
+                    event(Status.FAILED, null), event(Status.FAILED, null));
+            when(events.overview()).thenReturn(new PublicationOverview(new PublicationStats(9, 4, 1, 2, 89), rows));
 
             String text = chat.send("/ops");
 
             assertThat(text).contains("未完成 9", "失败 4", "停滞超过 5 分钟 2", "近 24 小时完成 89",
-                    stale.id().toString(), claimed.id().toString(), FAILED.id().toString())
-                    .doesNotContain(processing.id().toString(), boundary.id().toString(), recent.id().toString(),
-                            sixth.id().toString());
+                    stale.id().toString(), claimed.id().toString(), FAILED.id().toString());
             assertThat(chat.buttons()).extracting(InlineKeyboardButton::text)
                     .contains(SINGLE, "单条重投 3", ALL, "媒体运维").doesNotContain("单条重投 2", "单条重投 6");
             assertThat(chat.buttons()).extracting(InlineKeyboardButton::url)
                     .contains("https://console.example.org/admin/ops/events");
-        }
-
-        @Test
-        @DisplayName("首批均在处理时继续向后寻找停滞发布")
-        void findsStaleBeyondFirstPage() {
-            var first = PageQuery.of(0, PageQuery.MAX_SIZE);
-            var next = PageQuery.of(1, PageQuery.MAX_SIZE);
-            List<PublicationMetadata> busy = IntStream.range(0, first.size())
-                    .mapToObj(_ -> event(Status.PROCESSING, null)).toList();
-            PublicationMetadata stale = event(Status.PUBLISHED, null);
-            when(events.stats()).thenReturn(new PublicationStats(101, 0, 100, 1, 5));
-            when(events.incomplete(null, null, null, first)).thenReturn(new PageResult<>(busy, first, 101));
-            when(events.incomplete(null, null, null, next)).thenReturn(new PageResult<>(List.of(stale), next, 101));
-
-            assertThat(chat.send("/ops")).contains(stale.id().toString(), "停滞");
         }
 
         static Stream<String> validReasons() {
@@ -350,9 +328,22 @@ class OpsCommandHandlerTests {
     }
 
     @Test
+    @DisplayName("一份已过期的孤立凭证分别进入两个清理队列，不产生两份资产的合计")
+    void separatesPurgeQueues() {
+        var panels = new OpsPanels(media, mock(), mock());
+        var stats = new MediaStatsSnapshot(0, 0, 0, 1, 1, 0);
+
+        BannerSpec banner = panels.banner(new PublicationStats(0, 0, 0, 0, 0), stats);
+
+        assertThat(banner.metrics()).contains(BannerMetric.pending("过期待销毁", 1),
+                BannerMetric.pending("孤立待销毁", 1));
+        assertThat(banner.metrics()).extracting(BannerMetric::value).doesNotContain("2");
+    }
+
+    @Test
     @DisplayName("健康面板不提供批量重投和凭证清理，仍可切页和刷新")
     void hidesEmptyMaintenance() {
-        when(events.stats()).thenReturn(new PublicationStats(0, 0, 0, 0, 17));
+        when(events.overview()).thenReturn(new PublicationOverview(new PublicationStats(0, 0, 0, 0, 17), List.of()));
         when(media.stats(null)).thenReturn(new MediaStatsSnapshot(0, 0, 0, 0, 0, 0));
 
         chat.send("/ops");
@@ -365,9 +356,9 @@ class OpsCommandHandlerTests {
     }
 
     private void showEvents() {
-        when(events.stats()).thenReturn(new PublicationStats(1, 1, 0, 0, 19));
-        when(events.incomplete(IncompletePublicationStatus.FAILED, null, null, FIRST_FIVE))
-                .thenReturn(new PageResult<>(List.of(FAILED), FIRST_FIVE, 1));
+        var stats = new PublicationStats(1, 1, 0, 0, 19);
+        when(events.stats()).thenReturn(stats);
+        when(events.overview()).thenReturn(new PublicationOverview(stats, List.of(FAILED)));
         chat.send("/ops");
     }
 

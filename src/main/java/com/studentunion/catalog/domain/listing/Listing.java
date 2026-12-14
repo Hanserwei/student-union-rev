@@ -1,6 +1,7 @@
 package com.studentunion.catalog.domain.listing;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -116,10 +117,21 @@ public final class Listing extends EventfulAggregate {
      * @throws IllegalArgumentException 旧编号无法作为独立路径段
      */
     public void rememberLegacyCode(String code) {
-        ListingCodeAlias alias = new ListingCodeAlias(cityCode, code);
-        if (!displayCode.equals(code) && !aliases.contains(alias)) {
-            Set<ListingCodeAlias> updated = new HashSet<>(aliases);
-            updated.add(alias);
+        rememberLegacyCodes(List.of(code));
+    }
+
+    /**
+     * 整批校验成功才替换旧路径集合，忽略当前编号和重复别名。资料包可一次合并大量历史路径。
+     * @throws IllegalArgumentException 任一编号不是合法路径段，原集合保持不变
+     */
+    public void rememberLegacyCodes(Collection<String> codes) {
+        Set<ListingCodeAlias> updated = new HashSet<>(aliases);
+        for (String code : codes) {
+            if (!displayCode.equals(code)) {
+                updated.add(new ListingCodeAlias(cityCode, code));
+            }
+        }
+        if (updated.size() != aliases.size()) {
             aliases = Set.copyOf(updated);
         }
     }

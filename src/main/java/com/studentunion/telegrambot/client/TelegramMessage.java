@@ -1,6 +1,5 @@
 package com.studentunion.telegrambot.client;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
@@ -41,10 +40,5 @@ public record TelegramMessage(long messageId, TelegramChat chat, @Nullable Teleg
     @Override
     public String toString() {
         return "TelegramMessage[messageId=" + messageId + "]";
-    }
-
-    /** 返回 Telegram 原始发送时刻。群统计独立使用采集时刻，避免重投改写已结算日。 */
-    public Instant sentAt() {
-        return Instant.ofEpochSecond(date);
     }
 }

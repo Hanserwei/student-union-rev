@@ -73,6 +73,8 @@ class ModulithEventOpsPersistenceTests {
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired
+    ModulithEventOpsService operations;
+    @Autowired
     JdbcClient jdbc;
     @Autowired
     MockMvc mvc;
@@ -108,6 +110,34 @@ class ModulithEventOpsPersistenceTests {
                 .andExpect(jsonPath("$.items[0].id").value(first.toString()))
                 .andExpect(jsonPath("$.items[0].serializedEvent").doesNotHaveJsonPath())
                 .andExpect(content().string(not(containsString(PRIVATE))));
+    }
+
+    @Test
+    @DisplayName("超过偏移上限的处理中记录不会挤掉最早五条异常，恰好五分钟和重新投递的条目不算停滞")
+    void limitsAfterFiltering() {
+        jdbc.sql("""
+                INSERT INTO event_publication (id, listener_id, event_type, serialized_event, publication_date,
+                    status, completion_attempts)
+                SELECT gen_random_uuid(), 'busy', 'Event', '{}', ?, 'PROCESSING', 1
+                FROM generate_series(1, 10101)
+                """).param(Timestamp.from(NOW.minusSeconds(900))).update();
+        UUID recent = fixture("RESUBMITTED", NOW.minusSeconds(600));
+        jdbc.sql("UPDATE event_publication SET last_resubmission_date = ? WHERE id = ?")
+                .params(Timestamp.from(NOW.minusSeconds(20)), recent).update();
+        UUID stale = fixture("RESUBMITTED", NOW.minusSeconds(400));
+        UUID waiting = fixture("PUBLISHED", NOW.minusSeconds(301));
+        fixture("PUBLISHED", NOW.minusSeconds(300));
+        UUID first = fixture("FAILED", NOW.minusSeconds(200));
+        UUID second = fixture("FAILED", NOW.minusSeconds(100));
+        UUID third = fixture("FAILED", NOW.minusSeconds(1));
+        fixture("FAILED", NOW);
+
+        PublicationOverview overview = operations.overview();
+
+        assertThat(overview.stats().stalePublishedCount()).isEqualTo(2);
+        assertThat(overview.stats().failedCount()).isEqualTo(4);
+        assertThat(overview.incidents()).extracting(PublicationMetadata::id)
+                .containsExactly(stale, waiting, first, second, third);
     }
 
     @Test

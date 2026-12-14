@@ -15,14 +15,21 @@ public final class BundleCodeReader {
 
     BundleCodeReader(JdbcClient jdbc) { this.jdbc = jdbc; }
 
-    /** 按城市串行化并发导入的检查与提交，预检只读，不阻塞实际迁移。
-     * @throws BusinessException 至少一个编号已经被当前城市的档案或历史链接占用
+    /**
+     * 文件处理结束后才进入同城提交队列。读已提交事务在取得锁后的下一条语句才能看到前一批占用的编号。
+     * @throws BusinessException 编号或别名已被其他档案占用
      */
-    public void requireAvailable(CityCode city, Set<String> codes, boolean dryRun) {
-        if (!dryRun) {
-            jdbc.sql("SELECT pg_advisory_xact_lock(19547, hashtext(?))").param(city.value())
-                    .query((row, index) -> true).single();
-        }
+    public void lockAndCheck(CityCode city, Set<String> codes) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(19547, hashtext(?))").param(city.value())
+                .query((row, index) -> true).single();
+        requireAvailable(city, codes);
+    }
+
+    /**
+     * 预检与上传前筛查均不持锁，不能据此直接保存。
+     * @throws BusinessException 编号或别名已被其他档案占用
+     */
+    public void requireAvailable(CityCode city, Set<String> codes) {
         jdbc.sql("""
                 SELECT display_code AS code FROM listing WHERE city_code = :city AND display_code IN (:codes)
                 UNION ALL

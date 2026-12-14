@@ -86,11 +86,18 @@ public final class BotCardPresenter {
      * @throws IllegalArgumentException 刷新动作没有通过导航白名单校验
      */
     public void refreshOnConflict(BotCallbackContext context, BotCallbackAction refresh) {
+        refreshOnConflict(context.operator(), context.message(), refresh);
+    }
+
+    /**
+     * 快捷命令没有原消息，冲突时新发与按钮相同的只读刷新卡。
+     * @throws IllegalArgumentException 刷新动作不属于只读导航
+     */
+    public void refreshOnConflict(TelegramOperator operator, @Nullable TelegramMessage original,
+            BotCallbackAction refresh) {
         if (!BotNavigation.reusable(refresh)) {
             throw new IllegalArgumentException("冲突恢复只能跳转到只读页面");
         }
-        TelegramOperator operator = context.operator();
-        TelegramMessage original = context.message();
         BotCommitActions.onConflict(() -> {
             var keyboard = new InlineKeyboardMarkup(List.of(List.of(button(operator, REFRESH, refresh))));
             show(operator, original, new TelegramText("操作冲突（409）\n请刷新并核对最新状态，再决定是否操作。",

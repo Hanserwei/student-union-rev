@@ -69,24 +69,10 @@ class AuctionOpsAdapter implements AuctionOpsPort {
 
     /** {@inheritDoc} */
     @Override
-    public AuctionChangeSnapshot activate(UUID auctionId, long expectedVersion, CurrentUser actor) {
-        requireAdmin(actor);
-        return change(service.activate(auctionId, expectedVersion, actor));
-    }
-
-    /** {@inheritDoc} */
-    @Override
     public AuctionChangeSnapshot activate(UUID auctionId, long expectedVersion, String reason, CurrentUser actor) {
         requireAdmin(actor);
         requireReason(reason);
         return change(service.activate(auctionId, expectedVersion, reason, actor));
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public AuctionChangeSnapshot settleNow(UUID auctionId, long expectedVersion, CurrentUser actor) {
-        requireAdmin(actor);
-        return change(service.settleNow(auctionId, expectedVersion, actor));
     }
 
     /** {@inheritDoc} */

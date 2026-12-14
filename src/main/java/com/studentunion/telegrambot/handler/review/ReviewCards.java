@@ -8,11 +8,11 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.report.api.ReportReviewSnapshot;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewListing;
 import com.studentunion.telegrambot.handler.review.query.ReviewReport;
-import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static com.studentunion.telegrambot.handler.BotTextFormatter.code;
 import static com.studentunion.telegrambot.handler.BotTextFormatter.escapeHtml;
@@ -21,16 +21,16 @@ import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.target;
 /** 只选择审核所需的纯文字字段。动态文本不能让 Telegram 自动识别出联系方式或生成外链预览。 */
 @Component
 final class ReviewCards {
-    private final BotCallbackRepository callbacks;
+    private final BotCardPresenter presenter;
     private final ConsoleLinkBuilder console;
 
-    ReviewCards(BotCallbackRepository callbacks, ConsoleLinkBuilder console) {
-        this.callbacks = callbacks;
+    ReviewCards(BotCardPresenter presenter, ConsoleLinkBuilder console) {
+        this.presenter = presenter;
         this.console = console;
     }
 
     ReviewKeyboard keyboard(TelegramOperator operator) {
-        return new ReviewKeyboard(callbacks, operator);
+        return new ReviewKeyboard(presenter, operator);
     }
 
     /** 凭证只显示可审阅数量，链接使用固定路径与已经核验归属的报告标识。 */

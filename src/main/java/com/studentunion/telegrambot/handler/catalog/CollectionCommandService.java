@@ -2,11 +2,8 @@ package com.studentunion.telegrambot.handler.catalog;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Predicate;
 
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -16,9 +13,9 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
-import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.TelegramText;
+import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.OperatorText;
 
@@ -26,11 +23,11 @@ import com.studentunion.telegrambot.handler.OperatorText;
 @Component
 final class CollectionCommandService {
     private final CatalogOpsPort catalog;
-    private final CatalogReplies replies;
+    private final BotCardPresenter presenter;
 
-    CollectionCommandService(CatalogOpsPort catalog, CatalogReplies replies) {
+    CollectionCommandService(CatalogOpsPort catalog, BotCardPresenter presenter) {
         this.catalog = catalog;
-        this.replies = replies;
+        this.presenter = presenter;
     }
 
     TelegramText firstPage(TelegramOperator operator, String arguments) {
@@ -53,17 +50,16 @@ final class CollectionCommandService {
     }
 
     /** 使用原按钮声明的发布意图和版本，避免冲突时按最新状态反向操作。 */
-    TelegramText toggle(TelegramOperator operator, JsonNode payload, long version) {
+    TelegramText toggle(BotCallbackContext context, long version) {
+        TelegramOperator operator = context.operator();
+        JsonNode payload = context.action().payload();
         CollectionPage page = CollectionPage.from(payload);
         UUID id = UUID.fromString(payload.required("collectionId").asString());
         var city = new CityCode(payload.required("cityCode").asString());
         boolean publish = payload.required("publish").booleanValue();
-        CatalogCollectionBrief updated;
-        try {
-            updated = catalog.setCollectionPublished(id, version, publish, city.value(), operator.actor());
-        } catch (ConflictException | OptimisticLockingFailureException stale) {
-            return replies.conflict(operator, page.refresh(id, city));
-        }
+        presenter.refreshOnConflict(context, page.refresh(id, city));
+        CatalogCollectionBrief updated = catalog.setCollectionPublished(id, version, publish, city.value(),
+                operator.actor());
         return detail(operator, page, updated, publish ? "专区已发布" : "专区已下架");
     }
 
@@ -71,7 +67,7 @@ final class CollectionCommandService {
         PageResult<CatalogCollectionBrief> result = catalog.listCollections(page.filter(), page.query());
         String scope = page.filter() == null ? "全站" : page.filter().value();
         var rows = new ArrayList<List<InlineKeyboardButton>>();
-        rows.add(replies.tabs(operator, true));
+        rows.add(CatalogReplies.tabs(presenter, operator, true));
         var text = new StringBuilder("%s 专区 · 第 %d/%d 页".formatted(scope, page.number() + 1, result.totalPages()));
         if (result.isEmpty()) {
             text.append("\n暂无专区。");
@@ -84,28 +80,21 @@ final class CollectionCommandService {
         }
         var navigation = new ArrayList<InlineKeyboardButton>();
         if (page.number() > 0) {
-            navigation.add(replies.button(operator, "上一页", page.goTo(page.number() - 1)));
+            navigation.add(presenter.button(operator, "上一页", page.goTo(page.number() - 1)));
         }
-        navigation.add(replies.button(operator, BotCardPresenter.REFRESH, page.open()));
+        navigation.add(presenter.button(operator, BotCardPresenter.REFRESH, page.open()));
         if (result.hasNext() && result.query().offset() + CollectionPage.SIZE <= PageQuery.MAX_OFFSET) {
-            navigation.add(replies.button(operator, "下一页", page.goTo(page.number() + 1)));
+            navigation.add(presenter.button(operator, "下一页", page.goTo(page.number() + 1)));
         }
         rows.add(navigation);
         return CatalogReplies.withButtons(text.toString(), rows);
     }
 
-    /** 运营端口只公开列表读模型。通常原页即可命中，遇到重排则在该城市内按大页有界查找。 */
+    /** 与原页排序无关，仍按点击时的城市核对归属。 */
     private TelegramText refresh(TelegramOperator operator, CollectionPage page, UUID id, CityCode city) {
-        PageResult<CatalogCollectionBrief> result = catalog.listCollections(page.filter(), page.query());
-        Predicate<CatalogCollectionBrief> matches = item -> id.equals(item.id())
-                && city.value().equals(item.cityCode());
-        Optional<CatalogCollectionBrief> target = result.items().stream().filter(matches).findFirst();
-        if (target.isEmpty() && (page.number() > 0 || result.hasNext())) {
-            target = CatalogPageSearch.find(query -> catalog.listCollections(city, query), matches);
-        }
-        return target.map(item -> detail(operator, page, item, "专区详情"))
+        return catalog.collection(city, id).map(item -> detail(operator, page, item, "专区详情"))
                 .orElseGet(() -> CatalogReplies.withButton("未在当前范围内找到该专区，请重新查看列表。",
-                        replies.button(operator, "返回列表", page.open())));
+                        presenter.button(operator, "返回列表", page.open())));
     }
 
     private TelegramText detail(TelegramOperator operator, CollectionPage page, CatalogCollectionBrief item,
@@ -114,13 +103,13 @@ final class CollectionCommandService {
                 "城市：" + item.cityCode(), "路径：" + OperatorText.summary(item.slug(), 48),
                 "发布状态：" + item.publishStatus(), "版本号：" + item.version());
         return CatalogReplies.withButtons(text, List.of(List.of(toggleButton(operator, page, item, ""),
-                replies.button(operator, "返回列表", page.open()))));
+                presenter.button(operator, "返回列表", page.open()))));
     }
 
     private InlineKeyboardButton toggleButton(TelegramOperator operator, CollectionPage page,
             CatalogCollectionBrief item, String prefix) {
         boolean publish = !"PUBLISHED".equals(item.publishStatus());
         String label = prefix + (publish ? "发布 " : "下架 ") + OperatorText.summary(item.title(), 18);
-        return replies.button(operator, label, page.toggle(item, publish));
+        return presenter.button(operator, label, page.toggle(item, publish));
     }
 }

@@ -80,7 +80,9 @@ class ContentCommandReportPinTests extends ContentCommandFixture {
         command("/report_pin " + ID);
         TelegramText updated = click("置顶");
 
-        assertThat(updated.text()).contains("409", "刷新", "合规有效");
+        assertThat(updated.text()).contains("409", "刷新");
+        assertThat(action("↻ 刷新").payload().has("pinned")).isFalse();
+        assertThat(click("↻ 刷新").text()).contains("合规有效");
         assertThat(buttons()).extracting(button -> button.text()).containsExactly("← 返回首页");
         verify(reports).pinReport(ID, true, 11, "cd", operator.actor());
     }

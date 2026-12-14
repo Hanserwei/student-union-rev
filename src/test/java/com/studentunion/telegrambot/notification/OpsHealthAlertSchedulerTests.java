@@ -36,11 +36,11 @@ import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
+import com.studentunion.telegrambot.notification.alert.BotAlert;
+import com.studentunion.telegrambot.notification.alert.BotAlertClaim;
+import com.studentunion.telegrambot.notification.alert.BotAlertState;
+import com.studentunion.telegrambot.notification.alert.BotAlertStateRepository;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
-import com.studentunion.telegrambot.state.BotAlert;
-import com.studentunion.telegrambot.state.BotAlertClaim;
-import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateRepository;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;

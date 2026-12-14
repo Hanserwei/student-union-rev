@@ -20,10 +20,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.studentunion.content.application.admin.NoticeEditor;
-import com.studentunion.content.application.admin.NoticeScope;
 import com.studentunion.content.application.admin.draft.NoticeDraft;
 import com.studentunion.content.application.admin.view.AdminNotice;
 import com.studentunion.content.application.admin.view.ContentRevision;
+import com.studentunion.content.application.admin.view.NoticeScope;
 import com.studentunion.content.infrastructure.admin.AdminBulletinReader;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;

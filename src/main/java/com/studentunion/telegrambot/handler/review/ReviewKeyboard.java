@@ -16,16 +16,15 @@ import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 /** 每条消息单独构建键盘，按钮只带绑定当前操作员的短令牌。 */
 final class ReviewKeyboard {
-    private final BotCallbackRepository callbacks;
+    private final BotCardPresenter presenter;
     private final TelegramOperator operator;
     private final List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
-    ReviewKeyboard(BotCallbackRepository callbacks, TelegramOperator operator) {
-        this.callbacks = callbacks;
+    ReviewKeyboard(BotCardPresenter presenter, TelegramOperator operator) {
+        this.presenter = presenter;
         this.operator = operator;
     }
 
@@ -39,7 +38,7 @@ final class ReviewKeyboard {
 
     void add(String label, ReviewAction action, ObjectNode data, @Nullable Long version) {
         var callback = new BotCallbackAction(action.route(), data, version, null);
-        rows.add(List.of(new InlineKeyboardButton(label, callbacks.issue(operator, callback), null)));
+        rows.add(List.of(presenter.button(operator, label, callback)));
     }
 
     void tabs(CityCode city, ReviewMetrics metrics, ReviewAction selected) {
@@ -67,6 +66,6 @@ final class ReviewKeyboard {
 
     private InlineKeyboardButton tab(String label, ReviewAction action, CityCode city, boolean selected) {
         var button = new BotCallbackAction(action.route(), city(city).put("page", 0), null, null);
-        return new InlineKeyboardButton(BotCardPresenter.tab(label, selected), callbacks.issue(operator, button), null);
+        return presenter.button(operator, BotCardPresenter.tab(label, selected), button);
     }
 }

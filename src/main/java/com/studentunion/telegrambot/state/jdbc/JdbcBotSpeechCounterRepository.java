@@ -16,9 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
-import com.studentunion.telegrambot.state.GroupSpeechMessage;
+import com.studentunion.telegrambot.speech.BotSpeechCounter;
+import com.studentunion.telegrambot.speech.BotSpeechCounterRepository;
+import com.studentunion.telegrambot.speech.GroupSpeechMessage;
 
 /** 计数与确认均在行上原子更新，避免异步同步窗口中的读改写丢失。 */
 @Repository
@@ -38,13 +38,6 @@ class JdbcBotSpeechCounterRepository implements BotSpeechCounterRepository {
 
     @Override
     @Transactional
-    public void increment(long telegramUserId, Instant sentAt) {
-        intake.lockForCollection(LocalDate.ofInstant(sentAt, ZoneOffset.UTC));
-        increase(telegramUserId, sentAt);
-    }
-
-    @Override
-    @Transactional
     public void collect(GroupSpeechMessage message) {
         int inserted = jdbc.sql("""
                 INSERT INTO telegram_bot_group_receipt (bot_key, chat_id, message_id)
@@ -56,28 +49,13 @@ class JdbcBotSpeechCounterRepository implements BotSpeechCounterRepository {
         }
     }
 
-    private void increase(long telegramUserId, Instant sentAt) {
-        // PostgreSQL 只保存微秒。先截断以免午夜前最后的纳秒被四舍五入到第二天。
-        jdbc.sql("""
-                INSERT INTO telegram_bot_speech_counter AS s
-                    (stat_date, telegram_user_id, message_count, last_message_at)
-                VALUES (:day, :telegram, 1, :sent)
-                ON CONFLICT (stat_date, telegram_user_id) DO UPDATE SET
-                    message_count = s.message_count + 1,
-                    last_message_at = greatest(s.last_message_at, EXCLUDED.last_message_at)
-                """)
-                .param("day", LocalDate.ofInstant(sentAt, ZoneOffset.UTC))
-                .param("telegram", telegramUserId)
-                .param("sent", Timestamp.from(sentAt.truncatedTo(ChronoUnit.MICROS))).update();
-    }
-
     @Override
     public List<BotSpeechCounter> pending(@Nullable BotSpeechCounter after, int limit) {
         if (limit < 1) {
             throw new IllegalArgumentException("发言同步批量必须为正");
         }
         return jdbc.sql("""
-                SELECT stat_date, telegram_user_id, message_count, last_message_at, synced_count
+                SELECT stat_date, telegram_user_id, message_count, last_message_at
                 FROM telegram_bot_speech_counter
                 WHERE synced_count < message_count AND finalized_at IS NULL
                     AND (CAST(:day AS date) IS NULL OR (stat_date, telegram_user_id) > (:day, :telegram))
@@ -88,7 +66,7 @@ class JdbcBotSpeechCounterRepository implements BotSpeechCounterRepository {
                 .param("limit", limit)
                 .query((rs, _) -> new BotSpeechCounter(rs.getObject("stat_date", LocalDate.class),
                         rs.getLong("telegram_user_id"), rs.getInt("message_count"),
-                        rs.getTimestamp("last_message_at").toInstant(), rs.getInt("synced_count")))
+                        rs.getTimestamp("last_message_at").toInstant()))
                 .list();
     }
 
@@ -108,13 +86,13 @@ class JdbcBotSpeechCounterRepository implements BotSpeechCounterRepository {
     @Override
     public List<BotSpeechCounter> settlementPage(LocalDate day, long afterUser, int limit) {
         return jdbc.sql("""
-                SELECT telegram_user_id, message_count, last_message_at, synced_count
+                SELECT telegram_user_id, message_count, last_message_at
                 FROM telegram_bot_speech_counter
                 WHERE stat_date = ? AND telegram_user_id > ?
                     AND finalized_at IS NULL ORDER BY telegram_user_id LIMIT ?
                 """).params(day, afterUser, limit)
                 .query((rs, _) -> new BotSpeechCounter(day, rs.getLong("telegram_user_id"), rs.getInt("message_count"),
-                        rs.getTimestamp("last_message_at").toInstant(), rs.getInt("synced_count")))
+                        rs.getTimestamp("last_message_at").toInstant()))
                 .list();
     }
 
@@ -144,5 +122,20 @@ class JdbcBotSpeechCounterRepository implements BotSpeechCounterRepository {
                 UPDATE telegram_bot_speech_counter SET finalized_at = now()
                 WHERE stat_date = ? AND finalized_at IS NULL
                 """).param(day).update();
+    }
+
+    private void increase(long telegramUserId, Instant sentAt) {
+        // PostgreSQL 只保存微秒。先截断以免午夜前最后的纳秒被四舍五入到第二天。
+        jdbc.sql("""
+                INSERT INTO telegram_bot_speech_counter AS s
+                    (stat_date, telegram_user_id, message_count, last_message_at)
+                VALUES (:day, :telegram, 1, :sent)
+                ON CONFLICT (stat_date, telegram_user_id) DO UPDATE SET
+                    message_count = s.message_count + 1,
+                    last_message_at = greatest(s.last_message_at, EXCLUDED.last_message_at)
+                """)
+                .param("day", LocalDate.ofInstant(sentAt, ZoneOffset.UTC))
+                .param("telegram", telegramUserId)
+                .param("sent", Timestamp.from(sentAt.truncatedTo(ChronoUnit.MICROS))).update();
     }
 }

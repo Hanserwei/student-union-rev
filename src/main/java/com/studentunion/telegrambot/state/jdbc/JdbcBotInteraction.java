@@ -9,6 +9,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.studentunion.identity.TelegramOperator;
@@ -63,24 +64,7 @@ class JdbcBotInteraction implements BotInteraction {
         long id = update.updateId();
         String notice;
         try {
-            notice = writes.execute(status -> {
-                lock(operator);
-                if (!claim(operator, update, "DONE")) {
-                    return previous(operator, id);
-                }
-                String result = pending.capture(action);
-                // 内层应用事务抛出冲突后，即使卡片捕获了异常，也不能发送随事务回滚的刷新令牌。
-                if (status.isRollbackOnly()) {
-                    throw new ConflictException("状态已变化，请重新查询");
-                }
-                if (update.message() != null && pending.receipt() != null) {
-                    recordResult(id, pending.receipt());
-                }
-                if (pending.hasBatch()) {
-                    change(id, "RUNNING");
-                }
-                return result;
-            });
+            notice = writes.execute(status -> process(operator, update, pending, action, status));
         } catch (ServiceUnavailableException transientFailure) {
             throw transientFailure;
         } catch (DomainException | OptimisticLockingFailureException | AccessDeniedException rejected) {
@@ -97,6 +81,28 @@ class JdbcBotInteraction implements BotInteraction {
         }
         pending.send();
         return notice;
+    }
+
+    /** 重复投递在私聊锁内短路，普通写入和独立批次的初始收据均在本事务提交。 */
+    private @Nullable String process(TelegramOperator operator, TelegramUpdate update, BotCommitActions pending,
+            Supplier<@Nullable String> action, TransactionStatus status) {
+        lock(operator);
+        long id = update.updateId();
+        if (!claim(operator, update, "DONE")) {
+            return previous(operator, id);
+        }
+        String result = pending.capture(action);
+        // 内层事务可能已标记回滚。此时不能交付本轮排队的卡片，也不能启动独立批次。
+        if (status.isRollbackOnly()) {
+            throw new ConflictException("状态已变化，请重新查询");
+        }
+        if (update.message() != null && pending.receipt() != null) {
+            recordResult(id, pending.receipt());
+        }
+        if (pending.hasBatch()) {
+            change(id, "RUNNING");
+        }
+        return result;
     }
 
     private void lock(TelegramOperator operator) {

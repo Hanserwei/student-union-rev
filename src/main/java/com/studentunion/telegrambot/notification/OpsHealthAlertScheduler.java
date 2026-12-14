@@ -15,11 +15,11 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.identity.TelegramOperatorLookup;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.telegrambot.client.TelegramApiException;
+import com.studentunion.telegrambot.notification.alert.BotAlert;
+import com.studentunion.telegrambot.notification.alert.BotAlertClaim;
+import com.studentunion.telegrambot.notification.alert.BotAlertState;
+import com.studentunion.telegrambot.notification.alert.BotAlertStateRepository;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
-import com.studentunion.telegrambot.state.BotAlert;
-import com.studentunion.telegrambot.state.BotAlertClaim;
-import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateRepository;
 
 /** 定时巡检与业务通知独立启用。冷却和恢复由共享状态端口原子裁决，避免多实例各发一轮。 */
 @Component

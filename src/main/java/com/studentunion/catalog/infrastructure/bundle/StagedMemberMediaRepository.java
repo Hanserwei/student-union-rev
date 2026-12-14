@@ -19,6 +19,11 @@ import com.studentunion.shared.error.BusinessException;
 @Repository
 @Transactional(propagation = Propagation.MANDATORY)
 public class StagedMemberMediaRepository {
+    private static final String AVAILABLE = """
+            SELECT media_type, sha256, expires_at FROM catalog_staged_member_media
+            WHERE id = ? AND created_by = ? AND expires_at > ?
+            """;
+
     private final JdbcClient jdbc;
 
     StagedMemberMediaRepository(JdbcClient jdbc) {
@@ -35,20 +40,19 @@ public class StagedMemberMediaRepository {
     }
 
     /**
-     * 预检仅读取摘要，正式导入持锁复核归属与到期时间。清理退避不延长认领窗口。
+     * 预检仅读取当前摘要，清理退避不延长认领窗口。
      * @throws BusinessException 标识失效或不属于本次提交者
      */
-    public StagedMemberMedia requireAvailable(StagedMediaClaim claim, Instant now, boolean dryRun) {
-        String query = """
-                SELECT media_type, sha256, expires_at FROM catalog_staged_member_media
-                WHERE id = ? AND created_by = ? AND expires_at > ?
-                """;
-        return jdbc.sql(query + (dryRun ? "" : " FOR UPDATE"))
-                .params(claim.mediaId(), claim.ownerId(), Timestamp.from(now))
-                .query((row, index) -> new StagedMemberMedia(claim.mediaId(),
-                        MediaType.valueOf(row.getString("media_type")),
-                        row.getString("sha256"), row.getTimestamp("expires_at").toInstant()))
-                .optional().orElseThrow(() -> new BusinessException("暂存实拍不存在、已过期、已认领或不属于提交人"));
+    public StagedMemberMedia requireAvailable(StagedMediaClaim claim, Instant now) {
+        return read(jdbc.sql(AVAILABLE), claim, now);
+    }
+
+    /**
+     * 正式导入持有暂存行锁至本行提交，避免核验原件时被销毁。
+     * @throws BusinessException 标识失效或不属于本次提交者
+     */
+    public StagedMemberMedia lockAvailable(StagedMediaClaim claim, Instant now) {
+        return read(jdbc.sql(AVAILABLE + " FOR UPDATE"), claim, now);
     }
 
     /**
@@ -87,5 +91,14 @@ public class StagedMemberMediaRepository {
                     cleanup_failures = cleanup_failures + 1
                 WHERE id = :id AND expires_at <= :now
                 """).param("now", Timestamp.from(now)).param("id", id).update();
+    }
+
+    private static StagedMemberMedia read(JdbcClient.StatementSpec query, StagedMediaClaim claim, Instant now) {
+        return query
+                .params(claim.mediaId(), claim.ownerId(), Timestamp.from(now))
+                .query((row, index) -> new StagedMemberMedia(claim.mediaId(),
+                        MediaType.valueOf(row.getString("media_type")),
+                        row.getString("sha256"), row.getTimestamp("expires_at").toInstant()))
+                .optional().orElseThrow(() -> new BusinessException("暂存实拍不存在、已过期、已认领或不属于提交人"));
     }
 }

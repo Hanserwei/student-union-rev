@@ -180,31 +180,41 @@ final class RestClientTelegramApiClient implements TelegramApiClient {
                     .uri(builder -> builder.pathSegment("bot" + properties.botToken(), method).build())
                     .contentType(multipart ? MediaType.MULTIPART_FORM_DATA : MediaType.APPLICATION_JSON)
                     .body(multipart ? body : json.writeValueAsBytes(body)).retrieve().body(byte[].class);
-            JsonNode envelope = response == null ? null : json.readTree(response);
-            if (envelope == null || !envelope.path("ok").booleanValueOpt().orElse(false)
-                    || !envelope.hasNonNull("result")) {
-                if (original != null && unchanged(0, envelope)) {
-                    return original;
-                }
-                throw failure(method, 0, envelope);
-            }
-            return reader.readValue(envelope.get("result"));
+            return decode(method, response, reader, original);
         } catch (RestClientResponseException rejected) {
-            JsonNode details;
-            try {
-                details = json.readTree(rejected.getResponseBodyAsByteArray());
-            } catch (JacksonException ignored) {
-                details = null;
-            }
-            int status = rejected.getStatusCode().value();
-            if (original != null && unchanged(status, details)) {
-                return original;
-            }
-            throw failure(method, status, details);
+            return rejected(method, rejected, original);
         } catch (RestClientException | JacksonException | IllegalArgumentException failure) {
             // 原始异常可能携带含密钥的 URL，不能作为 cause 进入全局日志。
             throw new TelegramApiException(method);
         }
+    }
+
+    /** HTTP 成功仍须检查 Telegram 信封，只有重复编辑能以原消息作为成功回执。 */
+    private <T> T decode(String method, byte @Nullable [] response, ObjectReader reader, @Nullable T original) {
+        JsonNode envelope = response == null ? null : json.readTree(response);
+        if (envelope != null && envelope.path("ok").booleanValueOpt().orElse(false)
+                && envelope.hasNonNull("result")) {
+            return reader.readValue(envelope.get("result"));
+        }
+        return rejected(method, 0, envelope, original);
+    }
+
+    /** 非成功 HTTP 响应可能没有 JSON 正文，此时保留状态码以便限流和退避判断。 */
+    private <T> T rejected(String method, RestClientResponseException response, @Nullable T original) {
+        JsonNode details;
+        try {
+            details = json.readTree(response.getResponseBodyAsByteArray());
+        } catch (JacksonException ignored) {
+            details = null;
+        }
+        return rejected(method, response.getStatusCode().value(), details, original);
+    }
+
+    private <T> T rejected(String method, int status, @Nullable JsonNode details, @Nullable T original) {
+        if (original != null && unchanged(status, details)) {
+            return original;
+        }
+        throw failure(method, status, details);
     }
 
     private static boolean unchanged(int status, @Nullable JsonNode envelope) {

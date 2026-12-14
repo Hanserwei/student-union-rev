@@ -98,13 +98,6 @@ class IncentiveOpsAdapter implements IncentiveOpsPort {
     /** {@inheritDoc} */
     @Override
     @PreAuthorize(ADMIN_ONLY)
-    public RankingSettlementSnapshot settleRankingDay(LocalDate statDate) {
-        return settlement(rankings.settle(statDate));
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    @PreAuthorize(ADMIN_ONLY)
     public RankingSettlementSnapshot settleRankingDay(LocalDate statDate, String reason) {
         if (!OperationReason.valid(reason)) {
             throw new BusinessException("补结原因须为 1 至 500 个字符且不能全为空白");

@@ -13,12 +13,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.jdbc.Sql;
 import tools.jackson.databind.JsonNode;
 
 import com.studentunion.shared.export.AdminExportResponses;
 import com.studentunion.shared.export.writer.ExportWriter;
+import com.studentunion.shared.transfer.files.TransferWorkspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -94,6 +96,28 @@ class TransferImportPersistenceTests extends TransferHttpFixture {
         JsonNode view = finished(UUID.fromString(task.required("id").asString()));
         assertThat(view.required("status").asString()).isEqualTo("SUCCEEDED");
         assertThat(view.required("failedRows").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("旧队列未保存 options 时按原表格策略完成，不写结构化导入审计")
+    void resumesLegacyTask(@Autowired TransferWorkspace workspace) throws Exception {
+        UUID id = UUID.randomUUID();
+        MockMultipartFile file = singleSample("csv", "2020-01-08");
+        workspace.receive(id, TransferFormat.CSV, file, bytes -> jdbc.sql("""
+                INSERT INTO admin_data_transfer_job
+                    (id, direction, dataset, format, params_json, file_size_bytes, created_by, trace_id, created_at)
+                VALUES (?, 'IMPORT', 'speech-samples', 'CSV', '{"writeStrategy":"JDBC_BATCH"}', ?,
+                        gen_random_uuid(), 'legacy', now())
+                """).params(id, bytes).update());
+
+        JsonNode view = finished(id);
+
+        assertThat(view.required("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(view.required("processedRows").asLong()).isOne();
+        assertThat(jobs.detail(id).params().options()).isEmpty();
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM admin_audit_log WHERE target_id = ? AND action = 'DATA_IMPORT_COMPLETED'
+                """).param(id.toString()).query(Long.class).single()).isZero();
     }
 
     @Test

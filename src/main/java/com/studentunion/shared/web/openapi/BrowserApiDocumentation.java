@@ -65,6 +65,20 @@ final class BrowserApiDocumentation {
                 content.put("application/json", content.remove("*/*"));
             }
         });
+        documentTransfers(path, method, operation);
+        if (method == HttpMethod.GET) {
+            documentBrowserReads(path, operation);
+        }
+        boolean write = WRITES.contains(method);
+        documentAccess(path, write, operation);
+        if (!documentBatchResult(operation)) {
+            documentResourceErrors(path, method, operation);
+            documentUploads(path, method, operation);
+        }
+    }
+
+    /** 导出、模板与异步任务沿用各自的附件和容量边界，取消任务不接收新文件。 */
+    private static void documentTransfers(String path, HttpMethod method, Operation operation) {
         if (method == HttpMethod.GET && path.startsWith("/api/v1/admin/") && path.endsWith("/export")) {
             documentExportDownload(operation);
         }
@@ -86,30 +100,37 @@ final class BrowserApiDocumentation {
                 }
             }
         }
-        if (method == HttpMethod.GET && path.startsWith("/api/v1/review/")
+    }
+
+    /** 公开媒体可缓存，审核预览和头像禁止浏览器保存副本。 */
+    private static void documentBrowserReads(String path, Operation operation) {
+        if (path.startsWith("/api/v1/review/")
                 && (path.endsWith("/real-shots/{mediaId}/{variant}")
                         || path.endsWith("/evidences/{assetId}/content"))) {
             documentFileRead(operation, "no-store", "已授权的文件片段");
         }
-        if (method == HttpMethod.GET && "getLocalPublicMedia".equals(operation.getOperationId())) {
+        if ("getLocalPublicMedia".equals(operation.getOperationId())) {
             documentFileRead(operation, "max-age=31536000, public, immutable", "公开文件片段");
             var nosniff = new Header().schema(new StringSchema().example("nosniff"));
             operation.getResponses().get("200").addHeaderObject("X-Content-Type-Options", nosniff);
             operation.getResponses().get("206").addHeaderObject("X-Content-Type-Options", nosniff);
             problem(operation, HttpStatus.SERVICE_UNAVAILABLE);
         }
-        if (method == HttpMethod.GET && path.equals("/api/v1/public/ping")) {
+        if (path.equals("/api/v1/public/ping")) {
             operation.getResponses().get("200").addHeaderObject("X-XSRF-TOKEN", new Header()
                     .description("仅对通过 CORS 白名单的跨域握手返回。写请求同时携带 Cookie 并回传此值。")
                     .schema(new StringSchema()));
         }
-        if (method == HttpMethod.GET && path.equals("/api/v1/public/avatars/{avatarId}")) {
+        if (path.equals("/api/v1/public/avatars/{avatarId}")) {
             ApiResponse png = operation.getResponses().get("200");
             png.getContent().get("image/png").setSchema(new StringSchema().format("binary"));
             png.addHeaderObject("Cache-Control", new Header().schema(new StringSchema().example("no-store")));
         }
+    }
+
+    /** 写请求包含匿名入口，仍需声明 SPA CSRF 和对应的拒绝响应。 */
+    private static void documentAccess(String path, boolean write, Operation operation) {
         boolean member = !path.startsWith("/api/v1/public/");
-        boolean write = WRITES.contains(method);
         var requirement = new SecurityRequirement();
         if (member) {
             requirement.addList(SESSION);
@@ -128,15 +149,17 @@ final class BrowserApiDocumentation {
         if (write || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")) {
             problem(operation, HttpStatus.FORBIDDEN);
         }
-        if (documentBatchResult(operation))
-            return;
+    }
+
+    /** 单资源操作按路由补充不存在、状态冲突和注册限流响应。 */
+    private static void documentResourceErrors(String path, HttpMethod method, Operation operation) {
         if (path.contains("{")
                 || (method == HttpMethod.PATCH && (path.endsWith("/order") || path.endsWith("/pin-order")))
                 || path.startsWith("/api/v1/public/regions")
                 || path.startsWith("/api/v1/public/collections") || path.startsWith("/api/v1/public/listings")) {
             problem(operation, HttpStatus.NOT_FOUND);
         }
-        if (write && (path.endsWith("/claim") || path.endsWith("/bids") || path.endsWith("/bind")
+        if (WRITES.contains(method) && (path.endsWith("/claim") || path.endsWith("/bids") || path.endsWith("/bind")
                 || path.startsWith("/api/v1/review/") || path.startsWith("/api/v1/admin/")
                 || path.endsWith("/register") || path.endsWith("/reports") || PROFILE_WRITES.contains(path))) {
             problem(operation, HttpStatus.CONFLICT);
@@ -147,6 +170,10 @@ final class BrowserApiDocumentation {
             operation.getResponses().get("429").addHeaderObject("Retry-After", new Header()
                     .description("再次尝试注册前应等待的秒数").schema(new IntegerSchema().format("int64")));
         }
+    }
+
+    /** 上传路径各自声明可接受的文件类型、请求体和存储异常。 */
+    private static void documentUploads(String path, HttpMethod method, Operation operation) {
         if (method == HttpMethod.POST && (path.endsWith("/media/review-evidences")
                 || path.equals("/api/v1/admin/listings/{listingId}/real-shots")
                 || path.equals(AdminWriteDocumentation.PUBLIC_UPLOAD))) {

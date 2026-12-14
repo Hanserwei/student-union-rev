@@ -257,7 +257,7 @@ class AuctionCommandHandlerTests {
             chat.send(REASON);
             when(auctions.cancel(ID, 7, REASON, chat.actor())).thenThrow(new ConflictException("场次版本已变更"));
 
-            assertThat(chat.click("确认" + CANCEL)).contains("409", "版本已变更", "刷新");
+            assertThat(chat.click("确认" + CANCEL)).contains("409", "刷新");
             verify(auctions).cancel(ID, 7, REASON, chat.actor());
         }
     }

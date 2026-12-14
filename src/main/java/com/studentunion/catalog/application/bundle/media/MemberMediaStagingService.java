@@ -79,16 +79,26 @@ public class MemberMediaStagingService {
         }
     }
 
-    /** 原件按行锁与销毁互斥，核实完整性后才消费标识。预检只读，回滚自动恢复暂存行。
-     * @throws BusinessException 标识已过期、已认领、不属于提交人或原件已失效
+    /**
+     * 只核对当前归属、时效及原件摘要，不加行锁或消耗认领资格。
+     * @throws BusinessException 暂存不属于提交人、已失效或摘要不一致
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public MediaType resolve(StagedMediaClaim claim, boolean dryRun) {
-        StagedMemberMedia entry = repository.requireAvailable(claim, clock.instant(), dryRun);
+    public MediaType preview(StagedMediaClaim claim) {
+        StagedMemberMedia entry = repository.requireAvailable(claim, clock.instant());
         verify(entry);
-        if (!dryRun) {
-            repository.claim(claim, clock.instant());
-        }
+        return entry.mediaType();
+    }
+
+    /**
+     * 持行锁与销毁互斥，核实完整性后才消费标识，档案回滚时自动恢复暂存行。
+     * @throws BusinessException 暂存不属于提交人、已失效或摘要不一致
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MediaType claim(StagedMediaClaim claim) {
+        StagedMemberMedia entry = repository.lockAvailable(claim, clock.instant());
+        verify(entry);
+        repository.claim(claim, clock.instant());
         return entry.mediaType();
     }
 

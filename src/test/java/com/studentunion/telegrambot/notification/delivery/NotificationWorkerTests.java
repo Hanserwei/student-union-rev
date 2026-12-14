@@ -1,9 +1,9 @@
 package com.studentunion.telegrambot.notification.delivery;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +17,8 @@ import org.springframework.dao.DataAccessResourceFailureException;
 
 import com.studentunion.auction.AuctionSettledEvent;
 import com.studentunion.identity.TelegramOperatorLookup;
+import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.security.ReviewCityDirectory;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramApiException;
 import com.studentunion.telegrambot.client.TelegramText;
@@ -38,7 +40,8 @@ class NotificationWorkerTests {
     private final NotificationOutbox outbox = mock();
     private final TelegramApiClient api = mock();
     private final TelegramOperatorLookup operators = mock();
-    private final NotificationWorker worker = new NotificationWorker(outbox, api, mock(), mock(), operators, mock(),
+    private final ReviewCityDirectory cities = mock();
+    private final NotificationWorker worker = new NotificationWorker(outbox, api, mock(), mock(), operators, cities,
             properties(Map.of("app.telegram-bot.notifications.enabled", "true",
                     "app.telegram-bot.notifications.broadcast-channel-id", "-505")));
     private final PendingDelivery item = delivery(401, 1);
@@ -50,7 +53,7 @@ class NotificationWorkerTests {
         PendingDelivery channel = delivery(-505, 1);
         when(outbox.claim()).thenReturn(Optional.of(channel)).thenReturn(Optional.of(item))
                 .thenReturn(Optional.empty());
-        when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(401L));
+        when(operators.canNotify(401L, null)).thenReturn(true);
         doThrow(new IllegalStateException("private-contact")).when(api).sendMessage(-505, CARD);
 
         worker.drain();
@@ -68,7 +71,7 @@ class NotificationWorkerTests {
         when(rejected.statusCode()).thenReturn(429);
         when(rejected.retryAfter()).thenReturn(Duration.ofSeconds(60));
         when(outbox.claim()).thenReturn(Optional.of(item));
-        when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(401L));
+        when(operators.canNotify(401L, null)).thenReturn(true);
         doThrow(rejected).when(api).sendMessage(401, CARD);
 
         worker.drain();
@@ -86,6 +89,24 @@ class NotificationWorkerTests {
 
         verify(api, never()).sendMessage(401, CARD);
         verify(outbox).finish(item, "SKIPPED", Duration.ZERO);
+    }
+
+    @Test
+    @DisplayName("分城收件人排队后被撤权，发送前只复核该收件人并跳过已失效任务")
+    void skipsRevokedCity() {
+        var city = new CityCode("cd");
+        var review = new PendingDelivery(item.id(), item.claimId(), "review", item.eventId(), item.chatId(),
+                city, null, null, CARD, 1);
+        when(outbox.claim()).thenReturn(Optional.of(review)).thenReturn(Optional.empty());
+        when(cities.enabledCities()).thenReturn(Set.of(city));
+        when(operators.canNotify(item.chatId(), city)).thenReturn(false);
+
+        worker.drain();
+
+        verify(operators).canNotify(item.chatId(), city);
+        verifyNoMoreInteractions(operators);
+        verify(api, never()).sendMessage(item.chatId(), CARD);
+        verify(outbox).finish(review, "SKIPPED", Duration.ZERO);
     }
 
     @Test
@@ -150,7 +171,7 @@ class NotificationWorkerTests {
     @DisplayName("远端成功而状态回写失败时不安排重发，保留在途记录供清理器核对")
     void doesNotRetryCompletedSend() {
         when(outbox.claim()).thenReturn(Optional.of(item)).thenReturn(Optional.empty());
-        when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(401L));
+        when(operators.canNotify(401L, null)).thenReturn(true);
         doThrow(new DataAccessResourceFailureException("写入中断")).when(outbox).finish(item, "SENT", Duration.ZERO);
 
         assertThatThrownBy(worker::drain).isInstanceOf(DataAccessResourceFailureException.class);

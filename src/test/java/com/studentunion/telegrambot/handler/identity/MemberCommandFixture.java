@@ -1,7 +1,6 @@
 package com.studentunion.telegrambot.handler.identity;
 
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,25 +25,25 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotConversation;
 import com.studentunion.telegrambot.state.BotConversationRepository;
+import com.studentunion.telegrambot.testsupport.BotCallbackStub;
 import com.studentunion.telegrambot.testsupport.BotConversationStub;
+import com.studentunion.telegrambot.testsupport.BotReplyRecorder;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.textCards;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /** 两组指令共用的私聊样本。通过实际签发的令牌选取按钮，避免测试自行构造成功路径的业务快照。 */
 public abstract class MemberCommandFixture {
@@ -56,32 +55,14 @@ public abstract class MemberCommandFixture {
 
     protected final IdentityOpsPort identity = mock();
     protected final IncentiveOpsPort incentives = mock();
-    protected final TelegramApiClient api = mock();
+    private final BotReplyRecorder replies = new BotReplyRecorder(SENDER.id());
+    protected final TelegramApiClient api = replies.api();
     protected final BotConversationRepository conversations = spy(new BotConversationStub());
-    protected final BotCallbackRepository callbacks = mock();
-    protected final MemberAdminChat chat = new MemberAdminChat(textCards(api, callbacks), conversations);
+    protected final BotCallbackStub callbacks = spy(new BotCallbackStub());
+    protected final BotCardPresenter presenter = textCards(api, callbacks);
+    protected final MemberAdminChat chat = new MemberAdminChat(presenter, conversations);
     protected final ConsoleLinkBuilder links = new ConsoleLinkBuilder(properties(
             Map.of("app.telegram-bot.console-base-url", CONSOLE)));
-
-    private final Map<String, BotCallbackAction> issued = new HashMap<>();
-
-    private @Nullable TelegramText latest;
-
-    protected MemberCommandFixture() {
-        when(api.sendMessage(eq(SENDER.id()), any(TelegramText.class))).thenAnswer(call -> {
-            latest = call.getArgument(1);
-            return message(21, null);
-        });
-        when(api.editMessageText(any(), any())).thenAnswer(call -> {
-            latest = call.getArgument(1);
-            return call.getArgument(0);
-        });
-        when(callbacks.issue(eq(ADMIN), any())).thenAnswer(invocation -> {
-            String token = BotCallbackRepository.PREFIX + issued.size();
-            issued.put(token, invocation.getArgument(1));
-            return token;
-        });
-    }
 
     protected static TelegramOperator admin(UUID id) {
         var actor = new CurrentUser(id.toString(), Set.of(ActorRole.ADMIN, ActorRole.MEMBER));
@@ -119,16 +100,16 @@ public abstract class MemberCommandFixture {
     }
 
     protected TelegramText card() {
-        return Objects.requireNonNull(latest);
+        return replies.last();
     }
 
     protected List<InlineKeyboardButton> buttons() {
-        return Objects.requireNonNull(card().replyMarkup()).inlineKeyboard().stream().flatMap(List::stream).toList();
+        return replies.buttons();
     }
 
     protected BotCallbackAction action(String label) {
         InlineKeyboardButton button = buttons().stream().filter(item -> label.equals(item.text()))
                 .findFirst().orElseThrow();
-        return Objects.requireNonNull(issued.get(button.callbackData()));
+        return callbacks.peek(Objects.requireNonNull(button.callbackData()));
     }
 }

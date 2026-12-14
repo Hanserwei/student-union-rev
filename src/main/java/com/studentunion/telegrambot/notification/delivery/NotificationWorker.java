@@ -117,11 +117,8 @@ class NotificationWorker {
         if (!settings.notifications().enabled()) {
             return false;
         }
-        if (item.city() == null) {
-            return operators.activeAdminTelegramUserIds().contains(item.chatId());
-        }
-        return cities.enabledCities().contains(item.city())
-                && operators.activeReviewerTelegramUserIds(item.city()).contains(item.chatId());
+        return (item.city() == null || cities.enabledCities().contains(item.city()))
+                && operators.canNotify(item.chatId(), item.city());
     }
 
     private void retry(PendingDelivery item, Duration requested) {

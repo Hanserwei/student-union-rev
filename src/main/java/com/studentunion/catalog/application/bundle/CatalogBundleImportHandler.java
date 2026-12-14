@@ -118,7 +118,9 @@ final class CatalogBundleImportHandler implements FileImportHandler {
         CatalogBundleManifest manifest = run.manifest;
         Optional<Set<UUID>> staged = checks.read(() -> {
             Set<UUID> claims = run.available(requested, files);
-            codes.requireAvailable(manifest.cityCode(), requested, manifest.dryRun());
+            if (manifest.dryRun() || !files.isEmpty()) {
+                codes.requireAvailable(manifest.cityCode(), requested);
+            }
             return claims;
         });
         Optional<DistrictId> district = checks
@@ -137,14 +139,15 @@ final class CatalogBundleImportHandler implements FileImportHandler {
         Listing draft = Listing.draft(manifest.cityCode(), input.fields().required("displayCode"),
                 district.orElseThrow(), profile.orElseThrow());
         draft.changeAvailability(availability.orElseThrow());
-        input.fields().strings("aliasCodes").forEach(draft::rememberLegacyCode);
+        draft.rememberLegacyCodes(requested);
         draft.replaceTags(tags.orElseThrow());
         draft.replaceOffers(offers.orElseThrow());
         draft.replaceContacts(contacts.orElseThrow());
         draft.replaceMedia(gallery.orElseThrow());
         // 迁移不登记首次入队事件，避免逐条触发 Telegram 通知和日常运营审计。
         if (!manifest.dryRun()) {
-            // 仅在文件读写结束后锁定目录。此前发生的停用会让本行及新写媒体一起回滚。
+            // 并发占号或目录停用均须回滚本行媒体，锁内不再读取或上传原件。
+            codes.lockAndCheck(manifest.cityCode(), requested);
             districts.lockEnabledDistrict(manifest.cityCode(), district.orElseThrow().value());
             listings.save(draft);
         }

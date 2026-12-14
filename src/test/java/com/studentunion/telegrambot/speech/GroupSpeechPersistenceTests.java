@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.support.NoOpTaskScheduler;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -26,8 +27,6 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
-import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +53,8 @@ class GroupSpeechPersistenceTests {
     static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
 
     @Autowired
+    JdbcClient jdbc;
+    @Autowired
     TelegramUpdateDispatcher dispatcher;
     @Autowired
     SpeechSyncScheduler scheduler;
@@ -79,7 +80,10 @@ class GroupSpeechPersistenceTests {
         scheduler.sync();
 
         assertThat(counters.pending(null, 10))
-                .containsExactly(new BotSpeechCounter(DAY, USER.id(), 2, NOW.plusSeconds(1), 1));
+                .containsExactly(new BotSpeechCounter(DAY, USER.id(), 2, NOW.plusSeconds(1)));
+        assertThat(jdbc.sql("""
+                SELECT synced_count FROM telegram_bot_speech_counter WHERE stat_date = ? AND telegram_user_id = ?
+                """).params(DAY, USER.id()).query(Integer.class).single()).isOne();
     }
 
     private static TelegramUpdate update(long id) {

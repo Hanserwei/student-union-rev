@@ -1,6 +1,8 @@
 package com.studentunion.shared.system;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -40,7 +42,8 @@ public class ModulithEventOpsService {
 
     /** 按发布时间、UUID 升序分页，条目与总数使用同一读快照。 */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResult<PublicationMetadata> incomplete(@Nullable IncompletePublicationStatus status, @Nullable String eventType,
+    public PageResult<PublicationMetadata> incomplete(@Nullable IncompletePublicationStatus status,
+            @Nullable String eventType,
             @Nullable String listenerId, PageQuery page) {
         return queries.incomplete(status, eventType, listenerId, page);
     }
@@ -49,6 +52,16 @@ public class ModulithEventOpsService {
     @Transactional(readOnly = true)
     public PublicationStats stats() {
         return queries.stats(clock.instant());
+    }
+
+    /** 汇总和异常列表共用一次取时，避免跨过五分钟边界后多展示尚未计入统计的等待项。 */
+    @Transactional(readOnly = true)
+    public PublicationOverview overview() {
+        Instant now = clock.instant();
+        PublicationStats stats = queries.stats(now);
+        return new PublicationOverview(stats, stats.failedCount() == 0 && stats.stalePublishedCount() == 0
+                ? List.of()
+                : queries.incidents(now));
     }
 
     /**

@@ -25,6 +25,12 @@ class JdbcTelegramOperatorLookup implements TelegramOperatorLookup {
             WHERE e.provider = 'TELEGRAM' AND a.status = 'ACTIVE'
             """;
 
+    private static final String RECIPIENT_ROLE = """
+            AND (r.role = :admin OR (r.role = :reviewer AND EXISTS (
+                SELECT 1 FROM reviewer_city_grant g WHERE g.user_id = a.id AND g.city_code = :city
+            )))
+            """;
+
     private final JdbcClient jdbc;
 
     JdbcTelegramOperatorLookup(JdbcClient jdbc) {
@@ -66,19 +72,24 @@ class JdbcTelegramOperatorLookup implements TelegramOperatorLookup {
         return recipients(city);
     }
 
+    @Override
+    public boolean canNotify(long telegramUserId, @Nullable CityCode city) {
+        String sql = "SELECT EXISTS (SELECT 1 " + ACTIVE_BINDINGS + " AND e.external_user_id = :id "
+                + RECIPIENT_ROLE + ")";
+        return bindRoles(sql, city).param("id", Long.toString(telegramUserId)).query(Boolean.class).single();
+    }
+
     /** 旧绑定允许 20 位数字，先用 numeric 过滤超出 long 的值，避免单条异常记录中断整批通知。 */
     private List<Long> recipients(@Nullable CityCode city) {
-        return jdbc.sql("SELECT DISTINCT CAST(e.external_user_id AS numeric) AS telegram_id " + ACTIVE_BINDINGS + """
-                AND CAST(e.external_user_id AS numeric) <= :maximum
-                AND (r.role = :admin OR (r.role = :reviewer AND EXISTS (
-                    SELECT 1 FROM reviewer_city_grant g WHERE g.user_id = a.id AND g.city_code = :city
-                )))
-                ORDER BY telegram_id
-                """)
-                .param("maximum", Long.MAX_VALUE)
+        String sql = "SELECT DISTINCT CAST(e.external_user_id AS numeric) AS telegram_id " + ACTIVE_BINDINGS
+                + " AND CAST(e.external_user_id AS numeric) <= :maximum " + RECIPIENT_ROLE + " ORDER BY telegram_id";
+        return bindRoles(sql, city).param("maximum", Long.MAX_VALUE).query(Long.class).list();
+    }
+
+    private JdbcClient.StatementSpec bindRoles(String sql, @Nullable CityCode city) {
+        return jdbc.sql(sql)
                 .param("admin", ActorRole.ADMIN.roleName())
                 .param("reviewer", ActorRole.REVIEWER.roleName())
-                .param("city", city == null ? null : city.value())
-                .query(Long.class).list();
+                .param("city", city == null ? null : city.value());
     }
 }

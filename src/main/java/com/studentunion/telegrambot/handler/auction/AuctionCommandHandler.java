@@ -5,7 +5,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -101,13 +100,9 @@ final class AuctionCommandHandler implements BotCommandHandler {
             case AuctionCards.CONFIRM -> {
                 BotConfirmation.claim(conversations, context);
                 presenter.refreshOnConflict(context, cards.refresh(target(payload)));
-                try {
-                    var receipt = new TelegramText(execute(operator, action), null, null);
-                    presenter.show(operator, context.message(), receipt,
-                            context.message().hasPhoto() ? cards::banner : null);
-                } catch (ConflictException | OptimisticLockingFailureException conflict) {
-                    presenter.show(operator, context.message(), cards.conflict(operator, target(payload)));
-                }
+                var receipt = new TelegramText(execute(operator, action), null, null);
+                presenter.show(operator, context.message(), receipt,
+                        context.message().hasPhoto() ? cards::banner : null);
             }
             default -> throw new ConflictException("竞拍按钮已失效");
         }
