@@ -11,7 +11,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,seed
 ```
 
-使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V26 的表结构、索引、后台会员只读视图、异步传输任务表、Telegram Bot 状态表和审核约束，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
+使用 Podman 时，数据库启动命令为 `podman compose up -d postgres`。Compose 通过本机回环地址提供数据库服务。使用其他库、账号或端口时，通过 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖连接配置。生产部署激活 `prod`，注入这三个变量并配置公开媒体的 HTTPS 基址。即使同时激活 `dev`，`prod` 也始终使用生产数据源配置、关闭 Springdoc 并保留 Secure 会话 Cookie。默认 Flyway 目录包含 V1 至 V28 的表结构、索引、后台会员只读视图、异步传输任务表、Telegram Bot 状态表和审核约束，本地额外启用 `seed` 时执行演示数据迁移。`prod` 与 `test` 均屏蔽种子位置，包括混合 Profile。
 
 打开 [Swagger UI](http://localhost:8080/swagger-ui.html)，选择接口并点击 **Try it out**。可选请求头 `X-City-Code` 填 `cd` 或 `cq`，留空走域名映射和默认城市。浏览接口仅接受已启用的城市。种子的联系方式和媒体 URL 为演示占位地址。
 
@@ -40,7 +40,9 @@ Bot 默认关闭。通过部署环境设置 `TELEGRAM_BOT_ENABLED=true` 和 `TEL
 
 外部发送结果未知时，队列保留 `REVIEW` 状态供对账。运维批次中断时请结合处理收据的 `trace_id` 核对已提交审计，避免重复执行。详见[状态保留与故障处理](docs/ARCHITECTURE.md#投递状态与清理)。
 
-绑定 Telegram 的有效 ADMIN 或 REVIEWER 可私聊发送 `/start` 核对菜单。完整指令、权限与配置见 [Telegram Bot 运营集成](docs/ARCHITECTURE.md#telegram-bot-运营集成)。
+V27 为投递队列增加领取标识和竞拍场次标识。升级前没有场次标识的上架通知会跳过，旧版投稿和交割事件仍可重投。升级前已经选择停用预设且尚未提交的驳回卡片须重新发起。
+
+绑定 Telegram 的有效 ADMIN 或 REVIEWER 可私聊发送 `/start` 打开工作台，通过 `/help` 查看命令速查。完整指令、权限与配置见 [Telegram Bot 运营集成](docs/ARCHITECTURE.md#telegram-bot-运营集成)。
 
 ## 浏览 API
 
@@ -200,6 +202,10 @@ curl -fsS http://localhost:8080/v3/api-docs | python -m json.tool --sort-keys --
 生产使用 `prod` 时启用拍卖到期扫描和 UTC 日榜结算。多城市域名在 `app.city-domains` 中配置。已入账的积分流水只追加，报告奖励按审核事实记账，具体口径见 [奖励规则](docs/ARCHITECTURE.md#奖励入账与徽章)。
 
 管理端异步任务支持审计和会员导出、发言采样导入以及[车库资料包导入](docs/ARCHITECTURE.md#车库资料包导入)。发言采样仅支持 `writeStrategy` 参数，传入 `dryRun` 会返回 400。车库支持 ZIP、JSON、预检与逐文件暂存，见[清单协议](docs/catalog-bundle-v1.schema.json)。接口示例、批写幂等规则、文件保留期及压测策略配置见[异步导入导出任务中心](docs/ARCHITECTURE.md#异步导入导出任务中心)。
+
+V28 为暂存实拍清理增加失败退避，原到期时间不变。删除失败从 5 分钟起退避，最长 6 小时。已过期的实拍不能再认领。
+
+默认导入允许 1 个任务运行、32 个等待。按每份 512 MiB 计，仅原件就可能占用 **16.5 GiB**。还需计入上传接收、保留期内的附件、媒体暂存、导出和错误回执。监测工作卷可用空间，并按容量调整 `APP_TRANSFER_QUEUE_CAPACITY`、`APP_TRANSFER_MAX_UPLOAD_SIZE` 及代理限制。接收前发现可用空间不足时返回 503，此检查不为并发上传预留空间。
 
 ## 导入导出压测
 

@@ -19,7 +19,7 @@ import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotAlert;
 import com.studentunion.telegrambot.state.BotAlertClaim;
 import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateStore;
+import com.studentunion.telegrambot.state.BotAlertStateRepository;
 
 /** 定时巡检与业务通知独立启用。冷却和恢复由共享状态端口原子裁决，避免多实例各发一轮。 */
 @Component
@@ -33,11 +33,11 @@ class OpsHealthAlertScheduler {
     private final TelegramOperatorLookup operators;
     private final BotSecurityContextRunner security;
     private final OpsHealthReader reader;
-    private final BotAlertStateStore alerts;
+    private final BotAlertStateRepository alerts;
     private final BotNotificationSender sender;
 
     OpsHealthAlertScheduler(TelegramOperatorLookup operators, BotSecurityContextRunner security,
-            OpsHealthReader reader, BotAlertStateStore alerts, BotNotificationSender sender) {
+            OpsHealthReader reader, BotAlertStateRepository alerts, BotNotificationSender sender) {
         this.operators = operators;
         this.security = security;
         this.reader = reader;

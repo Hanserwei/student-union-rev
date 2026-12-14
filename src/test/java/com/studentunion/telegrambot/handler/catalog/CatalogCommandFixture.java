@@ -13,7 +13,7 @@ import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.domain.PageResult;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.common.BotCommandChat;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.testsupport.BotConversationStub;
 
 import static com.studentunion.telegrambot.handler.common.BotCommandChat.ADMIN;
@@ -38,7 +38,7 @@ final class CatalogCommandFixture {
 
     final BotCommandChat chat = new BotCommandChat();
     final CatalogOpsPort catalog = mock();
-    final BotConversationStore conversations = spy(new BotConversationStub());
+    final BotConversationRepository conversations = spy(new BotConversationStub());
     final CatalogCommandHandler handler;
 
     CatalogCommandFixture() {

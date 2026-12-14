@@ -13,7 +13,7 @@ import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 /** 仅扫描有增量的发言记录，激励端按统计日、来源和累计数确认快照。 */
 @Component
@@ -22,11 +22,12 @@ class SpeechSyncScheduler {
     private static final Logger log = LoggerFactory.getLogger(SpeechSyncScheduler.class);
 
     private final AtomicBoolean running = new AtomicBoolean();
-    private final BotSpeechCounterStore counters;
+    private final BotSpeechCounterRepository counters;
     private final SpeechIntake incentives;
     private final int batchSize;
 
-    SpeechSyncScheduler(BotSpeechCounterStore counters, SpeechIntake incentives, TelegramBotProperties properties) {
+    SpeechSyncScheduler(BotSpeechCounterRepository counters, SpeechIntake incentives,
+            TelegramBotProperties properties) {
         this.counters = counters;
         this.incentives = incentives;
         this.batchSize = properties.speech().batchSize();

@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -38,9 +37,11 @@ import com.studentunion.incentive.application.ranking.view.AdminRankingDay;
 import com.studentunion.incentive.application.ranking.view.DailyRankingView;
 import com.studentunion.incentive.application.ranking.view.LeaderboardView;
 import com.studentunion.incentive.application.ranking.view.RankingSettlement;
+import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.PageQuery;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
+import com.studentunion.shared.security.WithActor;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -228,7 +229,7 @@ class SpeechRankingPersistenceTests {
     }
 
     @Test
-    @WithMockUser(username = "00000000-0000-0000-0000-000000000123", roles = "ADMIN")
+    @WithActor(value = ActorRole.ADMIN, username = "00000000-0000-0000-0000-000000000123")
     @DisplayName("手动补结重放沿用首次的时间与人数，奖励和审计各一条")
     void adminSettlementIsAuditedOnce() {
         LocalDate date = TODAY.minusDays(31);
@@ -252,7 +253,7 @@ class SpeechRankingPersistenceTests {
     }
 
     @Test
-    @WithMockUser(username = "00000000-0000-0000-0000-000000000123", roles = "ADMIN")
+    @WithActor(value = ActorRole.ADMIN, username = "00000000-0000-0000-0000-000000000123")
     @DisplayName("运营端口重复补结不追加或改写首次理由")
     void recordsOnlyOriginalReason() {
         LocalDate date = TODAY.minusDays(32);
@@ -274,12 +275,14 @@ class SpeechRankingPersistenceTests {
     private UUID member(boolean bound) {
         UUID id = UUID.randomUUID();
         String identifier = id.toString().replace("-", "");
-        jdbc.sql(
-                "INSERT INTO user_account(id, username, display_name, invite_code, status) VALUES (?, ?, '🌲会员', ?, 'ACTIVE')")
-                .params(id, identifier, identifier.toUpperCase(Locale.ROOT)).update();
+        jdbc.sql("""
+                INSERT INTO user_account (id, username, display_name, invite_code, status)
+                VALUES (?, ?, '🌲会员', ?, 'ACTIVE')
+                """).params(id, identifier, identifier.toUpperCase(Locale.ROOT)).update();
         if (bound) {
             jdbc.sql("""
-                    INSERT INTO external_identity(id,user_id,provider,external_user_id,external_display_name,verified_at)
+                    INSERT INTO external_identity (id, user_id, provider, external_user_id,
+                        external_display_name, verified_at)
                     VALUES (?, ?, 'TELEGRAM', ?, '虚构昵称', now())
                     """).params(UUID.randomUUID(), id,
                     Long.toString(1 + (id.getMostSignificantBits() & Long.MAX_VALUE) / 2)).update();

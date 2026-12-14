@@ -4,6 +4,8 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.modulith.core.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.docs.Documenter;
@@ -40,11 +42,13 @@ class ModularityTests {
         new Documenter(modules).writeDocumentation();
     }
 
-    @Test
-    @DisplayName("Bot 内部各子包按实际包名分片，客户端和配置等职责不得形成依赖环")
-    void verifiesBotPackages() {
+    @ParameterizedTest
+    @ValueSource(strings = {"shared", "telegrambot"})
+    @DisplayName("共享基础设施与 Bot 各自按实际包名分片，禁止子包之间形成依赖环")
+    void verifiesInternalPackages(String module) {
+        String root = "com.studentunion." + module;
         var importer = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests());
-        slices().matching("com.studentunion.telegrambot.(**)").should().beFreeOfCycles()
-                .check(importer.importPackages("com.studentunion.telegrambot"));
+        slices().matching(root + ".(**)").should().beFreeOfCycles()
+                .check(importer.importPackages(root));
     }
 }

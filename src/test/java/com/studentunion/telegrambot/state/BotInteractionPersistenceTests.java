@@ -1,7 +1,5 @@
 package com.studentunion.telegrambot.state;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -11,21 +9,12 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -38,46 +27,26 @@ import com.studentunion.shared.security.CurrentUserResolver;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 
-import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-@Testcontainers(disabledWithoutDocker = true)
-@DirtiesContext
-@SpringBootTest
-@ActiveProfiles("test")
 @DisplayName("Telegram 私聊交互的持久化边界")
-class BotInteractionPersistenceTests {
-    private static final Instant NOW = Instant.parse("2026-06-15T12:00:00Z");
+class BotInteractionPersistenceTests extends BotStatePersistenceFixture {
     private static final JsonNode PAYLOAD = JsonNodeFactory.instance.objectNode().put("city", "cd");
     private static final AuditAction TEST_ACTION = new AuditTarget("telegrambot", "TEST").action("TEST_REVIEW");
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRES_IMAGE);
-
     @Autowired
-    BotCallbackStore tokens;
+    BotCallbackRepository tokens;
     @Autowired
-    BotConversationStore conversations;
+    BotConversationRepository conversations;
     @Autowired
     BotSecurityContextRunner runner;
     @Autowired
     CurrentUserResolver actors;
     @Autowired
     AdminAuditRecorder audit;
-    @Autowired
-    JdbcClient jdbc;
-    @MockitoBean
-    Clock clock;
-
-    @BeforeEach
-    void setClock() {
-        when(clock.instant()).thenReturn(NOW);
-    }
-
     @Test
     @DisplayName("越权或换绑后不能夺取按钮，本人仍可恢复动作、版本和业务键")
     void bindsActionToBothIds() {
@@ -85,7 +54,7 @@ class BotInteractionPersistenceTests {
         var action = new BotCallbackAction("review", PAYLOAD, 7L, "review:1");
         String data = tokens.issue(owner, action);
         assertThat(data).matches("cb:[a-f0-9]{32}");
-        String token = data.substring(BotCallbackStore.PREFIX.length());
+        String token = data.substring(BotCallbackRepository.PREFIX.length());
 
         assertThat(tokens.consume(operator(102), token)).isEmpty();
         assertThat(tokens.consume(operator(101), token)).isEmpty();
@@ -98,7 +67,7 @@ class BotInteractionPersistenceTests {
     void singleClaim() throws Exception {
         TelegramOperator owner = operator(202);
         var action = new BotCallbackAction("read", PAYLOAD, null, null);
-        String token = tokens.issue(owner, action).substring(BotCallbackStore.PREFIX.length());
+        String token = tokens.issue(owner, action).substring(BotCallbackRepository.PREFIX.length());
         Callable<Optional<BotCallbackAction>> click = () -> tokens.consume(owner, token);
 
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -124,9 +93,9 @@ class BotInteractionPersistenceTests {
     void expiresCallback() {
         TelegramOperator owner = operator(404);
         String token = tokens.issue(owner, new BotCallbackAction("read", PAYLOAD, null, null))
-                .substring(BotCallbackStore.PREFIX.length());
+                .substring(BotCallbackRepository.PREFIX.length());
 
-        when(clock.instant()).thenReturn(NOW.plus(15, ChronoUnit.MINUTES));
+        when(clock.instant()).thenReturn(MIDNIGHT.plus(15, ChronoUnit.MINUTES));
 
         assertThat(tokens.consume(owner, token)).isEmpty();
     }
@@ -137,7 +106,7 @@ class BotInteractionPersistenceTests {
         TelegramOperator owner = operator(505);
         var next = new BotConversation("confirm", PAYLOAD);
         conversations.save(owner, new BotConversation("reason", PAYLOAD));
-        when(clock.instant()).thenReturn(NOW.plusSeconds(300));
+        when(clock.instant()).thenReturn(MIDNIGHT.plusSeconds(300));
         var actions = new BotCommitActions();
         actions.capture(() -> {
             assertThat(conversations.findActive(owner)).isPresent();
@@ -145,11 +114,11 @@ class BotInteractionPersistenceTests {
             return null;
         });
 
-        when(clock.instant()).thenReturn(NOW.plusSeconds(600));
+        when(clock.instant()).thenReturn(MIDNIGHT.plusSeconds(600));
         assertThat(conversations.findActive(operator(505))).isEmpty();
         assertThat(conversations.findActive(owner)).contains(next);
 
-        when(clock.instant()).thenReturn(NOW.plusSeconds(900));
+        when(clock.instant()).thenReturn(MIDNIGHT.plusSeconds(900));
         assertThat(conversations.findActive(owner)).isEmpty();
     }
 
@@ -195,5 +164,66 @@ class BotInteractionPersistenceTests {
             return null;
         })).isInstanceOf(ConflictException.class);
         assertThat(conversations.findActive(owner)).contains(original);
+    }
+
+    @Test
+    @DisplayName("导航令牌在有效期内可重读，换绑、改用他人身份或过期均不能使用")
+    void reusesNavigation() {
+        TelegramOperator owner = operator(52);
+        BotCallbackAction navigation = BotNavigation.to(BotNavigation.HOME);
+        String key = tokens.issue(owner, navigation).substring(BotCallbackRepository.PREFIX.length());
+
+        assertThat(tokens.consume(owner, key)).contains(navigation);
+        assertThat(tokens.consume(operator(52), key)).isEmpty();
+        assertThat(tokens.consume(operator(53), key)).isEmpty();
+        assertThat(tokens.consume(owner, key)).contains(navigation);
+        when(clock.instant()).thenReturn(MIDNIGHT.plusSeconds(900));
+        assertThat(tokens.consume(owner, key)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("同一调账业务键并发签发仅一方成功，消费后仍不能重复签发")
+    void claimsAdjustmentKey() throws Exception {
+        TelegramOperator owner = operator(51);
+        var action = new BotCallbackAction("incentive.adjust.confirm",
+                JsonNodeFactory.instance.objectNode().put("amount", 10), null, "tg-adjust:test");
+        Callable<Optional<String>> issue = () -> {
+            try {
+                return Optional.of(tokens.issue(owner, action));
+            } catch (ConflictException duplicate) {
+                return Optional.empty();
+            }
+        };
+
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Optional<String>>> attempts = pool.invokeAll(List.of(issue, issue));
+            List<String> issued = Stream.of(attempts.getFirst().get(), attempts.getLast().get())
+                    .flatMap(Optional::stream).toList();
+
+            assertThat(issued).hasSize(1);
+            String token = issued.getFirst().substring(BotCallbackRepository.PREFIX.length());
+            assertThat(tokens.consume(owner, token)).contains(action);
+            assertThat(tokens.consume(owner, token)).isEmpty();
+            assertThat(issue.call()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("同一 Telegram 用户重新绑定后，旧操作者不能读取或清除新账号的步骤")
+    void isolatesReboundConversations() {
+        TelegramOperator original = operator(52);
+        TelegramOperator rebound = operator(52);
+        var reason = new BotConversation("ops.reason", JsonNodeFactory.instance.objectNode().put("token", "one"));
+        var next = new BotConversation("auction.reason",
+                JsonNodeFactory.instance.objectNode().put("expectedVersion", 7));
+        conversations.save(original, reason);
+        conversations.save(rebound, next);
+
+        conversations.clear(original);
+
+        assertThat(conversations.findActive(original)).isEmpty();
+        assertThat(conversations.findActive(rebound)).contains(next);
+        conversations.clear(rebound);
+        assertThat(conversations.findActive(rebound)).isEmpty();
     }
 }

@@ -98,6 +98,25 @@ class ReportPersistenceTests {
     }
 
     @Test
+    @DisplayName("投稿回滚时业务行、Modulith 发布及通知任务均不保留")
+    void rollsBackPendingNotification() {
+        UUID id = submit(AUTHOR, false);
+        UUID event = jdbc.sql("""
+                SELECT (serialized_event::jsonb ->> 'eventId')::uuid FROM event_publication
+                WHERE listener_id = 'telegrambot.report-submitted' AND serialized_event::jsonb ->> 'reportId' = ?
+                """).param(id.toString()).query(UUID.class).single();
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(jdbc.sql("SELECT id FROM report WHERE id = ?").param(id).query(UUID.class).list()).isEmpty();
+        assertThat(jdbc.sql("SELECT id FROM event_publication WHERE serialized_event::jsonb ->> 'eventId' = ?")
+                .param(event.toString()).query(UUID.class).list()).isEmpty();
+        assertThat(jdbc.sql("SELECT id FROM telegram_bot_delivery WHERE event_id = ?")
+                .param(event).query(UUID.class).list()).isEmpty();
+    }
+
+    @Test
     @DisplayName("提交后列表不计入待审核报告，详情统一隐藏")
     void pendingReportHidden() throws Exception {
         UUID id = submit(AUTHOR, false);

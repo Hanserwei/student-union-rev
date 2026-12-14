@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.studentunion.catalog.application.bundle.input.BundleFields;
 import com.studentunion.catalog.domain.listing.DistrictId;
+import com.studentunion.catalog.infrastructure.bundle.BundleTag;
 import com.studentunion.region.DistrictSummary;
 import com.studentunion.shared.error.BusinessException;
 
@@ -29,9 +30,9 @@ final class BundleDictionaries {
         }
     }
 
-    void addTag(UUID id, String group, String code, String name) {
-        tagCodes.put(code, id);
-        tagNames.computeIfAbsent(new TagName(group, name), _ -> new ArrayList<>()).add(id);
+    void addTag(BundleTag tag) {
+        tagCodes.put(tag.code(), tag.id());
+        tagNames.computeIfAbsent(new TagName(tag.groupCode(), tag.name()), _ -> new ArrayList<>()).add(tag.id());
     }
 
     boolean containsTag(String code) { return tagCodes.containsKey(code); }

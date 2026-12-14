@@ -15,8 +15,6 @@ import com.studentunion.shared.domain.DomainEvent;
  * @param cityCode 报告所属城市，供通知按审核范围分发
  * @param displayCode 关联档案在投稿时的当前展示编号
  * @param evidenceCount 本次投稿已绑定的私有凭证数量，范围为 0 至 9 张
- * @param anonymous 是否隐藏公开署名，游客投稿始终为真
- * @param guestSubmission 是否由游客投稿，用于区分游客和匿名会员
  * @param occurredAt 服务端受理投稿的 UTC 时刻，与提交回执一致
  */
 public record ReportSubmittedEvent(
@@ -26,6 +24,4 @@ public record ReportSubmittedEvent(
         CityCode cityCode,
         String displayCode,
         int evidenceCount,
-        boolean anonymous,
-        boolean guestSubmission,
         Instant occurredAt) implements DomainEvent {}

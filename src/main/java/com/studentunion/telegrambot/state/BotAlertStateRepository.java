@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.util.Optional;
 
 /** 跨实例协调相同健康告警的通知与恢复。 */
-public interface BotAlertStateStore {
+public interface BotAlertStateRepository {
     /** 采样前读取最近代次，已恢复也须保留。仅从未出现的监控项返回空。 */
     Optional<BotAlertState> snapshot(String key);
 

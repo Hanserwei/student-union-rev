@@ -31,9 +31,9 @@ import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,8 +60,8 @@ class TelegramUpdateDispatcherTests {
     private final TelegramApiClient api = mock();
     private final BotCommandHandler handler = mock();
     private final BotGroupMessageListener listener = mock();
-    private final BotConversationStore conversations = mock();
-    private final BotCallbackStore tokens = mock();
+    private final BotConversationRepository conversations = mock();
+    private final BotCallbackRepository tokens = mock();
     private final BotOperatorExecutor operators = new BotOperatorExecutor(lookup, new BotSecurityContextRunner(), api);
     private TelegramUpdateDispatcher dispatcher;
 

@@ -20,7 +20,7 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.city;
 import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.target;
@@ -34,11 +34,11 @@ final class ReviewWorkspace {
     private final ReviewQueryService queries;
     private final ReportOpsPort reports;
     private final CatalogOpsPort catalog;
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final BotCardPresenter presenter;
 
     ReviewWorkspace(ReviewQueryService queries, ReportOpsPort reports,
-            CatalogOpsPort catalog, BotCallbackStore callbacks, BotCardPresenter presenter) {
+            CatalogOpsPort catalog, BotCallbackRepository callbacks, BotCardPresenter presenter) {
         this.queries = queries;
         this.reports = reports;
         this.catalog = catalog;

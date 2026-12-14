@@ -40,7 +40,8 @@ final class AdjustmentSteps {
                 ? List.of(option(operator, "积分", KIND, target.payload().put("kind", "POINTS")),
                         option(operator, "信誉", KIND, target.payload().put("kind", "REPUTATION")))
                 : List.of(direction(operator, data, "增加", "CREDIT"), direction(operator, data, "扣减", "DEBIT"));
-        var back = chat.button(operator, "← 返回会员卡", BotNavigation.to(BotNavigation.MEMBER, target.payload()));
+        InlineKeyboardButton back = chat.button(operator, "← 返回会员卡",
+                BotNavigation.to(BotNavigation.MEMBER, target.payload()));
         var keyboard = new InlineKeyboardMarkup(List.of(choices, List.of(back)));
         chat.show(operator, context.message(), new TelegramText("人工调账\n" + target.label() + "\n" + title,
                 null, keyboard), null);

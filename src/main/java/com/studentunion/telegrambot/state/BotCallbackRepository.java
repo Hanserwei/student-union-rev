@@ -6,7 +6,7 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.error.ConflictException;
 
 /** 按钮只携带随机短令牌。签发和消费均绑定站内账号与 Telegram 用户。 */
-public interface BotCallbackStore {
+public interface BotCallbackRepository {
     /** Bot 模块内部按钮的协议前缀。 */
     String PREFIX = "cb:";
 

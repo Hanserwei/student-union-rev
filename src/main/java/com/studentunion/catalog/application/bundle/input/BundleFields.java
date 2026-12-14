@@ -47,7 +47,10 @@ public record BundleFields(JsonNode node) {
         }).toList();
     }
 
-    /** 获取必填非空白字段。 */
+    /**
+     * 必填文本不进行数字转换，也不把显式空值解释为默认值。
+     * @throws BusinessException 缺省、空白、空值或类型不符，错误仅标识字段名
+     */
     public String required(String key) {
         String value = text(key);
         if (value == null || value.isBlank())
@@ -74,9 +77,24 @@ public record BundleFields(JsonNode node) {
         return value.intValue();
     }
 
-    /** 缺省时才采用调用方给出的领域默认值。 */
+    /**
+     * 仅缺省时采用领域默认值，显式 null 不能替代整数。
+     * @throws BusinessException 显式空值、非整数或超出 int 范围
+     */
     public int integer(String key, int fallback) {
-        return Objects.requireNonNullElse(integer(key), fallback);
+        if (!node.has(key)) {
+            return fallback;
+        }
+        Integer value = integer(key);
+        if (value == null) {
+            throw new BusinessException(key + " 不能为 null");
+        }
+        return value;
+    }
+
+    /** 仅省略字段时采用默认文本，显式空值和空白按必填字段拒绝。 */
+    public String textOrDefault(String key, String fallback) {
+        return node.has(key) ? required(key) : fallback;
     }
 
     /** 仅接收 JSON 布尔值，拒绝字符串真值。 */

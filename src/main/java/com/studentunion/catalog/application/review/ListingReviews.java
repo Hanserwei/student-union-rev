@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.catalog.application.CatalogAudit;
@@ -27,9 +26,11 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 
+import static org.springframework.transaction.annotation.Isolation.REPEATABLE_READ;
+
 /** 审核授权先于任何队列、对象或文件查询；具体资源必须归属已授权城市。 */
 @Service
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Transactional(readOnly = true, isolation = REPEATABLE_READ)
 public class ListingReviews {
     private final ReviewCityAuthorizer authorization;
     private final AdminListingReader reader;
@@ -58,7 +59,7 @@ public class ListingReviews {
     }
 
     /** 读取提交审核的完整资料，其他城市的标识与不存在统一返回 404。 */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = ResourceNotFoundException.class)
+    @Transactional(readOnly = true, isolation = REPEATABLE_READ, noRollbackFor = ResourceNotFoundException.class)
     public AdminListingDetail detail(CurrentUser actor, CityCode city, UUID id) {
         authorization.requireReview(actor, city);
         return AdminListingDetail.from(workspace.require(id, city));

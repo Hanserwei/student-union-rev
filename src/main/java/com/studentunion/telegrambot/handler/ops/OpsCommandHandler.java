@@ -90,7 +90,13 @@ final class OpsCommandHandler implements BotCommandHandler {
             }
             case OpsReasonStep.CONFIRM -> {
                 reasons.claimConfirmation(context);
-                BotCommitActions.independent(() -> execute(context));
+                // 只有重投和物理清理含独立提交点。任务重置随按钮、步骤、更新收据与审计一起回滚。
+                switch (action.payload().required("operation").asString()) {
+                    case OpsPanels.RETRY -> execute(context);
+                    case OpsPanels.RESUBMIT, OpsPanels.RESUBMIT_FAILED, OpsPanels.PURGE ->
+                        BotCommitActions.independent(() -> execute(context));
+                    default -> throw new ConflictException("运维请求已失效");
+                }
             }
             default -> reasons.begin(context, prompt(action) + "\n" + REASON_HINT);
         }

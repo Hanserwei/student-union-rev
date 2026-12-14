@@ -17,11 +17,12 @@ import com.studentunion.telegrambot.banner.BannerSpec;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramApiClient;
+import com.studentunion.telegrambot.client.TelegramApiException;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramPhoto;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotCommitActions;
 import com.studentunion.telegrambot.state.BotNavigation;
 
@@ -34,12 +35,12 @@ public final class BotCardPresenter {
     private static final Logger log = LoggerFactory.getLogger(BotCardPresenter.class);
 
     private final TelegramApiClient api;
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final BannerProperties properties;
     private final BannerCardRenderer renderer;
 
     /** 所有处理器共享相同的发图开关及字体配置。 */
-    public BotCardPresenter(TelegramApiClient api, BotCallbackStore callbacks, BannerProperties properties,
+    public BotCardPresenter(TelegramApiClient api, BotCallbackRepository callbacks, BannerProperties properties,
             BannerCardRenderer renderer) {
         this.api = api;
         this.callbacks = callbacks;
@@ -72,7 +73,12 @@ public final class BotCardPresenter {
         }
         rows.add(List.of(button(operator, "← 返回首页", BotNavigation.to(BotNavigation.HOME))));
         String html = "HTML".equals(card.parseMode()) ? card.text() : BotTextFormatter.plainCard(card.text());
-        deliver(operator, original, new TelegramText(html, "HTML", new InlineKeyboardMarkup(rows)), banner);
+        // 格式标签或实体可能让合法正文超长。此时保留原文和完整键盘，关闭解析，避免拆断实体。
+        var keyboard = new InlineKeyboardMarkup(rows);
+        TelegramText formatted = html.codePointCount(0, html.length()) <= TelegramText.LIMIT
+                ? new TelegramText(html, "HTML", keyboard)
+                : new TelegramText(card.text(), null, keyboard);
+        deliver(operator, original, formatted, banner);
     }
 
     /**
@@ -102,6 +108,11 @@ public final class BotCardPresenter {
         return selected ? "● " + label : label;
     }
 
+    /**
+     * 提交后交付卡片。已有照片可换图或只改配文，文字消息切到图片须新发。
+     * 关闭头图或换图失败时不能沿用旧照片，改发独立文字。普通文本翻页保留原消息标识。
+     * @throws TelegramApiException 未知结果和限流交给入口提示核对，禁止补发同一卡片
+     */
     private void deliver(TelegramOperator operator, @Nullable TelegramMessage original, TelegramText card,
             @Nullable Supplier<BannerSpec> banner) {
         BotCommitActions.deliver(() -> {
@@ -120,21 +131,33 @@ public final class BotCardPresenter {
         });
     }
 
-    /** 取数与绘图失败只影响本次展示，禁止在日志中记录原始响应、配文和操作者输入。 */
+    /**
+     * @return 已成功发送或替换照片时为真。仅在取数、渲染失败或 Telegram 明确拒绝图片格式时允许文字降级
+     * @throws TelegramApiException 限流、权限错误或交付结果未知，重复发送可能制造第二张卡
+     */
     private boolean photo(long chat, @Nullable TelegramMessage original, TelegramText card,
             Supplier<BannerSpec> banner) {
+        TelegramPhoto photo;
         try {
-            var photo = new TelegramPhoto(renderer.render(banner.get()), "banner.png", card.text(), card.parseMode(),
+            photo = new TelegramPhoto(renderer.render(banner.get()), "banner.png", card.text(), card.parseMode(),
                     card.replyMarkup());
+        } catch (RuntimeException | LinkageError | InternalError | AWTError failure) {
+            log.warn("Telegram 头图暂不可用，改发文字卡片，异常类型 {}", failure.getClass().getSimpleName());
+            return false;
+        }
+
+        try {
             if (original != null && original.hasPhoto()) {
                 api.editMessageMedia(original, photo);
             } else {
                 api.sendPhoto(chat, photo);
             }
             return true;
-        } catch (RuntimeException | LinkageError | InternalError | AWTError failure) {
-            log.warn("Telegram 头图暂不可用，改发文字卡片，异常类型 {}", failure.getClass().getSimpleName());
-            return false;
+        } catch (TelegramApiException failure) {
+            if (failure.statusCode() == 400) {
+                return false;
+            }
+            throw failure;
         }
     }
 }

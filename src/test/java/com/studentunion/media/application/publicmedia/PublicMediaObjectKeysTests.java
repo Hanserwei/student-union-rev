@@ -7,8 +7,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import com.studentunion.shared.domain.PublicMediaUrl;
-import com.studentunion.shared.domain.PublicMediaUsage;
 import com.studentunion.shared.media.MediaFileFormat;
+import com.studentunion.shared.media.PublicMediaUsage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

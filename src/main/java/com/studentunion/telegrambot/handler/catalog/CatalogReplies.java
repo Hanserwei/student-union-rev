@@ -11,15 +11,15 @@ import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 档案和专区共用的键盘与回执。业务参数留在服务端，写按钮绑定操作者且只能认领一次。 */
 @Component
 final class CatalogReplies {
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
 
-    CatalogReplies(BotCallbackStore callbacks) {
+    CatalogReplies(BotCallbackRepository callbacks) {
         this.callbacks = callbacks;
     }
 
@@ -40,13 +40,13 @@ final class CatalogReplies {
         return new InlineKeyboardButton(label, callbacks.issue(operator, action), null);
     }
 
-    /** 旧版本绝不能自动重试。刷新仅重新读取目标，下一次写入须由管理员核对后发起。 */
     List<InlineKeyboardButton> tabs(TelegramOperator operator, boolean collections) {
         return List.of(
                 button(operator, BotCardPresenter.tab("档案管理", !collections), BotNavigation.to(BotNavigation.LISTINGS)),
                 button(operator, BotCardPresenter.tab("专区管理", collections), CatalogMenu.collections()));
     }
 
+    /** 旧版本绝不能自动重试。刷新仅重新读取目标，下一次写入须由管理员核对后发起。 */
     TelegramText conflict(TelegramOperator operator, BotCallbackAction refresh) {
         return withButton("操作冲突（409）：目标已被他人修改或状态已变化，请刷新后核对。",
                 button(operator, BotCardPresenter.REFRESH, refresh));

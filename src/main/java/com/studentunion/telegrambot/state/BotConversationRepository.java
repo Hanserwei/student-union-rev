@@ -5,7 +5,7 @@ import java.util.Optional;
 import com.studentunion.identity.TelegramOperator;
 
 /** 每位 Telegram 用户最多一个待输入步骤，步骤由处理器显式推进或结束。 */
-public interface BotConversationStore {
+public interface BotConversationRepository {
     /**
      * 开始新的步骤，或在同一私聊事务内推进已读取的版本并续期。
      * @throws com.studentunion.shared.error.ConflictException 步骤已被其他操作替换、结束或到期

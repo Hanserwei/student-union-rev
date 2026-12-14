@@ -32,17 +32,18 @@ import com.studentunion.shared.transfer.job.TransferJobView;
 @RestController
 @RequestMapping("/api/v1/admin/data-transfer")
 class TransferDownloadController {
+    private static final String DESCRIPTION = "catalog-bundle 提供 schemaVersion 为 1 的 manifest.json。";
     private final TransferJobReader reader;
     private final TransferWorkspace files;
     private final TransferRegistry registry;
 
     TransferDownloadController(TransferJobReader reader, TransferWorkspace files, TransferRegistry registry) {
-        this.registry = registry;
         this.reader = reader;
         this.files = files;
+        this.registry = registry;
     }
 
-    @Operation(operationId = "downloadAdminImportTemplate", summary = "下载导入清单示例", description = "catalog-bundle 提供 schemaVersion 为 1 的 manifest.json。")
+    @Operation(operationId = "downloadAdminImportTemplate", summary = "下载导入清单示例", description = DESCRIPTION)
     @GetMapping(value = "/templates/{dataset}", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Resource> template(@PathVariable String dataset) {
         if (!(registry.importer(dataset) instanceof FileImportHandler handler))

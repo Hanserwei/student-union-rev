@@ -2,6 +2,7 @@ package com.studentunion.telegrambot.handler.review;
 
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,7 +52,7 @@ class ReviewCommandPublishedListingTests extends ReviewCommandFixture {
     @NullAndEmptySource
     @ValueSource(strings = {"-1", "9999999999999999999", "撤销理由", "/review"})
     @DisplayName("版本号无效时不填充默认值，不进入理由步骤")
-    void disallowsInvalidVersion(String input) {
+    void disallowsInvalidVersion(@Nullable String input) {
         publish(CD);
         command("/listing_review " + LISTING);
         click("紧急撤销核验");

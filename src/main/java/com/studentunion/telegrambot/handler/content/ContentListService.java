@@ -26,7 +26,7 @@ import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 管理员内容列表。一次写入可能改变排序，成功和冲突后均按原筛选范围重查并重签按钮。 */
@@ -37,10 +37,10 @@ final class ContentListService {
     static final String CONFLICT = "操作冲突（409），已刷新，请核对最新状态后再操作。\n";
 
     private final ContentOpsPort content;
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final ConsoleLinkBuilder console;
 
-    ContentListService(ContentOpsPort content, BotCallbackStore callbacks, ConsoleLinkBuilder console) {
+    ContentListService(ContentOpsPort content, BotCallbackRepository callbacks, ConsoleLinkBuilder console) {
         this.content = content;
         this.callbacks = callbacks;
         this.console = console;

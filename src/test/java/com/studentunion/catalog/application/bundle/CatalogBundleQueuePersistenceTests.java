@@ -10,12 +10,16 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
+
+import com.studentunion.shared.transfer.files.TransferWorkspace;
 
 import static com.studentunion.catalog.application.bundle.BundleSamples.manifest;
 import static com.studentunion.catalog.application.bundle.BundleSamples.zip;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,6 +27,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CatalogBundleQueuePersistenceTests extends BundleHttpFixture {
     @Autowired
     DataSource dataSource;
+    @MockitoSpyBean
+    TransferWorkspace workspace;
+
+    @Test
+    @DisplayName("工作卷可用空间不足时返回 503，既不登记任务也不留下原件")
+    void rejectsBeyondDiskCapacity() throws Exception {
+        doReturn(0L).when(workspace).usableBytes();
+        long jobsBefore = count("SELECT count(*) FROM admin_data_transfer_job");
+        long filesBefore = files("transfer");
+
+        submitPart(1).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("传输工作目录剩余空间不足，请稍后重试"));
+
+        assertThat(count("SELECT count(*) FROM admin_data_transfer_job")).isEqualTo(jobsBefore);
+        assertThat(files("transfer")).isEqualTo(filesBefore);
+    }
 
     @Test
     @DisplayName("首卷运行时可再排队 32 卷，额外一卷返回 503，释放后所有已接收分卷完成导入")

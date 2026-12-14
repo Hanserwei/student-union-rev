@@ -19,7 +19,7 @@ import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.config.PollingProperties;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
-import com.studentunion.telegrambot.state.BotPollingCursorStore;
+import com.studentunion.telegrambot.state.BotPollingCursorRepository;
 
 /** 单 Bot 单实例顺序接收。业务处理与游标分开提交，处理器必须考虑确认前中断导致的重复交付。 */
 @Component
@@ -31,12 +31,12 @@ class TelegramPollingRunner {
     private final PollingProperties polling;
     private final TelegramApiClient api;
     private final TelegramUpdateDispatcher dispatcher;
-    private final BotPollingCursorStore cursors;
+    private final BotPollingCursorRepository cursors;
     private volatile boolean stopping;
     private @Nullable Thread worker;
 
     TelegramPollingRunner(TelegramBotProperties properties, TelegramApiClient api,
-            TelegramUpdateDispatcher dispatcher, BotPollingCursorStore cursors) {
+            TelegramUpdateDispatcher dispatcher, BotPollingCursorRepository cursors) {
         this.polling = properties.polling();
         this.api = api;
         this.dispatcher = dispatcher;

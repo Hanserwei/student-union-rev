@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * 发送和编辑共用的消息正文。选择格式时由处理器预先转义插值部分。
- * @param text 非空消息，实体解析后最多 4096 个字符
+ * @param text 非空消息，包含标签和转义实体在内最多 4096 个 Unicode 码点
  * @param parseMode 格式名称，如 HTML 或 MarkdownV2，空值表示纯文本
  * @param replyMarkup 随附按钮，无键盘时为空
  */
@@ -22,7 +22,7 @@ public record TelegramText(String text, @Nullable String parseMode, @Nullable In
         }
     }
 
-    /** 按完整码点拆分无格式正文，优先保持单行完整，跳过 Telegram 无法接受的空页。 */
+    /** 仅供调用方显式拆分页码，不自动拆分带键盘的卡片。纯文本按完整码点切分，跳过空页。 */
     public static List<String> pages(String text) {
         List<String> parts = new ArrayList<>();
         String rest = text;

@@ -66,8 +66,8 @@ public record ReportContent(
         }
         String label = value.strip();
         if (label.codePointCount(0, label.length()) > ReportFormOptions.MAX_LABEL_LENGTH
-                || label.codePoints().anyMatch(Character::isISOControl)) {
-            throw invalid("描述过长或包含控制字符");
+                || label.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 0x2028 || c == 0x2029)) {
+            throw invalid("描述过长或包含控制字符、换行分隔符");
         }
         return label;
     }

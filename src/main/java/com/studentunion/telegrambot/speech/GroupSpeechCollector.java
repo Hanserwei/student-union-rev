@@ -8,7 +8,7 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.handler.BotGroupMessageListener;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 /** 仅统计允许群内真人的普通文本。群内编号与计数一并提交，不缓存更新正文。 */
@@ -16,10 +16,10 @@ import com.studentunion.telegrambot.state.GroupSpeechMessage;
 class GroupSpeechCollector implements BotGroupMessageListener {
 
     private final TelegramBotProperties properties;
-    private final BotSpeechCounterStore counters;
+    private final BotSpeechCounterRepository counters;
     private final Clock clock;
 
-    GroupSpeechCollector(TelegramBotProperties properties, BotSpeechCounterStore counters, Clock clock) {
+    GroupSpeechCollector(TelegramBotProperties properties, BotSpeechCounterRepository counters, Clock clock) {
         this.properties = properties;
         this.counters = counters;
         this.clock = clock;

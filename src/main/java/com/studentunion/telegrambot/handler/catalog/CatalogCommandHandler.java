@@ -22,7 +22,7 @@ import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 车库运营仅限管理员。命令、回调和后续回复均基于分发器本次提供的身份独立鉴权。 */
@@ -34,11 +34,11 @@ final class CatalogCommandHandler implements BotCommandHandler {
     private static final String VERSION = "expectedVersion";
 
     private final BotCardPresenter presenter;
-    private final BotConversationStore conversations;
+    private final BotConversationRepository conversations;
     private final ListingCommandService listings;
     private final CollectionCommandService collections;
 
-    CatalogCommandHandler(BotCardPresenter presenter, BotConversationStore conversations,
+    CatalogCommandHandler(BotCardPresenter presenter, BotConversationRepository conversations,
             ListingCommandService listings,
             CollectionCommandService collections) {
         this.presenter = presenter;

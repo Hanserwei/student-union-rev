@@ -10,7 +10,7 @@ import com.studentunion.telegrambot.banner.BannerProperties;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static org.mockito.Mockito.mock;
 
@@ -20,7 +20,7 @@ public final class BotTestSettings {
     }
 
     /** 单处理器测试固定走文字降级路径，图文交互另由装配测试覆盖。 */
-    public static BotCardPresenter textCards(TelegramApiClient api, BotCallbackStore callbacks) {
+    public static BotCardPresenter textCards(TelegramApiClient api, BotCallbackRepository callbacks) {
         return new BotCardPresenter(api, callbacks, new BannerProperties(false, null), mock(BannerCardRenderer.class));
     }
 

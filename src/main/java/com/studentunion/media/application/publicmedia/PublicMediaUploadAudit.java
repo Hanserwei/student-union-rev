@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.media.application.MediaAudit;
 import com.studentunion.shared.audit.AdminAuditRecorder;
 import com.studentunion.shared.domain.CurrentUser;
-import com.studentunion.shared.domain.PublicMediaUsage;
+import com.studentunion.shared.media.PublicMediaUsage;
 
 /** 对象存储与 JDBC 不能共同提交。上传用例在本短事务提交后才向客户端交付地址。 */
 @Service

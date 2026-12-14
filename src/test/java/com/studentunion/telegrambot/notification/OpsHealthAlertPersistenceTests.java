@@ -2,12 +2,16 @@ package com.studentunion.telegrambot.notification;
 
 import java.math.BigInteger;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -42,8 +46,10 @@ import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
+import com.studentunion.telegrambot.state.BotAlert;
+import com.studentunion.telegrambot.state.BotAlertClaim;
 import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateStore;
+import com.studentunion.telegrambot.state.BotAlertStateRepository;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -76,7 +82,7 @@ class OpsHealthAlertPersistenceTests {
     @Autowired
     OpsHealthAlertScheduler scheduler;
     @Autowired
-    BotAlertStateStore alerts;
+    BotAlertStateRepository alerts;
     @Autowired
     OpsHealthReader reader;
     @Autowired
@@ -199,6 +205,52 @@ class OpsHealthAlertPersistenceTests {
         } finally {
             jdbc.sql("DELETE FROM telegram_bot_alert_state WHERE alert_key = 'ops-health'").update();
         }
+    }
+
+    @Test
+    @DisplayName("多个巡检实例同时观察到同一故障时只有一次告警资格")
+    void claimsIncidentOnce() throws Exception {
+        var alert = new BotAlert("concurrent", "failure");
+        var bothObserved = new CyclicBarrier(2);
+        Callable<Boolean> claim = () -> {
+            Optional<BotAlertState> previous = alerts.snapshot(alert.key());
+            bothObserved.await(5, TimeUnit.SECONDS);
+            return alerts.claim(alert, previous).isPresent();
+        };
+
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Boolean>> results = pool.invokeAll(List.of(claim, claim));
+
+            assertThat(List.of(results.getFirst().get(), results.getLast().get()))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+    }
+
+    @Test
+    @DisplayName("相同故障只在冷却到期时再通知，指纹变化与恢复后复发立即放行")
+    void deduplicatesNotifications() {
+        var first = new BotAlert("queue", "slow");
+        var changed = new BotAlert("queue", "stopped");
+
+        BotAlertClaim original = alerts.claim(first, alerts.snapshot(first.key())).orElseThrow();
+        alerts.delivered(original, 901);
+        alerts.complete(original, Duration.ZERO);
+        assertThat(alerts.claim(first, alerts.snapshot(first.key()))).isEmpty();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(90));
+        assertThat(alerts.claim(first, alerts.snapshot(first.key()))).isPresent();
+        BotAlertClaim next = alerts.claim(changed, alerts.snapshot(changed.key())).orElseThrow();
+        assertThat(alerts.resolve(new BotAlertState(first, original.generation(), false))).isFalse();
+        var observed = new BotAlertState(changed, next.generation(), false);
+        assertThat(alerts.snapshot(first.key())).contains(observed);
+        assertThat(alerts.resolve(observed)).isTrue();
+        BotAlertState recovered = alerts.snapshot(changed.key()).orElseThrow();
+        assertThat(recovered.resolved()).isTrue();
+        assertThat(recovered.generation()).isNotEqualTo(observed.generation());
+        assertThat(alerts.resolve(observed)).isFalse();
+
+        BotAlertClaim recurrence = alerts.claim(changed, alerts.snapshot(changed.key())).orElseThrow();
+        assertThat(alerts.resolve(observed)).isFalse();
+        assertThat(alerts.snapshot(changed.key())).contains(new BotAlertState(changed, recurrence.generation(), false));
     }
 
     private static IncentiveStatsSnapshot rankings(long unsettledDays) {

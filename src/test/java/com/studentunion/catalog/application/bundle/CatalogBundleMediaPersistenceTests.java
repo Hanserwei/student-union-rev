@@ -70,7 +70,12 @@ class CatalogBundleMediaPersistenceTests extends BundleHttpFixture {
                 """.formatted(id)));
         jdbc.sql("ALTER TABLE listing ADD CONSTRAINT reject_test_row CHECK (display_code <> 'DENIED')").update();
 
-        TransferJobView job = run("input.zip", input, Map.of());
+        TransferJobView job;
+        try {
+            job = run("input.zip", input, Map.of());
+        } finally {
+            jdbc.sql("ALTER TABLE listing DROP CONSTRAINT reject_test_row").update();
+        }
 
         assertThat(job.failedRows()).isOne();
         assertThat(count("SELECT count(*) FROM listing WHERE display_code='OK'")).isOne();
@@ -79,6 +84,11 @@ class CatalogBundleMediaPersistenceTests extends BundleHttpFixture {
         assertThat(files("members")).isEqualTo(memberFiles);
         assertThat(count("SELECT count(*) FROM catalog_staged_member_media")).isOne();
         assertThat(volume.resolve("members").resolve(id).resolve("original.mp4")).hasBinaryContent(MP4);
+        byte[] retry = manifest("""
+                {"displayCode":"DENIED","stageName":"恢复后重试","media":[{"stagedMemberMediaId":"%s"}]}
+                """.formatted(id)).getBytes(UTF_8);
+        assertThat(run("retry.json", retry, Map.of()).failedRows()).isZero();
+        assertThat(count("SELECT count(*) FROM catalog_staged_member_media")).isZero();
     }
 
     @Test

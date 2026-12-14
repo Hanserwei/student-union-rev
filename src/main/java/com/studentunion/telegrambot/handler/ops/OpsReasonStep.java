@@ -16,9 +16,9 @@ import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 /** 运维理由与执行确认分开认领，防止并发回复签发多张清理或重投确认卡。 */
 @Component
@@ -26,11 +26,12 @@ final class OpsReasonStep {
     static final String STEP = "ops.reason";
     static final String CONFIRM = "ops.confirm";
 
-    private final BotConversationStore conversations;
-    private final BotCallbackStore callbacks;
+    private final BotConversationRepository conversations;
+    private final BotCallbackRepository callbacks;
     private final BotCardPresenter presenter;
 
-    OpsReasonStep(BotConversationStore conversations, BotCallbackStore callbacks, BotCardPresenter presenter) {
+    OpsReasonStep(BotConversationRepository conversations, BotCallbackRepository callbacks,
+            BotCardPresenter presenter) {
         this.conversations = conversations;
         this.callbacks = callbacks;
         this.presenter = presenter;
@@ -46,7 +47,7 @@ final class OpsReasonStep {
         if (conversations.findActive(operator).isPresent()) {
             throw new ConflictException("请先完成当前对话或发送 /cancel 退出");
         }
-        String token = callbacks.issue(operator, action).substring(BotCallbackStore.PREFIX.length());
+        String token = callbacks.issue(operator, action).substring(BotCallbackRepository.PREFIX.length());
         // 提示发送失败时不能留下待执行步骤，否则下一条无关文本就可能触发销毁。
         presenter.show(operator, context.message(), prompt);
         var step = new BotConversation(STEP, JsonNodeFactory.instance.objectNode().put("token", token));

@@ -30,9 +30,9 @@ import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.testsupport.BotConversationStub;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
@@ -57,8 +57,8 @@ public abstract class MemberCommandFixture {
     protected final IdentityOpsPort identity = mock();
     protected final IncentiveOpsPort incentives = mock();
     protected final TelegramApiClient api = mock();
-    protected final BotConversationStore conversations = spy(new BotConversationStub());
-    protected final BotCallbackStore callbacks = mock();
+    protected final BotConversationRepository conversations = spy(new BotConversationStub());
+    protected final BotCallbackRepository callbacks = mock();
     protected final MemberAdminChat chat = new MemberAdminChat(textCards(api, callbacks), conversations);
     protected final ConsoleLinkBuilder links = new ConsoleLinkBuilder(properties(
             Map.of("app.telegram-bot.console-base-url", CONSOLE)));
@@ -77,7 +77,7 @@ public abstract class MemberCommandFixture {
             return call.getArgument(0);
         });
         when(callbacks.issue(eq(ADMIN), any())).thenAnswer(invocation -> {
-            String token = BotCallbackStore.PREFIX + issued.size();
+            String token = BotCallbackRepository.PREFIX + issued.size();
             issued.put(token, invocation.getArgument(1));
             return token;
         });

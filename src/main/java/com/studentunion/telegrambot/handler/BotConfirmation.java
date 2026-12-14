@@ -9,7 +9,7 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 /** 写入确认沿用私聊的双身份、步骤版本和过期时间。单次按钮只有在原对话仍处于同一轮确认时才有效。 */
 public final class BotConfirmation {
@@ -23,7 +23,7 @@ public final class BotConfirmation {
      * @return 交给回调仓储的一次性动作，客户端仍只收到随机令牌
      * @throws ConflictException 输入步骤已过期、被取消或替换
      */
-    public static BotCallbackAction prepare(BotConversationStore conversations, TelegramOperator operator,
+    public static BotCallbackAction prepare(BotConversationRepository conversations, TelegramOperator operator,
             BotCallbackAction action) {
         if (!(action.payload() instanceof ObjectNode payload)) {
             throw new ConflictException("缺少待确认的操作参数");
@@ -40,7 +40,7 @@ public final class BotConfirmation {
      * 过期或升级前签发的按钮不能清除新对话。暂时性故障随业务事务一起回滚，原更新仍可重试。
      * @throws ConflictException 操作已取消、过期或与当前确认不一致
      */
-    public static void claim(BotConversationStore conversations, BotCallbackContext context) {
+    public static void claim(BotConversationRepository conversations, BotCallbackContext context) {
         BotCallbackAction action = context.action();
         if (!action.payload().hasNonNull(ID)
                 || conversations.findActive(context.operator()).filter(snapshot(action)::equals).isEmpty()) {

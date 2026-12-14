@@ -27,9 +27,9 @@ import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.testsupport.BotTestOperators;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
@@ -51,8 +51,8 @@ public abstract class CommandTestChat {
     protected final ConsoleLinkBuilder links = new ConsoleLinkBuilder(properties(
             Map.of("app.telegram-bot.console-base-url", "https://console.example.org/app")));
     protected final TelegramApiClient api = mock();
-    protected final BotCallbackStore callbacks = mock();
-    protected final BotConversationStore conversations = mock();
+    protected final BotCallbackRepository callbacks = mock();
+    protected final BotConversationRepository conversations = mock();
     protected TelegramOperator operator = REVIEWER;
 
     private final Map<String, BotCallbackAction> issued = new HashMap<>();

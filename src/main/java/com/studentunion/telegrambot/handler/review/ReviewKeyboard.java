@@ -16,15 +16,15 @@ import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 /** 每条消息单独构建键盘，按钮只带绑定当前操作员的短令牌。 */
 final class ReviewKeyboard {
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final TelegramOperator operator;
     private final List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
-    ReviewKeyboard(BotCallbackStore callbacks, TelegramOperator operator) {
+    ReviewKeyboard(BotCallbackRepository callbacks, TelegramOperator operator) {
         this.callbacks = callbacks;
         this.operator = operator;
     }

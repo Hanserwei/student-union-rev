@@ -5,24 +5,24 @@ import java.io.InputStream;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.catalog.domain.profile.MediaType;
+import com.studentunion.catalog.domain.profile.StagedMediaClaim;
+import com.studentunion.catalog.domain.profile.StagedMemberMedia;
+import com.studentunion.catalog.infrastructure.bundle.StagedMemberMediaRepository;
 import com.studentunion.catalog.infrastructure.gallery.BundleMediaFile;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaStorage;
 import com.studentunion.shared.domain.ActorRole;
@@ -35,14 +35,15 @@ import com.studentunion.shared.error.ServiceUnavailableException;
 /** 暂存和正式实拍使用同一私有目录。未认领的 UUID 没有档案关联，读取接口无法命中。 */
 @Service
 public class MemberMediaStagingService {
-    private final JdbcClient jdbc;
+    private static final String CLEANUP_INTERVAL = "${app.catalog.staging-cleanup-interval:5m}";
+    private final StagedMemberMediaRepository repository;
     private final MemberMediaStorage storage;
     private final Clock clock;
     private final Duration retention;
 
-    MemberMediaStagingService(JdbcClient jdbc, MemberMediaStorage storage, Clock clock,
+    MemberMediaStagingService(StagedMemberMediaRepository repository, MemberMediaStorage storage, Clock clock,
             @Value("${app.catalog.staging-retention:7d}") Duration retention) {
-        this.jdbc = jdbc;
+        this.repository = repository;
         this.storage = storage;
         this.clock = clock;
         if (!retention.isPositive())
@@ -68,11 +69,9 @@ public class MemberMediaStagingService {
             }
             String hash = HexFormat.of().formatHex(digest.digest());
             Instant expires = clock.instant().plus(retention);
-            jdbc.sql("""
-                    INSERT INTO catalog_staged_member_media (id, created_by, media_type, sha256, expires_at)
-                    VALUES (?, ?, ?, ?, ?)
-                    """).params(id, owner, media.type().name(), hash, Timestamp.from(expires)).update();
-            return new StagedMemberMedia(id, media.type(), hash, expires);
+            var entry = new StagedMemberMedia(id, media.type(), hash, expires);
+            repository.register(owner, entry);
+            return entry;
         } catch (IOException failure) {
             var error = new ServiceUnavailableException("上传文件暂时不可用");
             error.initCause(failure);
@@ -84,33 +83,25 @@ public class MemberMediaStagingService {
      * @throws BusinessException 标识已过期、已认领、不属于提交人或原件已失效
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public MediaType resolve(UUID id, UUID owner, boolean dryRun) {
-        String query = """
-                SELECT media_type, sha256, expires_at FROM catalog_staged_member_media
-                WHERE id = ? AND created_by = ? AND expires_at > ?
-                """;
-        StagedMemberMedia entry = jdbc.sql(query + (dryRun ? "" : " FOR UPDATE"))
-                .params(id, owner, Timestamp.from(clock.instant()))
-                .query((row, index) -> new StagedMemberMedia(id, MediaType.valueOf(row.getString(1)),
-                        row.getString(2), row.getTimestamp(3).toInstant()))
-                .optional().orElseThrow(() -> new BusinessException("暂存实拍不存在、已过期、已认领或不属于提交人"));
+    public MediaType resolve(StagedMediaClaim claim, boolean dryRun) {
+        StagedMemberMedia entry = repository.requireAvailable(claim, clock.instant(), dryRun);
         verify(entry);
-        if (!dryRun)
-            jdbc.sql("DELETE FROM catalog_staged_member_media WHERE id = ?").param(id).update();
+        if (!dryRun) {
+            repository.claim(claim, clock.instant());
+        }
         return entry.mediaType();
     }
 
-    /** 锁住到期记录再删除私有文件。清理失败保留登记，若事务中断则下轮按缺件幂等重试。 */
-    @Scheduled(fixedDelayString = "${app.catalog.staging-cleanup-interval:5m}", initialDelayString = "${app.catalog.staging-cleanup-interval:5m}")
+    /** 失败件单独退避，未处理的过期件不必等待其恢复。事务中断时下轮按缺件幂等重试。 */
+    @Scheduled(fixedDelayString = CLEANUP_INTERVAL, initialDelayString = CLEANUP_INTERVAL)
     @Transactional
     public void purgeExpired() {
-        List<UUID> ids = jdbc.sql("""
-                SELECT id FROM catalog_staged_member_media WHERE expires_at <= ?
-                ORDER BY expires_at, id LIMIT 100 FOR UPDATE SKIP LOCKED
-                """).param(Timestamp.from(clock.instant())).query(UUID.class).list();
-        for (UUID id : ids) {
+        Instant now = clock.instant();
+        for (UUID id : repository.lockExpired(now)) {
             if (storage.deleteQuietly(id)) {
-                jdbc.sql("DELETE FROM catalog_staged_member_media WHERE id = ?").param(id).update();
+                repository.removeExpired(id, now);
+            } else {
+                repository.postpone(id, now);
             }
         }
     }

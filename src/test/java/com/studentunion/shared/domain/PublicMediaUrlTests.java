@@ -6,6 +6,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.studentunion.shared.media.PublicMediaUsage;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -51,7 +53,8 @@ class PublicMediaUrlTests {
         String key = prefix + ID + ".png";
 
         assertThat(PublicMediaUrl.isObjectKey(key)).isFalse();
-        assertThatIllegalArgumentException().isThrownBy(() -> new PublicMediaUrl(PublicMediaUrl.LOCAL_PATH_PREFIX + key));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new PublicMediaUrl(PublicMediaUrl.LOCAL_PATH_PREFIX + key));
     }
 
     @ParameterizedTest

@@ -37,8 +37,8 @@ import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.state.BotInteraction;
 import com.studentunion.telegrambot.state.BotNavigation;
 
@@ -66,8 +66,8 @@ public final class AdminCommandChat {
     private final TelegramOperator reviewer = operator(USER.id());
     private final TelegramOperatorLookup lookup = mock();
     private final TelegramApiClient api = mock(CALLS_REAL_METHODS);
-    private final BotConversationStore conversations = spy(new BotConversationStub());
-    private final BotCallbackStore callbacks = mock();
+    private final BotConversationRepository conversations = spy(new BotConversationStub());
+    private final BotCallbackRepository callbacks = mock();
     private final Map<String, BotCallbackAction> actions = new HashMap<>();
     private final TelegramUpdateDispatcher dispatcher;
     private final List<BotCommandHandler> handlers;
@@ -182,7 +182,7 @@ public final class AdminCommandChat {
 
     /** 按令牌检查签发时的服务端快照，不能从客户端标识本身解析业务字段。 */
     public BotCallbackAction issued(String token) {
-        return Objects.requireNonNull(actions.get(token.substring(BotCallbackStore.PREFIX.length())));
+        return Objects.requireNonNull(actions.get(token.substring(BotCallbackRepository.PREFIX.length())));
     }
 
     /** 返回当前站内主体，供端口审计参数核对。 */
@@ -209,7 +209,7 @@ public final class AdminCommandChat {
         when(callbacks.issue(any(), any())).thenAnswer(call -> {
             String token = Long.toString(++sequence);
             actions.put(token, call.getArgument(1));
-            return BotCallbackStore.PREFIX + token;
+            return BotCallbackRepository.PREFIX + token;
         });
         when(callbacks.consume(any(), anyString()))
                 .thenAnswer(call -> {

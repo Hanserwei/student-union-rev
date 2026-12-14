@@ -16,7 +16,6 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.support.NoOpTaskScheduler;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -30,6 +29,8 @@ import com.studentunion.content.application.admin.AnnouncementEditor;
 import com.studentunion.content.application.admin.draft.AnnouncementDraft;
 import com.studentunion.content.application.admin.view.ContentRevision;
 import com.studentunion.content.domain.announcement.AnnouncementCategory;
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.security.WithActor;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.InlineKeyboardMarkup;
 import com.studentunion.telegrambot.client.TelegramApiClient;
@@ -40,8 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -50,7 +51,7 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(properties = {"app.telegram-bot.enabled=true", "app.telegram-bot.bot-token=test",
         "app.telegram-bot.notifications.broadcast-channel-id=-1001234"})
 @Import(NoOpTaskScheduler.class)
-@WithMockUser(username = "00000000-0000-0000-0000-000000000001", roles = "ADMIN")
+@WithActor(ActorRole.ADMIN)
 @DisplayName("公告预约播报与实际撤稿")
 class AnnouncementDeliveryPersistenceTests {
     private static final Instant NOW = Instant.parse("2026-07-01T00:00:00Z");
@@ -88,7 +89,7 @@ class AnnouncementDeliveryPersistenceTests {
 
         worker.drain();
 
-        verifyNoInteractions(api);
+        verify(api, never()).sendMessage(eq(-1001234L), any(TelegramText.class));
         assertThat(jdbc.sql("SELECT status FROM telegram_bot_delivery WHERE announcement_id = ?")
                 .param(published.id()).query(String.class).single()).isEqualTo("SKIPPED");
     }
@@ -103,26 +104,12 @@ class AnnouncementDeliveryPersistenceTests {
 
         when(clock.instant()).thenReturn(NOW.plusSeconds(60));
         worker.drain();
-        verifyNoInteractions(api);
+        verify(api, never()).sendMessage(eq(-1001234L), any(TelegramText.class));
         when(clock.instant()).thenReturn(NOW.plusSeconds(120));
         worker.drain();
         worker.drain();
 
         verify(api).sendMessage(eq(-1001234L), any(TelegramText.class));
-    }
-
-    private ContentRevision scheduled() {
-        ContentRevision draft = cms.create(new AnnouncementDraft(null, AnnouncementCategory.OFFICIAL,
-                "预约稿件", "摘要", "正文", null, null, "编辑", null, List.of(), List.of(), List.of(), false, 0, null));
-        ContentRevision published = cms.publish(draft.id(), null, draft.version(), NOW.plusSeconds(60));
-        awaitCount(published, 1);
-        return published;
-    }
-
-    private void awaitCount(ContentRevision published, int count) {
-        await().untilAsserted(
-                () -> assertThat(jdbc.sql("SELECT count(*) FROM telegram_bot_delivery WHERE announcement_id = ?")
-                        .param(published.id()).query(Integer.class).single()).isEqualTo(count));
     }
 
     @Test
@@ -148,5 +135,19 @@ class AnnouncementDeliveryPersistenceTests {
         assertThat(queued.card()).isEqualTo(card);
         outbox.finish(queued, "SENT", Duration.ZERO);
         assertThat(outbox.claim()).isEmpty();
+    }
+
+    private ContentRevision scheduled() {
+        ContentRevision draft = cms.create(new AnnouncementDraft(null, AnnouncementCategory.OFFICIAL,
+                "预约稿件", "摘要", "正文", null, null, "编辑", null, List.of(), List.of(), List.of(), false, 0, null));
+        ContentRevision published = cms.publish(draft.id(), null, draft.version(), NOW.plusSeconds(60));
+        awaitCount(published, 1);
+        return published;
+    }
+
+    private void awaitCount(ContentRevision published, int count) {
+        await().untilAsserted(
+                () -> assertThat(jdbc.sql("SELECT count(*) FROM telegram_bot_delivery WHERE announcement_id = ?")
+                        .param(published.id()).query(Integer.class).single()).isEqualTo(count));
     }
 }

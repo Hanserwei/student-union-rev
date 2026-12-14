@@ -49,7 +49,7 @@ import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -106,7 +106,7 @@ class IncentiveCommandPersistenceTests {
         String key = jdbc.sql("""
                 SELECT idempotency_key FROM telegram_bot_callback_action
                  WHERE token_id = ? AND operator_id = ? AND consumed_at IS NULL
-                """).params(data.substring(BotCallbackStore.PREFIX.length()), admin.userId())
+                """).params(data.substring(BotCallbackRepository.PREFIX.length()), admin.userId())
                 .query(String.class).single();
         assertThat(key).isNotBlank();
         security.run(admin, () -> assertThat(incentives.accountSnapshot(memberId).availablePoints()).isZero());

@@ -57,6 +57,14 @@ public class TransferWorkspace {
     /** 仅供清扫器枚举受管目录的直接子项。 */
     public Path root() { return root; }
 
+    /**
+     * 获取当前服务账号可用的工作卷字节数，供接收前检查。其他进程仍可能并发使用同一卷。
+     * @throws IOException 文件系统无法返回容量
+     */
+    public long usableBytes() throws IOException {
+        return Files.getFileStore(root).getUsableSpace();
+    }
+
     /** 新建本任务独占的子目录，已有目录或符号链接一律拒绝。 */
     public Path create(UUID id) throws IOException {
         Path directory = Files.createDirectory(root.resolve(id.toString()),
@@ -86,6 +94,10 @@ public class TransferWorkspace {
         if (!uploads.tryAcquire())
             throw new ServiceUnavailableException("正在接收其他导入文件，请稍后重试");
         try {
+            // 任务数不代表磁盘容量。这里只做即时检查，不能取代实际写入失败时的文件补偿。
+            if (file.getSize() > usableBytes()) {
+                throw new ServiceUnavailableException("传输工作目录剩余空间不足，请稍后重试");
+            }
             Path input = create(id).resolve(inputName(format));
             try (FileChannel channel = FileChannel.open(input, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                     FileLock lock = channel.lock();

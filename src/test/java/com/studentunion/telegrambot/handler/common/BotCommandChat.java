@@ -22,7 +22,7 @@ import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.handler.BotCallbackContext;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,7 +42,7 @@ public final class BotCommandChat {
     private static final TelegramChat CHAT = new TelegramChat(SENDER.id(), "private");
 
     private final TelegramApiClient api = mock();
-    private final BotCallbackStore callbacks = mock();
+    private final BotCallbackRepository callbacks = mock();
     private final Map<String, BotCallbackAction> actions = new HashMap<>();
     private final List<TelegramText> messages = new ArrayList<>();
 
@@ -60,7 +60,7 @@ public final class BotCommandChat {
             return input(message.text());
         });
         when(callbacks.issue(any(), any())).thenAnswer(call -> {
-            String token = BotCallbackStore.PREFIX + actions.size();
+            String token = BotCallbackRepository.PREFIX + actions.size();
             actions.put(token, call.getArgument(1));
             return token;
         });
@@ -91,7 +91,7 @@ public final class BotCommandChat {
     }
 
     /** 测试用回调存储，用于核对令牌与动作映射。 */
-    public BotCallbackStore callbacks() {
+    public BotCallbackRepository callbacks() {
         return callbacks;
     }
 

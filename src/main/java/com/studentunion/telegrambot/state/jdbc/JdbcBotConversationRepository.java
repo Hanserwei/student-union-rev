@@ -16,17 +16,17 @@ import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotCommitActions;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 /** 私聊步骤按 Telegram 用户互斥，读取和清理还必须匹配当前站内账号。 */
 @Repository
-class JdbcBotConversationStore implements BotConversationStore {
+class JdbcBotConversationRepository implements BotConversationRepository {
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final Clock clock;
     private final Duration ttl;
 
-    JdbcBotConversationStore(JdbcClient jdbc, JsonMapper json, Clock clock, TelegramBotProperties properties) {
+    JdbcBotConversationRepository(JdbcClient jdbc, JsonMapper json, Clock clock, TelegramBotProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.clock = clock;

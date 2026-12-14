@@ -11,15 +11,16 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 import com.studentunion.catalog.application.bundle.input.BundleMediaInput;
-import com.studentunion.catalog.application.bundle.input.CatalogBundleManifest;
+import com.studentunion.catalog.application.bundle.input.MediaPolicy;
 import com.studentunion.catalog.domain.profile.ListingMedia;
 import com.studentunion.catalog.domain.profile.MediaType;
+import com.studentunion.catalog.domain.profile.StagedMediaClaim;
 import com.studentunion.catalog.infrastructure.bundle.BundleSource;
 import com.studentunion.catalog.infrastructure.gallery.BundleMediaFile;
 import com.studentunion.catalog.infrastructure.gallery.MemberMediaStorage;
 import com.studentunion.shared.domain.AccessLevel;
-import com.studentunion.shared.domain.PublicMediaUsage;
 import com.studentunion.shared.error.BusinessException;
+import com.studentunion.shared.media.PublicMediaUsage;
 import com.studentunion.shared.media.PublicMediaWriter;
 
 /** 依实际文件类型分配访问级别。公开链接不发起网络请求，私有暂存原件始终保留在专属目录。 */
@@ -41,24 +42,28 @@ public final class BundleMediaService {
      * @throws BusinessException 原件失效、来源与可见性不匹配或文件不可读
      */
     public Set<ListingMedia> resolve(List<BundleMediaInput> inputs, BundleSource source,
-            CatalogBundleManifest manifest, UUID owner) {
+            MediaPolicy policy, UUID owner, BundleMediaMode mode) {
         Set<ListingMedia> gallery = new HashSet<>();
         boolean imageSeen = false;
         for (int i = 0; i < inputs.size(); ++i) {
             BundleMediaInput input = inputs.get(i);
-            MediaType type = type(input, source, owner, manifest.dryRun());
-            AccessLevel access = input.access(manifest.mediaPolicy(), type, !imageSeen && type == MediaType.IMAGE);
+            MediaType type = type(input, source, owner, mode != BundleMediaMode.IMPORT);
+            AccessLevel access = input.access(policy, type, !imageSeen && type == MediaType.IMAGE);
             imageSeen |= type == MediaType.IMAGE;
             UUID id = Objects.requireNonNullElseGet(input.stagedMemberMediaId(), UUID::randomUUID);
             String url = input.publicUrl();
             if (input.bundlePath() != null) {
-                BundleMediaFile file = source.reserve(input.bundlePath());
+                BundleMediaFile file = source.asset(input.bundlePath());
                 if (access == AccessLevel.PUBLIC)
                     publicFiles.checkSize(file.inspected());
                 else
                     privateFiles.checkSize(type.name(), file.inspected().sizeBytes());
-                if (manifest.dryRun())
+                if (mode != BundleMediaMode.CHECK_ONLY) {
+                    source.reserve(file);
+                }
+                if (mode != BundleMediaMode.IMPORT) {
                     continue;
+                }
                 try (InputStream content = source.content(input.bundlePath())) {
                     if (access == AccessLevel.PUBLIC)
                         url = publicFiles.put(PublicMediaUsage.LISTING_PUBLIC, file.inspected(), content);
@@ -77,7 +82,7 @@ public final class BundleMediaService {
         if (input.bundlePath() != null)
             return source.asset(input.bundlePath()).type();
         if (input.stagedMemberMediaId() != null)
-            return staging.resolve(input.stagedMemberMediaId(), owner, dryRun);
+            return staging.resolve(new StagedMediaClaim(input.stagedMemberMediaId(), owner), dryRun);
         return Objects.requireNonNull(input.declaredType());
     }
 }

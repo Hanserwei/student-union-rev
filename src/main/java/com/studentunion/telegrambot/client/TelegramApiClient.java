@@ -6,6 +6,9 @@ import org.jspecify.annotations.Nullable;
 
 /** 模块内 Bot API 端口。调用失败只传播脱敏后的异常，调用者不得记录令牌或完整更新。 */
 public interface TelegramApiClient {
+    /** 共享限流窗口内暂停领取通知。真正出站前仍会再检查一次，以覆盖并发更新窗口的情况。 */
+    boolean coolingDown();
+
     /**
      * 发送无格式的中文回复，返回可用于后续编辑的消息。
      * @throws TelegramApiException 发送失败

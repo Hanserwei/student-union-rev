@@ -12,7 +12,7 @@ import com.studentunion.incentive.api.SpeechCounterSample;
 import com.studentunion.incentive.api.SpeechDaySource;
 import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 /** 持久计数的收尾不随接收开关停用，关停或重启前的未同步日期仍可完成结算。 */
 @Component
@@ -20,9 +20,9 @@ class SpeechDayFinalizer implements SpeechDaySource {
     private static final int PAGE_SIZE = 500;
 
     private final SpeechIntake intake;
-    private final BotSpeechCounterStore counters;
+    private final BotSpeechCounterRepository counters;
 
-    SpeechDayFinalizer(SpeechIntake intake, BotSpeechCounterStore counters) {
+    SpeechDayFinalizer(SpeechIntake intake, BotSpeechCounterRepository counters) {
         this.intake = intake;
         this.counters = counters;
     }

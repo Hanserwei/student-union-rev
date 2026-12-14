@@ -19,7 +19,7 @@ import com.studentunion.telegrambot.client.TelegramChat;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
@@ -44,7 +44,7 @@ class GroupSpeechCollectorTests {
     private static final TelegramUser USER = new TelegramUser(4_321_123_456L, false, "外部昵称");
     private static final String BODY = "不应出现在日志里的文本";
 
-    private final BotSpeechCounterStore counters = mock();
+    private final BotSpeechCounterRepository counters = mock();
     private final TelegramBotProperties settings = properties(
             Map.of(BOT, "true", "app.telegram-bot.bot-token", "test", SPEECH, "true", GROUPS, "-55,-66"));
     private final GroupSpeechCollector collector = new GroupSpeechCollector(settings, counters, CLOCK);

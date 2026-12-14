@@ -9,6 +9,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.PayloadApplicationEvent;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -38,14 +40,20 @@ class CatalogBundleImportPersistenceTests extends BundleHttpFixture {
     @DisplayName("ZIP 建立全套关联并静默入库，管理员、零版本及未核验初态准确")
     void createsLinkedDrafts() throws Exception {
         var reviews = new AtomicInteger();
-        context.addApplicationListener(event -> {
+        ApplicationListener<ApplicationEvent> listener = event -> {
             if (event instanceof PayloadApplicationEvent<?> payload
                     && payload.getPayload() instanceof ListingPendingReviewEvent)
                 reviews.incrementAndGet();
-        });
+        };
         byte[] bundle = archive(manifest(FIRST + ",{\"displayCode\":\"B\",\"stageName\":\"乙\"}"));
 
-        TransferJobView job = run("input.zip", bundle, Map.of());
+        TransferJobView job;
+        context.addApplicationListener(listener);
+        try {
+            job = run("input.zip", bundle, Map.of());
+        } finally {
+            context.removeApplicationListener(listener);
+        }
 
         assertThat(job.failedRows()).isZero();
         assertThat(job.totalRows()).isEqualTo(2);

@@ -8,7 +8,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /** 按用户和 UTC 自然日累计群发言。外部消息通过 collect 持久去重，原始计数仅用于受控快照验证。 */
-public interface BotSpeechCounterStore {
+public interface BotSpeechCounterRepository {
     /** 按采集方提供的计数时刻归日，原子增加一条，乱序写入不会倒退最后计数时刻。 */
     void increment(long telegramUserId, Instant sentAt);
 

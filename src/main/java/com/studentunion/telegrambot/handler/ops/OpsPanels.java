@@ -34,7 +34,7 @@ import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotTextFormatter;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 全站运维面板。只展示服务提供的统计和最小任务元数据，不接触事件正文、凭证或存储地址。 */
@@ -52,11 +52,11 @@ final class OpsPanels {
 
     private final ModulithEventOpsService events;
     private final MediaOpsPort media;
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final ConsoleLinkBuilder links;
     private final Clock clock;
 
-    OpsPanels(ModulithEventOpsService events, MediaOpsPort media, BotCallbackStore callbacks,
+    OpsPanels(ModulithEventOpsService events, MediaOpsPort media, BotCallbackRepository callbacks,
             ConsoleLinkBuilder links, Clock clock) {
         this.events = events;
         this.media = media;

@@ -92,7 +92,7 @@ final class IncentiveCommandHandler implements BotCommandHandler {
         }
     }
 
-    /** 确认卡片使用服务端保存的原始命令标识派生业务键，不接受管理员填写的键或点击事件编号。 */
+    /** 业务键取自服务端保存的调账命令或金额回复编号，理由消息与按钮点击不产生新键。 */
     @Override
     public void handleConversation(BotConversationContext context) {
         TelegramOperator operator = context.operator();
@@ -177,8 +177,8 @@ final class IncentiveCommandHandler implements BotCommandHandler {
     }
 
     /**
-     * 消息编号仅在当前私聊内唯一。绑定双方和原命令编号共同确定一笔调账，
-     * 同一理由步骤并发处理时也只能签发一个确认按钮，新命令则有独立的业务键。
+     * 消息编号仅在当前私聊内唯一。命令模式使用 /adjust 消息号，引导模式使用金额回复消息号。
+     * 与绑定双方标识共同派生业务键，重投同一步骤沿用原键，从同一会员卡再次调账则另取新键。
      */
     private static String adjustmentKey(TelegramOperator operator, long commandMessageId) {
         String source = operator.userId() + ":" + operator.telegramUserId() + ":" + commandMessageId;

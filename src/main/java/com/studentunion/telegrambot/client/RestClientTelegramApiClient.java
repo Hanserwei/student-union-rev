@@ -26,7 +26,7 @@ import com.studentunion.telegrambot.config.PollingProperties;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 
 /** Bot API 的 JSON 与图片表单适配器，统一检查 HTTP 状态与 Telegram 响应信封。 */
-public final class RestClientTelegramApiClient implements TelegramApiClient {
+final class RestClientTelegramApiClient implements TelegramApiClient {
     private final RestClient client;
     private final RestClient pollingClient;
     private final AtomicReference<Instant> resumeAt = new AtomicReference<>(Instant.EPOCH);
@@ -44,13 +44,16 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         this.properties = properties;
     }
 
-    /** {@inheritDoc} */
+    @Override
+    public boolean coolingDown() {
+        return clock.instant().isBefore(resumeAt.get());
+    }
+
     @Override
     public TelegramMessage sendMessage(long chatId, TelegramText content) {
         return call("sendMessage", messageBody(chatId, content), json.readerFor(TelegramMessage.class));
     }
 
-    /** {@inheritDoc} */
     @Override
     public TelegramMessage editMessageText(TelegramMessage original, TelegramText content) {
         Map<String, Object> body = messageBody(original.chat().id(), content);
@@ -58,7 +61,6 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         return call("editMessageText", body, json.readerFor(TelegramMessage.class), original);
     }
 
-    /** {@inheritDoc} */
     @Override
     public TelegramMessage sendPhoto(long chatId, TelegramPhoto content) {
         MultiValueMap<String, Object> form = photoForm(chatId, content, "photo");
@@ -69,7 +71,6 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         return call("sendPhoto", form, json.readerFor(TelegramMessage.class));
     }
 
-    /** {@inheritDoc} */
     @Override
     public TelegramMessage editMessageMedia(TelegramMessage original, TelegramPhoto content) {
         MultiValueMap<String, Object> form = photoForm(original.chat().id(), content, "banner");
@@ -85,7 +86,6 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         return call("editMessageMedia", form, json.readerFor(TelegramMessage.class), original);
     }
 
-    /** {@inheritDoc} */
     @Override
     public TelegramMessage editMessageCaption(TelegramMessage original, TelegramText content) {
         Map<String, Object> body = messageBody(original.chat().id(), content);
@@ -95,7 +95,6 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         return call("editMessageCaption", body, json.readerFor(TelegramMessage.class), original);
     }
 
-    /** {@inheritDoc} */
     @Override
     public void answerCallbackQuery(TelegramCallbackQuery query, @Nullable String notice) {
         Map<String, Object> body = new HashMap<>();
@@ -108,7 +107,6 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         }
     }
 
-    /** {@inheritDoc} */
     @Override
     public List<TelegramUpdate> getUpdates(long offset) {
         PollingProperties polling = properties.polling();
@@ -173,7 +171,7 @@ public final class RestClientTelegramApiClient implements TelegramApiClient {
         }
         Duration remaining = Duration.between(clock.instant(), resumeAt.get());
         if (remaining.isPositive()) {
-            throw new TelegramApiException(method, 429, remaining);
+            throw TelegramApiException.deferred(method, remaining);
         }
         RestClient endpoint = "getUpdates".equals(method) ? pollingClient : client;
         try {

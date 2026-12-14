@@ -18,6 +18,7 @@ import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -78,6 +79,27 @@ class ListingAggregatePersistenceTests {
         jdbc.sql("INSERT INTO city(code, name, site_domain) VALUES ('cd', '成都站', 'cd.example.org')").update();
         jdbc.sql("INSERT INTO district(id, city_code, code, name) VALUES (?, 'cd', 'jj', '锦江区')")
                 .param(DISTRICT.value()).update();
+    }
+
+    @Test
+    @DisplayName("档案入队回滚时业务行、Modulith 发布及通知任务均不保留")
+    void rollsBackPendingNotification() {
+        Listing listing = draft();
+        listing.recordReviewTransition(null, Instant.now());
+        UUID id = listings.save(listing).id();
+        UUID event = jdbc.sql("""
+                SELECT (serialized_event::jsonb ->> 'eventId')::uuid FROM event_publication
+                WHERE listener_id = 'telegrambot.listing-pending-review' AND serialized_event::jsonb ->> 'listingId' = ?
+                """).param(id.toString()).query(UUID.class).single();
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertThat(jdbc.sql("SELECT id FROM listing WHERE id = ?").param(id).query(UUID.class).list()).isEmpty();
+        assertThat(jdbc.sql("SELECT id FROM event_publication WHERE serialized_event::jsonb ->> 'eventId' = ?")
+                .param(event.toString()).query(UUID.class).list()).isEmpty();
+        assertThat(jdbc.sql("SELECT id FROM telegram_bot_delivery WHERE event_id = ?")
+                .param(event).query(UUID.class).list()).isEmpty();
     }
 
     @Test

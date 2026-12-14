@@ -6,10 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 import com.studentunion.identity.TelegramOperator;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 /** 单个私聊的步骤替身。按双重身份区分操作员，角色变化不影响步骤归属。过期和并发由持久化测试验证。 */
-public final class BotConversationStub implements BotConversationStore {
+public final class BotConversationStub implements BotConversationRepository {
     private @Nullable TelegramOperator owner;
     private @Nullable BotConversation active;
 

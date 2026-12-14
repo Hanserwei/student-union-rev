@@ -28,7 +28,7 @@ import com.studentunion.shared.transfer.job.TransferExecutionService;
 import com.studentunion.shared.transfer.job.TransferJobReader;
 import com.studentunion.shared.transfer.job.TransferTask;
 
-/** 后台按文本单元格读取 CSV 和所有 XLSX 工作表，使单个脏值的转换失败只影响该行。 */
+/** 表格导入逐批读取文本单元格。结构化文件由专用处理器通过会话独立提交，二者共用拒绝回执。 */
 @Component
 public final class LargeImportEngine {
     private final TransferRegistry datasets;
@@ -46,7 +46,7 @@ public final class LargeImportEngine {
         this.reader = reader;
     }
 
-    /** 按工作表顺序导入已落盘文件，返回包含拒绝项在内的已处理行数。 */
+    /** 按数据集选择表格批写或文件会话，返回包含拒绝项在内的已处理行数。 */
     public long read(TransferTask task, Path directory, Path scratch) throws IOException {
         Path input = directory.resolve(TransferWorkspace.inputName(task.format()));
         if (!Files.isRegularFile(input, LinkOption.NOFOLLOW_LINKS))

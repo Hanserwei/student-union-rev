@@ -14,7 +14,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
-import com.studentunion.shared.domain.PublicMediaUsage;
+import com.studentunion.shared.media.PublicMediaUsage;
 import com.studentunion.shared.order.OrderItem;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -17,16 +17,16 @@ import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotAlert;
 import com.studentunion.telegrambot.state.BotAlertClaim;
 import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateStore;
+import com.studentunion.telegrambot.state.BotAlertStateRepository;
 
 /** 认领和恢复共用代次检查，慢实例不得用旧样本替换新租约或撤销已经提交的恢复。 */
 @Repository
-class JdbcBotAlertStateStore implements BotAlertStateStore {
+class JdbcBotAlertStateRepository implements BotAlertStateRepository {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final Duration cooldown;
 
-    JdbcBotAlertStateStore(JdbcClient jdbc, Clock clock, TelegramBotProperties properties) {
+    JdbcBotAlertStateRepository(JdbcClient jdbc, Clock clock, TelegramBotProperties properties) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.cooldown = properties.healthAlerts().cooldown();
@@ -53,7 +53,8 @@ class JdbcBotAlertStateStore implements BotAlertStateStore {
                     INSERT INTO telegram_bot_alert_state (alert_key, last_fingerprint, lease_until)
                     VALUES (?, ?, ?) ON CONFLICT (alert_key) DO NOTHING
                     RETURNING alert_key, last_fingerprint, generation, delivered
-                    """).params(alert.key(), alert.fingerprint(), lease).query(JdbcBotAlertStateStore::map).optional();
+                    """).params(alert.key(), alert.fingerprint(), lease).query(JdbcBotAlertStateRepository::map)
+                    .optional();
         }
         BotAlertState observed = previous.orElseThrow();
         return jdbc.sql("""
@@ -73,7 +74,7 @@ class JdbcBotAlertStateStore implements BotAlertStateStore {
                 .param("expected", observed.generation()).param("resolved", observed.resolved())
                 .param("lease", lease).param("now", Timestamp.from(now))
                 .param("cutoff", Timestamp.from(now.minus(cooldown)))
-                .query(JdbcBotAlertStateStore::map).optional();
+                .query(JdbcBotAlertStateRepository::map).optional();
     }
 
     @Override

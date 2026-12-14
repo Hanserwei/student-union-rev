@@ -42,7 +42,7 @@ flowchart LR
 | `auction` | 积分竞拍 | `shared`、`identity`、`incentive` |
 | `telegrambot` | 第十个模块，负责私聊运营、群发言同步、事件通知、健康告警及交互状态 | 单向消费开放模块 `shared` 和八个业务模块根包的公开端口、事件及 `api` 命名接口，其他模块对它零依赖 |
 
-`shared` 是开放模块，供业务模块使用公共原语和基础设施。八个业务模块和 Telegram Bot 集成模块均为封闭模块，禁止反向依赖、循环依赖和引用其他业务模块的内部包。跨模块读取经对方根包的门面或命名接口进行。使用 `@NamedInterface("api")` 或 `@NamedInterface("events")` 时，在调用方白名单中声明所需的 `模块 :: api` 或 `模块 :: events`。`ModularityTests` 校验全部十个模块均被发现，调用 `ApplicationModules.verify()` 并通过 `Documenter` 生成 `target/spring-modulith-docs`。 [Spring Modulith 模块边界](https://docs.spring.io/spring-modulith/reference/fundamentals.html)
+`shared` 是开放模块，供业务模块使用公共原语和基础设施。八个业务模块和 Telegram Bot 集成模块均为封闭模块，禁止反向依赖、循环依赖和引用其他业务模块的内部包。跨模块读取经对方根包的门面或命名接口进行。使用 `@NamedInterface("api")` 或 `@NamedInterface("events")` 时，在调用方白名单中声明所需的 `模块 :: api` 或 `模块 :: events`。`ModularityTests` 校验全部十个模块均被发现，调用 `ApplicationModules.verify()`，用 ArchUnit 分别验证 `shared`、`telegrambot` 内部各子包无环，并通过 `Documenter` 生成 `target/spring-modulith-docs`。 [Spring Modulith 模块边界](https://docs.spring.io/spring-modulith/reference/fundamentals.html)
 
 ## 业务模块分层
 
@@ -92,7 +92,7 @@ flowchart LR
 | 模式 | 入口与处理 |
 | --- | --- |
 | `webhook`（默认） | 部署方注册 HTTPS 入口 `POST /api/v1/integrations/telegram/webhook`，`secret_token` 与 `TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN` 使用同一独立随机值。先校验唯一的 `X-Telegram-Bot-Api-Secret-Token`，再读取 JSON，超过 1 MiB 返回 413，同步分发成功返回 200。[Webhook 协议](https://core.telegram.org/bots/api#setwebhook) |
-| `polling`（Long Polling） | 先从 Telegram 移除 Webhook，每个 Bot 只运行一个轮询实例。虚拟线程顺序处理 `message` 和 `callback_query`。`BotPollingCursorStore` 按非敏感别名保存已成功分发的更新号，同一代内单调推进，重启从上一条加一继续。连续六天未推进后，从最早未确认的更新恢复，以适应 Telegram 空闲一周后可能重新选择更新编号的行为。失败时中断该批，按配置退避和服务端限流等待时间中的较大值重试。[长轮询协议](https://core.telegram.org/bots/api#getupdates) |
+| `polling`（Long Polling） | 先从 Telegram 移除 Webhook，每个 Bot 只运行一个轮询实例。虚拟线程顺序处理 `message` 和 `callback_query`。`BotPollingCursorRepository` 按非敏感别名保存已成功分发的更新号，同一代内单调推进，重启从上一条加一继续。连续六天未推进后，从最早未确认的更新恢复，以适应 Telegram 空闲一周后可能重新选择更新编号的行为。失败时中断该批，按配置退避和服务端限流等待时间中的较大值重试。[长轮询协议](https://core.telegram.org/bots/api#getupdates) |
 
 无状态安全链只豁免 Webhook 的精确 POST 路径，忽略浏览器 Cookie、CSRF 和城市头。其他浏览器请求仍执行原有认证和 CSRF 校验。此入口从前端 OpenAPI 快照中排除。关闭、轮询模式或服务端密钥格式无效时返回 404，密钥头缺少、重复或不匹配时返回 403，认证成功后更新格式错误返回 400。错误遵循 RFC 9457。配置对象的 `toString()` 隐去密钥，代理与监控也应屏蔽入站密钥头和含 Bot Token 的出站路径。
 
@@ -109,13 +109,13 @@ flowchart LR
 | `content` | `ContentOpsPort`、`AnnouncementBroadcastLookup` | `AnnouncementPublishedEvent` |
 | `media` | `MediaOpsPort` | — |
 | `incentive` | `IncentiveOpsPort`、`SpeechIntake`、`SpeechDaySource` | — |
-| `auction` | `AuctionOpsPort` | `AuctionActivatedEvent`、`AuctionSettledEvent` |
+| `auction` | `AuctionOpsPort`、`AuctionBroadcastLookup` | `AuctionActivatedEvent`、`AuctionSettledEvent` |
 
 ### 私聊权限、指令与菜单
 
 `TelegramUpdateDispatcher` 只让发送者本人的私聊和该私聊内的按钮进入管理流程。每次命令、回复和点击均通过 `TelegramOperatorLookup` 重新读取绑定、ACTIVE 状态及站内角色。`BotSecurityContextRunner` 让原用例和审计通过 `CurrentUserResolver` 取得实际站内主体，使用独立请求号，结束后恢复上层安全上下文和日志字段。业务用例仍会独立授权。
 
-审核城市取自已启用站点。ADMIN 可访问全部启用站点，REVIEWER 仅可访问当前分城与启用站点的交集。`ReviewCityAuthorizer` 逐次检查授权，确认时继续校验对象归属和原城市。无授权时不会放宽查询范围。`/start` 与 `/help` 使用同一菜单。无需参数的查询可直接从按钮打开，需要明确目标的按钮提示填写命令。
+审核城市取自已启用站点。ADMIN 可访问全部启用站点，REVIEWER 仅可访问当前分城与启用站点的交集。`ReviewCityAuthorizer` 逐次检查授权，确认时继续校验对象归属和原城市。无授权时不会放宽查询范围。`/start` 打开运营首页。管理员看到审核中心、档案与专区、内容运营、会员与积分、竞拍与日榜、系统运维六个入口，审核员仅有授权范围内的审核工作台及身份、统计入口。`/help` 按角色展示命令速查。按钮可直接打开列表，或按步骤引导填写查询条件、金额和理由。
 
 | 可见角色 | 指令 | 用途 |
 | --- | --- | --- |
@@ -128,31 +128,33 @@ flowchart LR
 | ADMIN | `/auctions [状态]`、`/auction <UUID>` | 场次列表与详情、上架、到期手结、紧急取消并退款 |
 | ADMIN | `/ops` | 事件健康、单条及全部失败重投、媒体任务重试和过期或孤立凭证分批清理 |
 
-八个 `BotCommandHandler` 作为独立 Spring Bean 注册。`commands()` 按小写命令名匹配，`callbackActions()` 和 `conversationSteps()` 区分大小写。同类路由重复或占用分发器保留的 `/cancel` 会阻止启动。活跃输入步骤优先于其他命令，误发斜线命令不能作为理由。待确认卡也是活跃步骤。发送 `/cancel`、`/start` 或使用有效的只读导航退出后，原确认卡失效。已提交的业务操作不会撤销。
+八个 `BotCommandHandler` 作为独立 Spring Bean 注册。`commands()` 按小写命令名匹配，`callbackActions()` 和 `conversationSteps()` 区分大小写。同类路由重复或占用分发器保留的 `/cancel` 会阻止启动。`/start` 与 `/cancel` 优先退出当前对话，前者同时打开首页。有效且属于当前操作者的只读导航也可退出输入。其余命令在输入或待确认期间交给当前步骤处理，误发的斜线命令不能作为理由。退出后原确认卡失效，已提交的操作仍然保留。
+
+卡片在事务提交后绘制和发送。照片可原地换图或只编辑配文，文字切换到照片时会新发。取数、绘图失败或 Telegram 明确返回 400 时可降级为文字。限流期间不补发，上传结果未知时只提示核对，避免重复卡片。普通正文加标签、转义后超过 4096 个码点时，保留原文和键盘并关闭格式解析。
 
 ### 合规边界与交互状态
 
 - 人物档案和报告须在 Web 工作台人工核验内容合法性与发布授权。聊天中没有 `verify`、`approve` 或密码重置入口。审核摘要仅含必要的只读字段，凭证仅展示数量。禁止发送 `PRIVATE_REVIEW_EVIDENCE` 和 `MEMBER_ONLY` 的媒体字节、对象键、预览或下载路径。公开频道不发送管理链接、账号信息或审核摘要。
 - 控制台基址指向应用根，可保留部署子目录。`ConsoleLinkBuilder` 按段编码路径，未配置基址时省略链接。审核详情为 `/review/reports/{id}` 和 `/review/listings/{id}`。管理端使用 `/admin/dashboard`、`/admin/listings/{id}`、`/admin/users/{id}`、`/admin/incentives/accounts/{id}`、`/admin/auctions/{id}`、`/admin/content/announcements/{id}` 和 `/admin/content/entertainments/{id}`。告警分别指向 `/admin/ops/events`、`/admin/ops/media`、`/admin/incentives/rankings` 和 `/admin/auctions`。打开页面仍需有效的站内登录与授权。
-- Flyway V21 建立五张基础状态表，V22 增加更新收据、步骤版本、群消息去重、告警代次和持久投递。`BotCallbackStore` 只将随机 `cb:<token>` 交给按钮，业务参数、`expectedVersion` 和可选的 `idempotencyKey` 保存在服务端。PostgreSQL 按 Telegram 标识、站内 UUID、有效期和未消费状态原子认领，过期、重复、换绑及越权点击均不能执行。`BotConversationStore` 按同一双重身份读写，每位用户最多一个活跃步骤。到期瞬间即失效。[按钮协议](https://core.telegram.org/bots/api#inlinekeyboardbutton)
+- Flyway V21 建立五张基础状态表，V22 增加更新收据、步骤版本、群消息去重、告警代次和持久投递。`BotCallbackRepository` 只将随机 `cb:<token>` 交给按钮，业务参数、`expectedVersion` 和可选的 `idempotencyKey` 保存在服务端。PostgreSQL 按 Telegram 标识、站内 UUID、有效期和未消费状态原子认领，过期、重复、换绑及越权点击均不能执行。`BotConversationRepository` 按同一双重身份读写，每位用户最多一个活跃步骤。到期瞬间即失效。[按钮协议](https://core.telegram.org/bots/api#inlinekeyboardbutton)
 - 档案下架、审核驳回与紧急撤销、账号治理、调账、日榜补结、竞拍变更、运维重投、重试与清理均须先提供按 Unicode 码点计数的 1–500 字非空白理由，再点确认。拒绝疑似凭据、联系方式和链接。禁止管理员自停用、自吊销全部会话和自解绑 Telegram。写入使用首次核对的版本，409 后只能刷新或重新查询，禁止自动改用新版本重放。公开档案引用缺少版本时，须先从 Web 后台核对并提供版本。
-- 调账、账号治理、档案下架、日榜补结、竞拍和运维操作每轮生成独立确认标识。签发与步骤推进同事务提交，点击后在私聊锁内逐一核对标识、动作、业务参数、原版本和幂等键。按钮与对话任一到期即不可执行。旧卡不能清除新步骤，升级前未关联确认步骤的卡片须重新发起。审核决定沿用各自的确认标识与城市复核。
+- 调账、账号治理、档案下架、日榜补结、竞拍和运维操作每轮生成独立确认标识。签发与步骤推进同事务提交，点击后在私聊锁内逐一核对标识、动作、业务参数、原版本和幂等键。按钮与对话任一到期即不可执行。旧卡不能清除新步骤，升级前未关联确认步骤的卡片须重新发起。审核决定沿用各自的确认标识与城市复核。旧版已选中停用预设的驳回卡须重新发起。旧步骤只保存文字，因此与该预设完全同文的旧自填理由也须重新确认。其他自填理由与历史审核结论不变。
 - 核账和调账按完整 UUID 或与登录唯一索引相同的 `lower(username)` 等值条件定位，支持停用账号。昵称、邀请码和外部标识只用于会员浏览。核账在一条 SQL 中读取双账余额及最近五笔积分流水，未开户的会员显示零余额和空流水。
-- 调账使用 `AccountAdjustmentCommand`。以站内操作者、Telegram 标识和原命令消息编号派生固定业务键，签发确认卡时受唯一键约束，点击时原样提交给激励账本。同键同义重试返回原分录。会话全量吊销按当前账号锁执行，日结按 UTC 统计日去重。
+- 调账使用 `AccountAdjustmentCommand`。以站内操作者、Telegram 标识和本次消息编号派生固定业务键。命令模式取 `/adjust` 消息编号，会员卡引导模式取输入金额的消息编号。同一理由步骤重投沿用原键，从同一会员卡再次输入金额会产生新键。签发确认卡时受唯一键约束，点击时原样提交给激励账本。同键同义重试返回原分录。会话全量吊销按当前账号锁执行，日结按 UTC 统计日去重。
 
-私聊在同一 Telegram 用户的 PostgreSQL 事务锁内再次核对站内主体与角色，按 Bot 别名和更新号登记收据。普通写入、回调认领和审计共用事务。重复的营业状态快捷指令可核对原写入版本，首次到达但早于同一私聊同一档案已提交指令的消息也会被拒绝。输入步骤按 `step_id`、双身份和有效期推进，发送失败时只补偿仍匹配的提示步骤。业务冲突结束本次操作，暂时性存储错误允许原更新重试。远程回复在数据库提交并释放锁后发送。审核摘要按授权城市和 UUID 直接查询，报告提交时间来自详情，私聊沿用已提交读隔离级别。会员检索与竞拍列表各用一条 SQL 读取总数和当前页，竞拍出价笔数和去重持仓人数也取自这一快照。
+私聊在同一 Telegram 用户的 PostgreSQL 事务锁内再次核对站内主体与角色，按 Bot 别名和更新号登记收据。普通写入（含单个媒体任务重试）、回调认领、更新收据和审计共用事务。重复的营业状态快捷指令可核对原写入版本，首次到达但早于同一私聊同一档案已提交指令的消息也会被拒绝。输入步骤按 `step_id`、双身份和有效期推进，发送失败时只补偿仍匹配的提示步骤。业务冲突结束本次操作，暂时性存储错误允许原更新重试。远程回复在数据库提交并释放锁后发送。审核摘要按授权城市和 UUID 直接查询，报告提交时间来自详情，私聊沿用已提交读隔离级别。会员检索与竞拍列表各用一条 SQL 读取总数和当前页，竞拍出价笔数和去重持仓人数也取自这一快照。
 
 ### 群发言、通知和巡检
 
-1. **发言同步**只采集白名单群内真人的非空普通文本，不保留正文。按接收时刻归入 UTC 日期，群内编号的认领和计数共用事务。`SpeechIntake` 使用统计日共享锁。同一统计日和来源串行解析绑定，以递增的累计数为版本。换绑后再次同步时，原来源归属的移除和新快照写入同事务完成，延迟提交的低计数不会覆盖本来源已知的高计数。人工导入与不同来源保持严格时间排序。只有已写入或已覆盖的快照推进 `synced_count`。未绑定、较旧和已关闭三类结果分别返回，不能伪造成功进度。
+1. **发言同步**由 `BotSpeechCounterRepository` 维护计数与收据，只采集白名单群内真人的非空普通文本，不保留正文。按接收时刻归入 UTC 日期，群内编号的认领和计数共用事务。`SpeechIntake` 使用统计日共享锁。同一统计日和来源串行解析绑定，以递增的累计数为版本。换绑后再次同步时，原来源归属的移除和新快照写入同事务完成，延迟提交的低计数不会覆盖本来源已知的高计数。人工导入与不同来源保持严格时间排序。只有已写入或已覆盖的快照推进 `synced_count`。未绑定、较旧和已关闭三类结果分别返回，不能伪造成功进度。
 2. **日结收尾**由激励模块在日期排他锁内调用公开的 `SpeechDaySource`。自动日结、人工补结均以结算时的有效绑定为准。每页复核 500 个来源，包括已确认且没有增量的来源。身份模块在事务中锁定匹配的绑定行。失效的来源归属在批写前移除，原会员另绑后不保留旧来源的成绩。人工采样的 `counter_source` 为空，按会员归属保留，较新或同一时刻的人工读数不会被 Bot 覆盖。同步、归档、发奖和关账一起提交或回滚。重启后从尚未归档的日期发现漏结日，已关闭的日期只归档。即使关闭采集开关，已持久化的未结发言仍参与收尾。V26 清理未结日的失效归属并约束同日来源唯一，历史已关账的重复行标记为 `legacy_counter_duplicate` 后豁免新索引，原始计数、冻结名次和积分分录均保留。
-3. **事件通知**由聚合登记，仓储通过 `@DomainEvents` 在保存事务发布。`@ApplicationModuleListener` 提交后在独立事务内按事件类型和标识去重，并为每个接收人写入一条任务。报告和档案提醒只私聊仍具同城权限的审核员或管理员。交割摘要仅发管理员。公开频道可播报公告、竞拍上架及不含中标人的交割结果。公告每次发布生成新的 `publication_id`，到期或重试时重新核对生效时间、站点、发布状态和原批次。撤稿、改期、回到草稿都会使旧批次失效，调整置顶顺序不影响预约。
-4. **健康巡检**复核活跃管理员后汇总事件失败或停滞、媒体任务失败、历史日榜积压和到期竞拍五项计数。领取 45 秒租约，逐个目标发送前续租。首次成功才开始完整冷却，空名单和失败至少等待 30 秒再补投，跳过本轮已成功的管理员。先读取包含已恢复状态的代次，再采样。首次认领只允许插入。随后认领与恢复均核对采样前的代次，成功时更换代次。竞争落败的实例放弃旧样本，下一轮重新采样。任一统计失败均保留原故障。
+3. **事件通知**由聚合登记，仓储通过 `@DomainEvents` 在保存事务发布。`@ApplicationModuleListener` 提交后在独立事务内按事件类型和标识去重，并为每个接收人写入一条任务。报告和档案提醒只私聊仍具同城权限的审核员或管理员。投稿事件不含署名选择与游客标志，交割事件仅按成交积分判定是否成交，不携带中标账号。旧事件多出的字段在重投时忽略，仍按原事件标识去重。交割摘要仅发管理员。公开频道可播报公告、竞拍上架及不含中标人的交割结果。V27 在上架任务中记录场次标识。发送前由竞拍模块核验状态仍为 ACTIVE 且未到实际截止点，允许提前预告和延时场次。已取消、交割、缺失、到期或升级前没有场次标识的上架卡片均跳过。公告每次发布生成新的 `publication_id`，到期或重试时重新核对生效时间、站点、发布状态和原批次。撤稿、改期、回到草稿都会使旧批次失效，调整置顶顺序不影响预约。
+4. **健康巡检**通过 `BotAlertStateRepository` 管理告警租约和代次。复核活跃管理员后汇总事件失败或停滞、媒体任务失败、历史日榜积压和到期竞拍五项计数。领取 45 秒租约，逐个目标发送前续租。首次成功才开始完整冷却，空名单和失败至少等待 30 秒再补投，跳过本轮已成功的管理员。先读取包含已恢复状态的代次，再采样。首次认领只允许插入。随后认领与恢复均核对采样前的代次，成功时更换代次。竞争落败的实例放弃旧样本，下一轮重新采样。任一统计失败均保留原故障。
 
 ### 投递状态与清理
 
 - 发送、巡检与小时同步使用固定频率触发，各自限制单实例同时只有一轮运行。默认虚拟线程调度器将这些任务与固定延迟的竞拍、媒体及数据传输扫描隔离。普通请求连接超时 5 秒、读取超时 8 秒，长轮询读取超时为等待时长加 10 秒。429 只保留错误码和 `retry_after`，当前客户端共享等待截止时刻。
-- `telegram_bot_delivery` 每轮最多领取 50 个到期的 `READY` 任务，使用 `SKIP LOCKED`，网络发送前释放数据库连接。成功为 `SENT`，收件人或发布状态不再适用为 `SKIPPED`。明确的限流和服务端错误按退避重试，最多尝试八次。无法确定对端是否已接收、重试耗尽或 `SENDING` 持续超过五分钟时标为 `REVIEW`。外部服务没有原子交付回执，处理这类记录前应先核对频道或接收情况。
+- `telegram_bot_delivery` 每轮最多领取 50 个到期的 `READY` 任务，使用 `SKIP LOCKED`，网络发送前释放数据库连接。客户端冷却时暂停领取。如果领取后才进入冷却，任务按剩余等待时间顺延并退还本次预占次数。每轮独立的 `claim_id` 阻止旧线程写回结果。成功为 `SENT`，收件人或发布状态不再适用为 `SKIPPED`。实际请求收到 429 或 5xx 时按指数退避和服务端等待时间的较大值重试，最多尝试八次。无法确定对端是否已接收、重试耗尽或 `SENDING` 持续超过五分钟时标为 `REVIEW`。外部服务没有原子交付回执，处理这类记录前应先核对频道或接收情况。
 - 运维重投和媒体销毁存在独立提交点，`telegram_bot_update_receipt` 在启动前登记 `RUNNING`。完成后改为 `DONE`，异常时改为 `REVIEW`。进程中断留下的 `RUNNING` 需按 `trace_id` 和已受理的重投批次数对账，再决定剩余工作。其他业务拒绝记录为 `REJECTED`。
 - 每 30 秒按表分批清理，每批最多 1,000 行。回调和会话到期即可清除，已完成或拒绝的更新及群消息去重记录保留八天，成功和跳过的通知保留七天，已归档计数保留三十天。长期保留调账及事件去重键，不包含原卡片内容。待核对记录不自动清除。历史已关闭榜单不重算，升级前的未发预约无法从旧进程内存恢复。
 
@@ -165,6 +167,7 @@ flowchart LR
 | `enabled`、`mode` | `false`、`webhook` | `TELEGRAM_BOT_ENABLED`、`TELEGRAM_BOT_MODE` |
 | `bot-token`、`webhook.secret-token` | 空 | `TELEGRAM_BOT_TOKEN`、`TELEGRAM_BOT_WEBHOOK_SECRET_TOKEN`。入站密钥为 1–256 个英文字母、数字、下划线或连字符 |
 | `api-base-url`、`console-base-url` | `https://api.telegram.org`、空 | `TELEGRAM_BOT_API_BASE_URL`、`TELEGRAM_BOT_CONSOLE_BASE_URL`。只接受无凭据、查询和片段的 HTTPS 地址 |
+| `banner.enabled`、`banner.font-path` | `true`、空 | `TELEGRAM_BOT_BANNER_ENABLED` 控制私聊头图。关闭时用文字卡保留键盘。`TELEGRAM_BOT_BANNER_FONT_PATH` 指向支持中文的 TTF 或 OTF，省略时探测系统字体 |
 | `polling.bot-key` | `default` | `TELEGRAM_BOT_POLLING_BOT_KEY`。游标、群消息、更新收据和发送队列使用同一别名。重启及切换接收模式时沿用，切换 Bot 时更换 |
 | `polling.timeout`、`polling.limit`、`polling.retry-delay` | `30s`、100、`5s` | 正整秒等待，每批 1–100 条，退避时长须为正 |
 | `interaction.callback-ttl`、`interaction.conversation-ttl` | `15m`、`10m` | 按钮自签发起计时，对话每次保存续期 |
@@ -210,7 +213,7 @@ app:
 - 服务端仅保存会话、Telegram 注册回流令牌和凭证认领令牌的 SHA-256 摘要。普通登录失败使用统一的 401 响应。Telegram Login Widget 验证原始字段的 HMAC 和授权时效，再通过唯一约束防重放。注册、绑定及邀请生效共享事务。签名字段与算法见 [Telegram Login Widget](https://core.telegram.org/widgets/login-legacy)。
 - 注册 POST 通过 CSRF 后，由 MVC 拦截器按 Servlet 可信来源地址获取进程内配额。到期窗口按首次创建顺序清理，达到地址容量时保留已有计数。取得配额后再解析请求、访问 Turnstile 和开启账号事务。生产默认开启挑战，全球及中国区的前后端入口由同一注册配置决定。代理示例、限流参数及纯内网选项见 [注册部署说明](../README.md#注册保护与代理)。
 - 上传审核凭证会登记私有资产、待处理任务及访问审计。存储键由服务端生成。报告提交与凭证归属绑定共享数据库事务，绑定须核对访问级别、城市、上传者及一次性认领令牌。审核元数据读取还须匹配报告归属和审核授权，拒绝访问的审计记录独立提交。
-- 报告聚合的初始状态为待审。年龄段 `ageBracket` 沿用选填单行描述的校验规则，最多 80 个 Unicode 码点，空白按未填写处理。表单字典 `ageBrackets` 仅提供回填建议。审核通过前须确认内容合法且已获发布授权，并单独记录凭证核验结果。公开列表与详情要求报告和档案同时公开且合规。匿名及游客的公开投影剥离作者字段，实名展示仅使用公开昵称与头像，驳回原因限作者本人及授权审核用例。
+- 报告聚合的初始状态为待审。年龄段 `ageBracket` 沿用选填单行描述的校验规则，最多 80 个 Unicode 码点，空白按未填写处理。单行描述拒绝嵌入的控制字符及 U+2028、U+2029 分隔符。表单字典 `ageBrackets` 仅提供回填建议。审核通过前须确认内容合法且已获发布授权，并单独记录凭证核验结果。公开列表与详情要求报告和档案同时公开且合规。匿名及游客的公开投影剥离作者字段，实名展示仅使用公开昵称与头像，驳回原因限作者本人及授权审核用例。
 - 报告审核和私有凭证读取共用服务端城市授权。管理员通过账号分城接口授予或撤回审核范围。管理员可跨城处理，读取具体对象时仍按城市及报告标识收窄范围。
 - 邀请首次生效及报告首次通过分别发布 `ReferralQualifiedEvent` 和 `ReportApprovedEvent`。Spring Modulith 在生产者事务内登记投递记录，提交后交由 `incentive` 的异步监听器发奖。身份与审核的持久化测试使用实际订阅者验证发布与业务写入的事务边界。
 
@@ -636,6 +639,8 @@ telegramUserId,statDate,messageCount,sampledAt
 | `retention`、`cleanup-interval` | 24h、15m | 完成后附件可下载的时长及文件清扫周期。到期立即停止下载，数据库保留任务历史 |
 | `max-upload-size` | 512MB | 单个导入文件上限。部署可通过 `APP_TRANSFER_MAX_UPLOAD_SIZE` 设置，并协调 `APP_MULTIPART_MAX_FILE_SIZE`、`APP_MULTIPART_MAX_REQUEST_SIZE` 及入口代理的请求体上限 |
 
+默认导入并发为 1，另有 32 个等待名额。每份按 512 MiB 计，33 份原件可占 16.5 GiB。还需为接收中的文件、已完成任务的保留期、临时文件、导出及错误回执留出空间。接收前检查服务账号在工作卷上的可用字节，不足以写入本次原件时返回 503，不登记任务。该检查不预留磁盘，部署方仍须监测实际余量和并发写入。
+
 一个数据库的所有服务实例须访问同一持久工作目录，文件系统须支持进程间文件锁。取得工作卷锁的调度器恢复等待队列，将中断的运行任务标记为失败并保留已提交计数。下载只根据受控任务标识及格式打开固定文件，拒绝符号链接，返回 `Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。
 
 #### 车库资料包导入
@@ -664,11 +669,11 @@ telegramUserId,statDate,messageCount,sampledAt
 布尔查询参数仅接受 `true` 或 `false`。预检结束后以 `processedRows - failedRows` 得到可导入行数，`SUCCEEDED` 仍可能有拒绝项。若任务被取消，先前已提交的字典和档案保留。正式提交会重新检查冲突与有效期，预检不会锁定编号或延期暂存。
 
 - `region.DistrictImportPort` 在地区模块内按 `(cityCode, code)` 补缺，不恢复停用区。标签组和标签在车库按全站 `code` 补缺。既有字典名称和排序不变。`tagCodes` 和 `tagNames` 按编码与组内名称合并去重，未知或歧义项列入回执。
-- `duplicatePolicy` 仅支持 `SKIP_AND_REPORT`。同城展示编号和历史别名交叉检查，批内冲突、已有草稿或已发布编号均拒绝整行。报价与联系方式按各自数组顺序编号，报价默认 CNY、1 次，最低价只计人民币。空白联系链接按未提供处理，服务端派生可用性并校验 HTTPS。
+- `duplicatePolicy` 仅支持 `SKIP_AND_REPORT`。同城展示编号和历史别名交叉检查，批内冲突、已有草稿或已发布编号均拒绝整行。报价与联系方式按各自数组顺序编号，仅当省略 `currency` 或 `serviceCount` 时分别默认 CNY 和 1 次，显式 `null` 拒绝该行。最低价只计人民币。空白联系链接按未提供处理，服务端派生可用性并校验 HTTPS。
 - `Listing.draft` 固定产生 `DRAFT + PENDING`，核验人、核验时间、发布时间为空，首次保存版本为 0。年龄按 V23 可省略或为非负整数。公开展示的徽标和日期不代替内部审核。批量保存不登记 `ListingPendingReviewEvent`，不逐项写档案或实拍审计。传输中心记录提交、取消以及 `DATA_IMPORT_COMPLETED` 汇总。后台用 `TransferTask.createdBy` 在 Java 25 的 `ScopedValue` 范围内设置 JDBC 审计人，退出即恢复，不授予线程登录权限。
-- 先校验完整清单结构，字典独立提交，档案逐行使用短事务。每条档案、全部从属记录、暂存认领和进度同时提交。业务拒绝、数据库约束冲突或取消导致回滚时，只补偿删除该事务新写的公开对象和会员文件。已有外链和预上传原件不参与删除。公开文件经 `shared.media.PublicMediaWriter` 交给 `media` 实现和既有 `PublicObjectStorage`，没有新增模块依赖。
+- 先校验完整清单结构，字典独立提交，档案逐行使用短事务。正式导入在文件处理完成后、保存档案前通过 `DistrictImportPort` 再次检查同城和两级启用状态，并持共享行锁至本行提交。中途停用仅拒绝受影响的后续行，预检使用的模拟行政区标识不参与数据库锁定。每条档案、全部从属记录、暂存认领和进度同时提交。业务拒绝、数据库约束冲突或取消导致回滚时，只补偿删除该事务新写的公开对象和会员文件。已有外链和预上传原件不参与删除。公开文件经 `shared.media.PublicMediaWriter` 交给 `media` 实现和既有 `PublicObjectStorage`，没有新增模块依赖。
 
-**媒体安全边界。** 只接受标准 UTF-8 单卷 ZIP、存储或 Deflate 压缩，最多 10,001 个条目（含目录和清单），中央目录最多 8 MiB，解压总量最多 1 GiB。限制实际读取长度并核对 CRC，拒绝绝对路径、点段、反斜杠、重复名称、符号链接及本地文件头和中央目录名称不一致的条目。只读流不按归档路径解压落盘。清单单条档案最多 2 MiB、10 万个 JSON 令牌，字典块最多 8 MiB、30 万个令牌。
+**媒体安全边界。** 只接受标准 UTF-8 单卷 ZIP、存储或 Deflate 压缩，最多 10,001 个条目（含目录和清单），中央目录最多 8 MiB，解压总量最多 1 GiB。限制实际读取长度并核对 CRC，拒绝绝对路径、点段、反斜杠、重复名称、符号链接及本地文件头和中央目录名称不一致的条目。只读流不按归档路径解压落盘。重复引用的累计展开量另限 1 GiB。基础资料无效时，预检仅补充媒体错误，不扣展开额度。通过签名及大小校验后，在打开或模拟打开原件前比较剩余额度。超出时本次不扣减，已经读取的字节即使事务回滚也不返还。清单单条档案最多 2 MiB、10 万个 JSON 令牌，字典块最多 8 MiB、30 万个令牌。
 
 三种来源必须三选一。公开链接填写 `publicUrl` 及 `declaredType`，只校验 `PublicMediaUrl`，服务器不抓取外链。ZIP 的 `bundlePath` 和暂存的 `stagedMemberMediaId` 按实测类型处理，若另填 `declaredType` 则必须一致。`MediaUploadInspector` 检查图片不超过 10 MiB、视频不超过 50 MiB，允许 `.img` 等非标准后缀。暂存实拍须解析为 `MEMBER_ONLY`，推荐显式指定该级别。`url` 和 `thumbnail_url` 均为空，原件只保存在 `MemberMediaStorage`。公开媒体写入后可由公开源站访问，上传前须确认具备公开授权。
 
@@ -677,7 +682,7 @@ telegramUserId,statDate,messageCount,sampledAt
 1. CLI 先提交仅含字典的清单，将 `listings` 设为 `[]`，传 `autoCreateDictionaries=true`。检查任务终态和错误数。此步骤允许重复执行。
 2. 以文件为断点记录本地源标识、摘要、公开回执或私有暂存标识和截止时间。中断后重用仍有效的回执，未完成的单个文件从头重传。每份会员实拍的暂存标识仅限原管理员认领一次，不能跨档案复用。
 3. 生成轻量 JSON。每条 `media` 使用例如 `{"declaredType":"IMAGE","publicUrl":"https://example.org/cover.jpg"}` 或 `{"accessLevel":"MEMBER_ONLY","stagedMemberMediaId":"<上传回执 UUID>"}`。先以 `dryRun=true` 上传，再提交修正后的正式清单。下载错误回执后只重试未成功的行。
-4. V25 建立 `catalog_staged_member_media`，有效期 `app.catalog.staging-retention` 默认 7 天。正式认领与清理通过行锁互斥，认领沿用原文件 UUID，删除暂存记录。过期清理按 `app.catalog.staging-cleanup-interval`（默认 5 分钟）每轮至多 100 件，使用 `FOR UPDATE SKIP LOCKED`，删除失败保留记录供重试。
+4. V25 建立 `catalog_staged_member_media`，有效期 `app.catalog.staging-retention` 默认 7 天。正式认领与清理通过行锁互斥，认领沿用原文件 UUID，删除暂存记录。过期清理按 `app.catalog.staging-cleanup-interval`（默认 5 分钟）每轮至多 100 件，使用 `FOR UPDATE SKIP LOCKED`，V28 对删除失败的记录累计失败次数，首次等待 5 分钟，随后按倍数递增，最长 6 小时。按下次可清理时间和标识领取，后续到期件可以继续清理。清理重试不延长认领期限。
 
 ### 工作台统计与索引
 

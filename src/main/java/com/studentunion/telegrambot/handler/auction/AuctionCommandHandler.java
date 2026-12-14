@@ -30,7 +30,7 @@ import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 /** 竞拍应急入口。每轮都使用分发器刚核验的管理员身份，只有二次确认按钮可以提交场次变更。 */
 @Component
@@ -41,10 +41,10 @@ final class AuctionCommandHandler implements BotCommandHandler {
 
     private final AuctionOpsPort auctions;
     private final AuctionCards cards;
-    private final BotConversationStore conversations;
+    private final BotConversationRepository conversations;
     private final BotCardPresenter presenter;
 
-    AuctionCommandHandler(AuctionOpsPort auctions, AuctionCards cards, BotConversationStore conversations,
+    AuctionCommandHandler(AuctionOpsPort auctions, AuctionCards cards, BotConversationRepository conversations,
             BotCardPresenter presenter) {
         this.auctions = auctions;
         this.cards = cards;

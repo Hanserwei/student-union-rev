@@ -17,7 +17,7 @@ import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
-import com.studentunion.telegrambot.state.BotPollingCursorStore;
+import com.studentunion.telegrambot.state.BotPollingCursorRepository;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +35,7 @@ class TelegramPollingRunnerTests {
             "app.telegram-bot.mode", "polling", "app.telegram-bot.bot-token", "test"));
     private final TelegramApiClient api = mock();
     private final TelegramUpdateDispatcher dispatcher = mock();
-    private final BotPollingCursorStore cursors = mock();
+    private final BotPollingCursorRepository cursors = mock();
     private final TelegramPollingRunner runner = new TelegramPollingRunner(config, api, dispatcher, cursors);
 
     @ParameterizedTest
@@ -47,7 +47,7 @@ class TelegramPollingRunnerTests {
                 .withBean(TelegramBotProperties.class, () -> config)
                 .withBean(TelegramApiClient.class, () -> api)
                 .withBean(TelegramUpdateDispatcher.class, () -> dispatcher)
-                .withBean(BotPollingCursorStore.class, () -> cursors)
+                .withBean(BotPollingCursorRepository.class, () -> cursors)
                 .run(context -> assertThat(context.getBeansOfType(TelegramPollingRunner.class)).hasSize(expected));
     }
 

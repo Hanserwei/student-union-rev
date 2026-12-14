@@ -40,7 +40,7 @@ import com.studentunion.telegrambot.security.BotSecurityContextRunner;
 import com.studentunion.telegrambot.state.BotAlert;
 import com.studentunion.telegrambot.state.BotAlertClaim;
 import com.studentunion.telegrambot.state.BotAlertState;
-import com.studentunion.telegrambot.state.BotAlertStateStore;
+import com.studentunion.telegrambot.state.BotAlertStateRepository;
 
 import static com.studentunion.telegrambot.testsupport.BotTestOperators.operator;
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
@@ -66,7 +66,7 @@ class OpsHealthAlertSchedulerTests {
     private static final BotAlertState STATE = new BotAlertState(ACTIVE, CLAIM.generation(), false);
     private final TelegramOperatorLookup operators = mock();
     private final BotSecurityContextRunner security = new BotSecurityContextRunner();
-    private final BotAlertStateStore alerts = mock();
+    private final BotAlertStateRepository alerts = mock();
     private final TelegramApiClient api = mock();
     private final ModulithEventOpsService events = mock();
     private final MediaOpsPort media = mock();
@@ -104,7 +104,7 @@ class OpsHealthAlertSchedulerTests {
                         "app.telegram-bot.health-alerts.enabled=" + health)
                 .withBean(TelegramOperatorLookup.class, () -> operators)
                 .withBean(BotSecurityContextRunner.class, () -> security)
-                .withBean(BotAlertStateStore.class, () -> alerts)
+                .withBean(BotAlertStateRepository.class, () -> alerts)
                 .withBean(BotNotificationSender.class, () -> sender)
                 .withBean(OpsHealthReader.class, () -> reader)
                 .run(context -> assertThat(context.getBeansOfType(OpsHealthAlertScheduler.class)).hasSize(expected));

@@ -27,7 +27,7 @@ import com.studentunion.telegrambot.handler.BotConversationContext;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 会员治理和调账共用的私聊交互。敏感参数仅交给服务端存储，写按钮只携带一次性令牌。 */
@@ -38,10 +38,10 @@ public final class MemberAdminChat {
     private static final String PROMPT = "请回复 1–500 字操作理由，勿含凭据或联系方式。发送 /cancel 可取消。";
 
     private final BotCardPresenter presenter;
-    private final BotConversationStore conversations;
+    private final BotConversationRepository conversations;
 
     /** 使用分发器绑定的操作员签发按钮并保存待输入步骤。 */
-    public MemberAdminChat(BotCardPresenter presenter, BotConversationStore conversations) {
+    public MemberAdminChat(BotCardPresenter presenter, BotConversationRepository conversations) {
         this.presenter = presenter;
         this.conversations = conversations;
     }

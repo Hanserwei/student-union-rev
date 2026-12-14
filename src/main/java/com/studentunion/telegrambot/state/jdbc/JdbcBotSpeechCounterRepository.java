@@ -17,18 +17,19 @@ import org.springframework.transaction.annotation.Transactional;
 import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 /** 计数与确认均在行上原子更新，避免异步同步窗口中的读改写丢失。 */
 @Repository
-class JdbcBotSpeechCounterStore implements BotSpeechCounterStore {
+class JdbcBotSpeechCounterRepository implements BotSpeechCounterRepository {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final SpeechIntake intake;
     private final String botKey;
 
-    JdbcBotSpeechCounterStore(JdbcClient jdbc, Clock clock, SpeechIntake intake, TelegramBotProperties properties) {
+    JdbcBotSpeechCounterRepository(JdbcClient jdbc, Clock clock, SpeechIntake intake,
+            TelegramBotProperties properties) {
         this.jdbc = jdbc;
         this.clock = clock;
         this.intake = intake;

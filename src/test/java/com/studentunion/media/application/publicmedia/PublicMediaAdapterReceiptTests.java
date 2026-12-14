@@ -24,8 +24,8 @@ import com.studentunion.media.StoredPublicObject;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PublicMediaUrl;
-import com.studentunion.shared.domain.PublicMediaUsage;
 import com.studentunion.shared.error.ServiceUnavailableException;
+import com.studentunion.shared.media.PublicMediaUsage;
 import com.studentunion.shared.media.UploadMediaType;
 
 import static org.assertj.core.api.Assertions.assertThat;

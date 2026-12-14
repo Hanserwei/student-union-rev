@@ -26,9 +26,8 @@ import static org.mockito.Mockito.when;
 @DisplayName("Telegram 公开频道播报与交割私聊")
 class BroadcastNotifierTests extends NotifierFixture {
     private static final UUID AUCTION = UUID.randomUUID();
-    private static final UUID WINNER = UUID.randomUUID();
     private static final AuctionSettledEvent SETTLED = new AuctionSettledEvent(
-            UUID.randomUUID(), AUCTION, "春季场", WINNER, 630, NOW);
+            UUID.randomUUID(), AUCTION, "春季场", 630, NOW);
 
     @Test
     @DisplayName("关闭 Bot 时不播报或安排预约任务，也不查询交割收件人")
@@ -101,10 +100,10 @@ class BroadcastNotifierTests extends NotifierFixture {
         notifier.onAuctionSettled(SETTLED);
 
         TelegramText broadcast = deliveredTo(CHANNEL);
-        assertThat(broadcast.text()).contains("春季场", "630").doesNotContain(WINNER.toString(), AUCTION.toString());
+        assertThat(broadcast.text()).isEqualTo("竞拍已结束 · 春季场\n成交 630 积分");
         assertThat(broadcast.replyMarkup()).isNull();
         TelegramText summary = deliveredTo(ADMIN);
-        assertThat(summary.text()).contains("交割完成", "630", NOW.toString()).doesNotContain(WINNER.toString());
+        assertThat(summary.text()).isEqualTo("竞拍交割完成 · 春季场\n成交 630 积分\n交割时间 " + NOW);
         assertButton(summary, "/admin/auctions/" + AUCTION);
         verify(operators).activeAdminTelegramUserIds();
         verifyNoMoreInteractions(operators, api);
@@ -119,7 +118,7 @@ class BroadcastNotifierTests extends NotifierFixture {
         when(operators.activeAdminTelegramUserIds()).thenReturn(List.of(ADMIN));
 
         notifier(noConsole, null).onAuctionSettled(
-                new AuctionSettledEvent(UUID.randomUUID(), AUCTION, "春季场", null, 0, NOW));
+                new AuctionSettledEvent(UUID.randomUUID(), AUCTION, "春季场", 0, NOW));
 
         TelegramText summary = deliveredTo(ADMIN);
         assertThat(summary.text()).contains("无人出价").doesNotContain("null");

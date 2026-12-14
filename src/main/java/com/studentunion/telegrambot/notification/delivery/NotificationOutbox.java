@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.studentunion.auction.AuctionActivatedEvent;
 import com.studentunion.catalog.ListingPendingReviewEvent;
 import com.studentunion.content.AnnouncementPublishedEvent;
 import com.studentunion.report.ReportSubmittedEvent;
@@ -52,13 +53,14 @@ public class NotificationOutbox {
             default -> null;
         };
         AnnouncementPublishedEvent announcement = event instanceof AnnouncementPublishedEvent item ? item : null;
+        UUID auctionId = event instanceof AuctionActivatedEvent activation ? activation.auctionId() : null;
         jdbc.sql("""
                 INSERT INTO telegram_bot_delivery (id, bot_key, event_type, event_id, chat_id, review_city,
-                    announcement_id, card, due_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?) ON CONFLICT DO NOTHING
+                    announcement_id, auction_id, card, due_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?) ON CONFLICT DO NOTHING
                 """).params(UUID.randomUUID(), botKey, event.getClass().getName(), event.eventId(), chatId,
                 city == null ? null : city.value(), announcement == null ? null : announcement.announcementId(),
-                json.writeValueAsString(card),
+                auctionId, json.writeValueAsString(card),
                 Timestamp.from(announcement == null ? clock.instant() : announcement.publishedAt()))
                 .update();
     }
@@ -66,15 +68,18 @@ public class NotificationOutbox {
     /** 单条语句认领并释放行锁，后续 HTTP 等待不持有连接。 */
     Optional<PendingDelivery> claim() {
         return jdbc.sql("""
-                UPDATE telegram_bot_delivery SET status = 'SENDING', attempts = attempts + 1, updated_at = now()
+                UPDATE telegram_bot_delivery
+                SET status = 'SENDING', claim_id = gen_random_uuid(), attempts = attempts + 1, updated_at = now()
                 WHERE id = (SELECT id FROM telegram_bot_delivery WHERE bot_key = ? AND status = 'READY'
                     AND due_at <= ? ORDER BY due_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-                RETURNING id, event_id, chat_id, review_city, announcement_id, card, attempts
+                RETURNING id, claim_id, event_type, event_id, chat_id, review_city, announcement_id,
+                    auction_id, card, attempts
                 """).params(botKey, Timestamp.from(clock.instant())).query((rs, _) -> {
             String city = rs.getString("review_city");
-            return new PendingDelivery(rs.getObject("id", UUID.class), rs.getObject("event_id", UUID.class),
+            return new PendingDelivery(rs.getObject("id", UUID.class), rs.getObject("claim_id", UUID.class),
+                    rs.getString("event_type"), rs.getObject("event_id", UUID.class),
                     rs.getLong("chat_id"), city == null ? null : new CityCode(city),
-                    rs.getObject("announcement_id", UUID.class),
+                    rs.getObject("announcement_id", UUID.class), rs.getObject("auction_id", UUID.class),
                     json.readValue(rs.getString("card"), TelegramText.class),
                     rs.getInt("attempts"));
         }).optional();
@@ -82,9 +87,19 @@ public class NotificationOutbox {
 
     /** 只允许仍在发送的本次认领改变状态，拒绝旧工作线程覆盖人工核对结论。 */
     void finish(PendingDelivery item, String status, Duration delay) {
+        complete(item, status, delay, "SKIPPED".equals(status) ? item.attempts() - 1 : item.attempts());
+    }
+
+    /** 本地限流或资格查询故障未发出请求，只推迟到期时间并退还本次预占。 */
+    void defer(PendingDelivery item, Duration delay) {
+        complete(item, "READY", delay, item.attempts() - 1);
+    }
+
+    private void complete(PendingDelivery item, String status, Duration delay, int attempts) {
         jdbc.sql("""
-                UPDATE telegram_bot_delivery SET status = ?, due_at = ?, updated_at = now()
-                WHERE id = ? AND attempts = ? AND status = 'SENDING'
-                """).params(status, Timestamp.from(clock.instant().plus(delay)), item.id(), item.attempts()).update();
+                UPDATE telegram_bot_delivery SET status = ?, due_at = ?, attempts = ?, updated_at = now()
+                WHERE id = ? AND claim_id = ? AND status = 'SENDING'
+                """).params(status, Timestamp.from(clock.instant().plus(delay)), attempts, item.id(), item.claimId())
+                .update();
     }
 }

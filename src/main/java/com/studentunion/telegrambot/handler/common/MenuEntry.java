@@ -34,7 +34,7 @@ enum MenuEntry {
         this.arguments = arguments;
     }
 
-    /** 发出旧菜单后权限可能发生变化，点击时按同一份白名单重新判断。 */
+    /** 只控制命令速查中显示的条目，执行权限由分发器和各业务用例独立核验。 */
     boolean visibleTo(CurrentUser actor) {
         return switch (this) {
             case REVIEW, REPORT, LISTING_REVIEW -> actor.hasAnyRole(ActorRole.REVIEWER, ActorRole.ADMIN);

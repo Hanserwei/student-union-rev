@@ -20,9 +20,9 @@ import com.studentunion.media.StoredPublicObject;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PublicMediaUrl;
-import com.studentunion.shared.domain.PublicMediaUsage;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.shared.error.ServiceUnavailableException;
+import com.studentunion.shared.media.PublicMediaUsage;
 import com.studentunion.shared.media.UploadMediaType;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,7 +52,8 @@ class PublicMediaUploadCompensationTests {
         });
         doThrow(new IllegalStateException("审计提交失败")).when(audit).record(any(), any(), any(), any());
 
-        assertThatThrownBy(() -> service().upload(IMAGE, IMAGE, UploadMediaType.IMAGE, PublicMediaUsage.LISTING_PUBLIC, ADMIN))
+        assertThatThrownBy(
+                () -> service().upload(IMAGE, IMAGE, UploadMediaType.IMAGE, PublicMediaUsage.LISTING_PUBLIC, ADMIN))
                 .isInstanceOf(IllegalStateException.class);
 
         verify(storage).delete(created.getFirst());
@@ -64,7 +65,8 @@ class PublicMediaUploadCompensationTests {
     void preservesExistingObjectOnCollision() {
         when(storage.put(any())).thenThrow(new ConflictException("对象键冲突"));
 
-        assertThatThrownBy(() -> service().upload(IMAGE, null, UploadMediaType.IMAGE, PublicMediaUsage.LISTING_PUBLIC, ADMIN))
+        assertThatThrownBy(
+                () -> service().upload(IMAGE, null, UploadMediaType.IMAGE, PublicMediaUsage.LISTING_PUBLIC, ADMIN))
                 .isInstanceOf(ConflictException.class);
 
         verify(storage, never()).delete(any());
@@ -75,9 +77,11 @@ class PublicMediaUploadCompensationTests {
     @DisplayName("存储回执指向其他对象时只补偿本次分配的键并拒绝交付地址")
     void rejectsReceiptForAnotherKey() {
         String unrelated = "content-cover/2026/12/" + UUID.randomUUID() + ".png";
-        when(storage.put(any())).thenReturn(new StoredPublicObject(unrelated, PublicMediaUrl.LOCAL_PATH_PREFIX + unrelated));
+        when(storage.put(any()))
+                .thenReturn(new StoredPublicObject(unrelated, PublicMediaUrl.LOCAL_PATH_PREFIX + unrelated));
 
-        assertThatThrownBy(() -> service().upload(IMAGE, null, UploadMediaType.IMAGE, PublicMediaUsage.LISTING_PUBLIC, ADMIN))
+        assertThatThrownBy(
+                () -> service().upload(IMAGE, null, UploadMediaType.IMAGE, PublicMediaUsage.LISTING_PUBLIC, ADMIN))
                 .isInstanceOf(ServiceUnavailableException.class);
 
         ArgumentCaptor<PublicObjectUpload> command = ArgumentCaptor.forClass(PublicObjectUpload.class);

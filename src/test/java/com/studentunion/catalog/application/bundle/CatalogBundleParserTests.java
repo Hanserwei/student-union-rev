@@ -70,6 +70,19 @@ class CatalogBundleParserTests {
         }
     }
 
+    @Test
+    @DisplayName("显式空值不能使用清单媒体策略的默认值，即使提交时指定了覆盖策略")
+    void rejectsNullMediaPolicy() throws IOException {
+        Path file = Files.writeString(folder.resolve("bundle.json"), """
+                {"schemaVersion":1,"cityCode":"cd","options":{"mediaPolicy":null},"listings":[]}
+                """);
+
+        try (BundleSource source = BundleSource.open(file, false)) {
+            assertThatThrownBy(() -> CatalogBundleParser.manifest(source, Map.of("mediaPolicy", "ALL_PUBLIC")))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("mediaPolicy");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"../target", "/assets/x", "assets/../x", "assets/C:/x", "assets//x", "assets/bad.link",
             "assets/a\\b"})

@@ -4,8 +4,10 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.security.WithActor;
 
 import static com.studentunion.catalog.application.bundle.BundleSamples.JPEG;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +30,7 @@ class CatalogBundleAccessPersistenceTests extends BundleHttpFixture {
     }
 
     @Test
-    @WithMockUser(roles = "REVIEWER")
+    @WithActor(ActorRole.REVIEWER)
     @DisplayName("仅有审核权限即使已携带 CSRF 也不能暂存实拍")
     void reviewerDenied() throws Exception {
         upload(MEMBER, "file.img", JPEG, Map.of()).andExpect(status().isForbidden());

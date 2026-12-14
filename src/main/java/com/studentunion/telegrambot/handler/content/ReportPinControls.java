@@ -21,7 +21,7 @@ import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 import com.studentunion.telegrambot.handler.review.query.ReviewReport;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 /** 报告置顶入口只展示合规有效报告的开关，使用当前管理员身份和最初阅读的版本提交。 */
 @Component
@@ -31,10 +31,10 @@ final class ReportPinControls {
     private final ReviewQueryService queries;
     private final ReviewCityAuthorizer authorization;
     private final ReportOpsPort reports;
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
 
     ReportPinControls(ReviewQueryService queries, ReviewCityAuthorizer authorization, ReportOpsPort reports,
-            BotCallbackStore callbacks) {
+            BotCallbackRepository callbacks) {
         this.queries = queries;
         this.authorization = authorization;
         this.reports = reports;

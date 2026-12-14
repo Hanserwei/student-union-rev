@@ -17,9 +17,9 @@ import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.state.BotInteraction;
 import com.studentunion.telegrambot.state.BotNavigation;
 
@@ -36,13 +36,13 @@ public final class TelegramUpdateDispatcher {
     private final Map<String, BotCommandHandler> steps = new HashMap<>();
     private final List<BotGroupMessageListener> listeners;
     private final BotOperatorExecutor operators;
-    private final BotConversationStore conversations;
-    private final BotCallbackStore tokens;
+    private final BotConversationRepository conversations;
+    private final BotCallbackRepository tokens;
     private final BotInteraction interactions;
 
     /** @throws IllegalStateException 重复注册、占用保留命令或声明非法路由 */
     TelegramUpdateDispatcher(List<BotCommandHandler> handlers, List<BotGroupMessageListener> listeners,
-            BotOperatorExecutor operators, BotConversationStore conversations, BotCallbackStore tokens,
+            BotOperatorExecutor operators, BotConversationRepository conversations, BotCallbackRepository tokens,
             BotInteraction interactions) {
         this.listeners = List.copyOf(listeners);
         this.operators = operators;
@@ -123,10 +123,10 @@ public final class TelegramUpdateDispatcher {
         }
         operators.execute(query.from().id(), query, operator -> interactions.handle(operator, update, () -> {
             String data = query.data();
-            if (data == null || !data.startsWith(BotCallbackStore.PREFIX)) {
+            if (data == null || !data.startsWith(BotCallbackRepository.PREFIX)) {
                 return INVALID_BUTTON;
             }
-            String token = data.substring(BotCallbackStore.PREFIX.length());
+            String token = data.substring(BotCallbackRepository.PREFIX.length());
             if (!token.matches("[a-zA-Z0-9_-]{1,32}")) {
                 return INVALID_BUTTON;
             }
@@ -136,7 +136,7 @@ public final class TelegramUpdateDispatcher {
                 return INVALID_BUTTON;
             }
             BotCallbackAction selected = action.orElseThrow();
-            // 确认动作仍须匹配原步骤。仅有效、归属于当前操作者的导航可以主动退出输入态。
+            // 只有已认领的只读导航可退出当前步骤。普通确认与审核决定分别由处理器核对本轮对话。
             if (BotNavigation.reusable(selected)) {
                 conversations.clear(operator);
             }

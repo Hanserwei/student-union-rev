@@ -59,7 +59,10 @@ class BotOperatorExecutor {
             } catch (TelegramApiException failure) {
                 // 处理器可能已提交业务事务，出站消息失败不能导致整个更新反复执行。
                 log.warn("Telegram 处理器发送失败，请求号 {}", RequestIdFilter.currentOrNew(), failure);
-                respond(senderId, query, "消息发送失败，请先核对操作结果。");
+                // 限流窗口内再次发送只会触发本地拒绝。未知结果仅提示核对，不重建原卡。
+                if (failure.statusCode() != 429) {
+                    respond(senderId, query, "消息发送失败，请先核对操作结果。");
+                }
             } catch (AccessDeniedException denied) {
                 respond(senderId, query, "权限不足，请核对角色及城市授权。");
             } catch (OptimisticLockingFailureException stale) {

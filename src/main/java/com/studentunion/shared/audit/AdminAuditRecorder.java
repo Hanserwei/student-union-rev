@@ -23,7 +23,7 @@ import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CityCode;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.shared.domain.PublicMediaUrl;
-import com.studentunion.shared.domain.PublicMediaUsage;
+import com.studentunion.shared.media.PublicMediaUsage;
 import com.studentunion.shared.order.VersionedOrder;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 

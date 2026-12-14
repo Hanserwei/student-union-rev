@@ -1,4 +1,4 @@
-package com.studentunion.shared.domain;
+package com.studentunion.shared.media;
 
 import java.util.Locale;
 

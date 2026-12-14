@@ -7,7 +7,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.studentunion.auction.AuctionActivatedEvent;
@@ -16,7 +15,9 @@ import com.studentunion.auction.api.AuctionChangeSnapshot;
 import com.studentunion.auction.api.AuctionOpsPort;
 import com.studentunion.auction.application.AuctionAudit;
 import com.studentunion.auction.domain.AuctionStatus;
+import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.DomainEvent;
+import com.studentunion.shared.security.WithActor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,7 +37,7 @@ class AuctionEventPersistenceTests extends AuctionAdminFixture {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithActor(ActorRole.ADMIN)
     @DisplayName("管理员上架和到期手结分别提交后，监听器收到不同标识的场次事件")
     void commitsLifecycle() {
         operations.activate(auctionId, initialVersion, admin);
@@ -54,7 +55,6 @@ class AuctionEventPersistenceTests extends AuctionAdminFixture {
                         event -> assertThat(event.auctionId()).isEqualTo(auctionId)),
                 second -> assertThat(second).isInstanceOfSatisfying(AuctionSettledEvent.class, event -> {
                     assertThat(event.auctionId()).isEqualTo(auctionId);
-                    assertThat(event.winnerUserId()).isEqualTo(winner);
                     assertThat(event.winningAmount()).isEqualTo(350);
                 }));
     }

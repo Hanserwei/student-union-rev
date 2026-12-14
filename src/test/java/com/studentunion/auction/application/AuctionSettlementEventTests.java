@@ -71,7 +71,6 @@ class AuctionSettlementEventTests {
             assertThat(event.eventId()).isNotNull();
             assertThat(event.auctionId()).isEqualTo(session.id());
             assertThat(event.title()).isEqualTo(session.title());
-            assertThat(event.winnerUserId()).isEqualTo(winner);
             assertThat(event.winningAmount()).isEqualTo(400);
             assertThat(event.occurredAt()).isEqualTo(END);
         });
@@ -84,7 +83,6 @@ class AuctionSettlementEventTests {
         service.settle(session.id());
 
         assertThat(events).singleElement().isInstanceOfSatisfying(AuctionSettledEvent.class, event -> {
-            assertThat(event.winnerUserId()).isNull();
             assertThat(event.winningAmount()).isZero();
         });
     }

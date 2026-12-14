@@ -85,7 +85,7 @@ class DomainEventNotifier {
     /** 上架可以早于开拍，频道只展示起拍积分和上架时的预计截止时间。 */
     @ApplicationModuleListener(id = "telegrambot.auction-activated")
     public void onAuctionActivated(AuctionActivatedEvent event) {
-        notifyOnce(event, () -> sender.broadcast(event, "竞拍已上架 · %s\n起拍 %d 积分，预计截止 %s".formatted(
+        notifyOnce(event, () -> sender.broadcast(event, "竞拍已上架 · %s\n起拍 %d 积分，上架时预计截止 %s".formatted(
                 label(event.title()), event.startingPrice(), event.endsAt())));
     }
 
@@ -93,7 +93,7 @@ class DomainEventNotifier {
     @ApplicationModuleListener(id = "telegrambot.auction-settled")
     public void onAuctionSettled(AuctionSettledEvent event) {
         notifyOnce(event, () -> {
-            String result = event.winnerUserId() == null ? "无人出价" : "成交 " + event.winningAmount() + " 积分";
+            String result = event.winningAmount() == 0 ? "无人出价" : "成交 " + event.winningAmount() + " 积分";
             String summary = label(event.title()) + "\n" + result;
             sender.broadcast(event, "竞拍已结束 · " + summary);
             if (properties.notifications().enabled()) {

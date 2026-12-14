@@ -15,8 +15,8 @@ import com.studentunion.telegrambot.client.TelegramApiClient;
 import com.studentunion.telegrambot.handler.BotCardPresenter;
 import com.studentunion.telegrambot.handler.BotCommandHandler;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
-import com.studentunion.telegrambot.state.BotCallbackStore;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -34,8 +34,8 @@ class ReviewCommandRegistrationTests {
             context.registerBean(ContentOpsPort.class, () -> mock(ContentOpsPort.class));
             context.registerBean(BotCardPresenter.class, () -> mock(BotCardPresenter.class));
             context.registerBean(TelegramApiClient.class, () -> mock(TelegramApiClient.class));
-            context.registerBean(BotCallbackStore.class, () -> mock(BotCallbackStore.class));
-            context.registerBean(BotConversationStore.class, () -> mock(BotConversationStore.class));
+            context.registerBean(BotCallbackRepository.class, () -> mock(BotCallbackRepository.class));
+            context.registerBean(BotConversationRepository.class, () -> mock(BotConversationRepository.class));
             context.registerBean(ConsoleLinkBuilder.class, () -> mock(ConsoleLinkBuilder.class));
 
             // 只扫描本次注册的两个包，其他并行交付的处理器不应改变这项测试所需的依赖。

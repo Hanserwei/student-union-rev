@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -53,7 +54,7 @@ public final class BundleSource implements AutoCloseable {
             ZipFile zip = ZipDirectory.open(path);
             var source = new BundleSource(path, zip);
             try {
-                var entries = zip.getEntries();
+                Enumeration<ZipArchiveEntry> entries = zip.getEntries();
                 while (entries.hasMoreElements())
                     source.inspect(zip, entries.nextElement());
                 return source;
@@ -88,12 +89,16 @@ public final class BundleSource implements AutoCloseable {
                 .map(name -> invalid.get(name) + "：" + name).toList();
     }
 
-    /** 预检与正式导入共用媒体展开预算，不能依靠多次引用同一条目绕过。 */
-    public BundleMediaFile reserve(String name) {
-        BundleMediaFile file = asset(name);
-        if ((materializedBytes += file.inspected().sizeBytes()) > (1L << 30))
+    /**
+     * 在实际或模拟打开原件前扣除展开字节。后续文件或档案失败也不返还已读取的额度。
+     * @throws BusinessException 本次展开超出剩余容量，此时预算保持不变
+     */
+    public void reserve(BundleMediaFile file) {
+        long bytes = file.inspected().sizeBytes();
+        if (bytes > ZipDirectory.MAX_TOTAL - materializedBytes) {
             throw new BusinessException("资料包重复媒体引用的累计大小超限");
-        return file;
+        }
+        materializedBytes += bytes;
     }
 
     /** 重开已校验的条目，调用方同步消费并关闭。 */

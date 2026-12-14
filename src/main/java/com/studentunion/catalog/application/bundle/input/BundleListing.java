@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,13 +62,13 @@ public record BundleListing(BundleFields fields) {
         }
     }
 
-    /** 报价按输入顺序分配展示位置，缺省币种为 CNY。 */
+    /** 报价按输入顺序分配展示位置，仅缺省时采用 CNY 和 1 次，显式空值拒绝整行。 */
     public Set<ListingOffer> offers() {
         Set<ListingOffer> offers = new HashSet<>();
         for (BundleFields offer : fields.objects("offers")) {
             offer.only("label", "priceAmount", "currency", "serviceCount", "durationMinutes");
             offers.add(new ListingOffer(UUID.randomUUID(), offer.required("label"), offer.integer("priceAmount", 0),
-                    Objects.requireNonNullElse(offer.text("currency"), "CNY"), offer.integer("serviceCount", 1),
+                    offer.textOrDefault("currency", "CNY"), offer.integer("serviceCount", 1),
                     offer.integer("durationMinutes"), offers.size()));
         }
         return offers;

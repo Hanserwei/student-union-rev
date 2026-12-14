@@ -2,7 +2,6 @@ package com.studentunion.catalog.application.bundle.input;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -51,7 +50,7 @@ public record CatalogBundleManifest(CityCode cityCode, boolean autoCreateDiction
                 "mediaPolicy", "duplicatePolicy");
         if (options.node().has("duplicatePolicy") && !"SKIP_AND_REPORT".equals(options.required("duplicatePolicy")))
             throw new BusinessException("duplicatePolicy 仅支持 SKIP_AND_REPORT");
-        String defaultPolicy = Objects.requireNonNullElse(options.text("mediaPolicy"),
+        String defaultPolicy = options.textOrDefault("mediaPolicy",
                 MediaPolicy.COVER_PUBLIC_REST_MEMBER.name());
         String auto = String.valueOf(options.flag("autoCreateDictionaries", false));
         return new CatalogBundleManifest(city(query.getOrDefault("cityCode", header.description("cityCode"))),

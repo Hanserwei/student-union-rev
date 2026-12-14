@@ -84,8 +84,8 @@ class ReportSubmittedEventTests {
         assertThat(event.cityCode()).isEqualTo(CITY);
         assertThat(event.displayCode()).isEqualTo(LISTING.displayCode());
         assertThat(event.evidenceCount()).isOne();
-        assertThat(event.anonymous()).isEqualTo(anonymous);
-        assertThat(event.guestSubmission()).isFalse();
+        assertThat(report.getValue().anonymous()).isEqualTo(anonymous);
+        assertThat(report.getValue().guestSubmission()).isFalse();
         assertThat(event.occurredAt()).isEqualTo(receipt.submittedAt()).isEqualTo(NOW);
     }
 
@@ -99,15 +99,15 @@ class ReportSubmittedEventTests {
         ArgumentCaptor<Report> report = ArgumentCaptor.forClass(Report.class);
         verify(reports).save(report.capture());
         ReportSubmittedEvent captured = submission(report.getValue());
-        assertThat(captured.guestSubmission()).isTrue();
-        assertThat(captured.anonymous()).isTrue();
+        assertThat(report.getValue().guestSubmission()).isTrue();
+        assertThat(report.getValue().anonymous()).isTrue();
         assertThat(captured.evidenceCount()).isZero();
         verifyNoInteractions(evidences, links);
     }
 
     @Test
-    @DisplayName("凭证认领失败时不发布待审通知")
-    void claimFailurePreventsPublication() {
+    @DisplayName("凭证认领异常上抛并停止后续关联写入")
+    void propagatesClaimFailure() {
         when(listings.requirePublished(CITY, "A1")).thenReturn(LISTING);
         List<ReviewEvidenceClaim> claims = List.of(CLAIM);
         doThrow(new ConflictException("凭证已认领")).when(evidences)

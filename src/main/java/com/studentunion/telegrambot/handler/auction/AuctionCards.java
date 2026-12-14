@@ -28,8 +28,8 @@ import com.studentunion.telegrambot.handler.BotConfirmation;
 import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 竞拍卡片正文交给统一出口转义。写按钮只携带一次性令牌，场次和已读版本留在服务端。 */
@@ -43,12 +43,12 @@ final class AuctionCards {
     private static final int PAGE_SIZE = 5;
 
     private final AuctionOpsPort auctions;
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final ConsoleLinkBuilder links;
     private final Clock clock;
     private final AuctionDashboard dashboard;
 
-    AuctionCards(AuctionOpsPort auctions, BotCallbackStore callbacks,
+    AuctionCards(AuctionOpsPort auctions, BotCallbackRepository callbacks,
             ConsoleLinkBuilder links, Clock clock, AuctionDashboard dashboard) {
         this.auctions = auctions;
         this.callbacks = callbacks;
@@ -123,7 +123,7 @@ final class AuctionCards {
      * @throws ConflictException 当前状态或时间不再允许该操作
      */
     TelegramText confirmation(TelegramOperator operator, AuctionDetailSnapshot detail,
-            AuctionOperation operation, String reason, BotConversationStore conversations) {
+            AuctionOperation operation, String reason, BotConversationRepository conversations) {
         if (!operation.available(detail, clock.instant())) {
             throw new ConflictException("场次当前状态或时间不允许该操作");
         }

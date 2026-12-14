@@ -21,7 +21,7 @@ import com.studentunion.shared.audit.AdminAuditQueryService;
 import com.studentunion.shared.security.ReviewCityAuthorizer;
 import com.studentunion.shared.system.ModulithEventOpsService;
 import com.studentunion.shared.system.PublicationStats;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 import com.studentunion.telegrambot.testsupport.AdminCommandChat;
 
 import static org.mockito.Mockito.mock;
@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 abstract class TelegramWorkspaceFixture {
     final IdentityOpsPort identity = mock();
     final IncentiveOpsPort incentives = mock();
-    final BotSpeechCounterStore counters = mock();
+    final BotSpeechCounterRepository counters = mock();
     final ReviewCityAuthorizer cities = mock();
     final ModulithEventOpsService events = mock();
     final MediaOpsPort media = mock();

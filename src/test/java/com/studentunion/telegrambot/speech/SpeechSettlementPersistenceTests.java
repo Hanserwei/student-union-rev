@@ -30,7 +30,7 @@ import com.studentunion.telegrambot.client.TelegramChat;
 import com.studentunion.telegrambot.client.TelegramMessage;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
@@ -59,7 +59,7 @@ class SpeechSettlementPersistenceTests {
     @Autowired
     SpeechRankingService ranking;
     @Autowired
-    BotSpeechCounterStore counters;
+    BotSpeechCounterRepository counters;
     @Autowired
     TelegramBotProperties settings;
     @MockitoBean
@@ -116,25 +116,6 @@ class SpeechSettlementPersistenceTests {
         assertThat(count(user)).isOne();
     }
 
-    private int count(UUID id) {
-        return jdbc.sql("SELECT message_count FROM speech_daily_stat WHERE user_id = ?")
-                .param(id).query(Integer.class).single();
-    }
-
-    private UUID bind(long telegram) {
-        UUID id = UUID.randomUUID();
-        String name = id.toString().replace("-", "");
-        jdbc.sql("""
-                INSERT INTO user_account(id, username, display_name, invite_code, status)
-                VALUES (?, ?, '会员', ?, 'ACTIVE')
-                """).params(id, name, name.toUpperCase(Locale.ROOT)).update();
-        jdbc.sql("""
-                INSERT INTO external_identity(id, user_id, provider, external_user_id, external_display_name, verified_at)
-                VALUES (?, ?, 'TELEGRAM', ?, '会员', now())
-                """).params(UUID.randomUUID(), id, Long.toString(telegram)).update();
-        return id;
-    }
-
     @Test
     @DisplayName("采集事务回滚后重投仍能计数，完成后跨 UTC 日期重投不再累计")
     void rollsBackReceiptWithCounter() {
@@ -185,5 +166,25 @@ class SpeechSettlementPersistenceTests {
         assertThat(ranking.settleDailyRanking(day)).isTrue();
         assertThat(count(user)).isOne();
         assertThatThrownBy(() -> counters.increment(996, sent)).isInstanceOf(ConflictException.class);
+    }
+
+    private int count(UUID id) {
+        return jdbc.sql("SELECT message_count FROM speech_daily_stat WHERE user_id = ?")
+                .param(id).query(Integer.class).single();
+    }
+
+    private UUID bind(long telegram) {
+        UUID id = UUID.randomUUID();
+        String name = id.toString().replace("-", "");
+        jdbc.sql("""
+                INSERT INTO user_account(id, username, display_name, invite_code, status)
+                VALUES (?, ?, '会员', ?, 'ACTIVE')
+                """).params(id, name, name.toUpperCase(Locale.ROOT)).update();
+        jdbc.sql("""
+                INSERT INTO external_identity (id, user_id, provider, external_user_id,
+                    external_display_name, verified_at)
+                VALUES (?, ?, 'TELEGRAM', ?, '会员', now())
+                """).params(UUID.randomUUID(), id, Long.toString(telegram)).update();
+        return id;
     }
 }

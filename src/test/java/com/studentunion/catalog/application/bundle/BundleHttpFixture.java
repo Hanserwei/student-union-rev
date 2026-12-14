@@ -33,7 +33,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** 每个测试类独立的真实管理会话、临时媒体目录、传输队列和 PostgreSQL。 */
+/** 模拟站内身份，使用真实安全链、临时媒体目录、传输队列和独立 PostgreSQL。 */
 @Sql(statements = {"TRUNCATE city, tag_group, admin_audit_log, catalog_staged_member_media CASCADE",
         "INSERT INTO city(code,name,site_domain) VALUES ('cd','成都','cd.example.org')"})
 abstract class BundleHttpFixture extends AdminWriteHttp {

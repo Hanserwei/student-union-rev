@@ -27,17 +27,17 @@ import com.studentunion.shared.transfer.ImportRejection;
 public class TransferExecutionService {
     private static final AuditAction COMPLETED = new AuditTarget("shared", "DATA_TRANSFER_JOB")
             .action("DATA_IMPORT_COMPLETED");
-    private final AdminAuditRecorder audit;
     private final TransferJobRepository jobs;
     private final TransferJobReader reader;
     private final Clock clock;
+    private final AdminAuditRecorder audit;
 
     TransferExecutionService(TransferJobRepository jobs, TransferJobReader reader, Clock clock,
             AdminAuditRecorder audit) {
-        this.audit = audit;
         this.jobs = jobs;
         this.reader = reader;
         this.clock = clock;
+        this.audit = audit;
     }
 
     /** 取消与其他领取者均可先于调度快照生效，只允许一次 PENDING → RUNNING。 */
@@ -91,6 +91,14 @@ public class TransferExecutionService {
         }
     }
 
+    /** 清扫器在删除已过期文件后移除数据库内的引用。 */
+    public void expire(UUID id) {
+        jobs.lock(id).filter(job -> !job.status().active()).ifPresent(job -> {
+            job.expire();
+            jobs.save(job);
+        });
+    }
+
     private <T> T commitUnit(UUID id, int count, Supplier<T> unit, ToIntFunction<T> rejected) {
         if (Thread.currentThread().isInterrupted() || !reader.running(id))
             throw new ConflictException("导入任务已停止");
@@ -99,13 +107,5 @@ public class TransferExecutionService {
         if (jobs.importProgress(id, count, rejected.applyAsInt(result)) != 1)
             throw new ConflictException("导入任务已停止");
         return result;
-    }
-
-    /** 清扫器在删除已过期文件后移除数据库内的引用。 */
-    public void expire(UUID id) {
-        jobs.lock(id).filter(job -> !job.status().active()).ifPresent(job -> {
-            job.expire();
-            jobs.save(job);
-        });
     }
 }

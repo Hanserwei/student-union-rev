@@ -66,29 +66,6 @@ final class RankingCommand {
         show(context.operator(), context.message(), context.action().payload().path("statDate").stringValue(""));
     }
 
-    /** 日期快捷键与补结门槛使用同一个 UTC 时间快照。 */
-    private void show(TelegramOperator operator, @Nullable TelegramMessage original, String argument) {
-        LocalDate today = today();
-        LocalDate date = argument.isBlank() ? today : parseDate(argument);
-        if (date.isAfter(today)) {
-            throw new BusinessException("只能查看 UTC 今日或历史日榜。");
-        }
-        RankingDaySnapshot day = incentives.rankingDay(date, null, TOP_TEN);
-        var rows = new ArrayList<List<InlineKeyboardButton>>();
-        rows.add(dashboard.tabs(operator, true));
-        LocalDate yesterday = today.minusDays(1);
-        rows.add(List.of(chat.button(operator, BotCardPresenter.tab("昨日", date.equals(yesterday)),
-                action(BotNavigation.RANKING, yesterday)),
-                chat.button(operator, BotCardPresenter.tab("今日", date.equals(today)),
-                        action(BotNavigation.RANKING, today))));
-        if (date.isBefore(today) && !day.settled()) {
-            rows.add(List.of(chat.button(operator, "✅ 补结日榜", action(REVIEW, date))));
-        }
-        rows.add(List.of(chat.button(operator, BotCardPresenter.REFRESH, action(BotNavigation.RANKING, date))));
-        chat.show(operator, original, new TelegramText(format(day, today), "HTML", new InlineKeyboardMarkup(rows)),
-                dashboard::banner);
-    }
-
     /** 在展示补结影响前重新查询，避免为定时任务已结算的旧榜单再次签发确认按钮。 */
     void review(BotCallbackContext context) {
         LocalDate date = endedDay(context.action());
@@ -124,6 +101,29 @@ final class RankingCommand {
                 + " · 结算时间 " + result.settledAt();
         chat.show(context.operator(), context.message(), new TelegramText(receipt, null, null),
                 context.message().hasPhoto() ? dashboard::banner : null);
+    }
+
+    /** 日期快捷键与补结门槛使用同一个 UTC 时间快照。 */
+    private void show(TelegramOperator operator, @Nullable TelegramMessage original, String argument) {
+        LocalDate today = today();
+        LocalDate date = argument.isBlank() ? today : parseDate(argument);
+        if (date.isAfter(today)) {
+            throw new BusinessException("只能查看 UTC 今日或历史日榜。");
+        }
+        RankingDaySnapshot day = incentives.rankingDay(date, null, TOP_TEN);
+        var rows = new ArrayList<List<InlineKeyboardButton>>();
+        rows.add(dashboard.tabs(operator, true));
+        LocalDate yesterday = today.minusDays(1);
+        rows.add(List.of(chat.button(operator, BotCardPresenter.tab("昨日", date.equals(yesterday)),
+                action(BotNavigation.RANKING, yesterday)),
+                chat.button(operator, BotCardPresenter.tab("今日", date.equals(today)),
+                        action(BotNavigation.RANKING, today))));
+        if (date.isBefore(today) && !day.settled()) {
+            rows.add(List.of(chat.button(operator, "✅ 补结日榜", action(REVIEW, date))));
+        }
+        rows.add(List.of(chat.button(operator, BotCardPresenter.REFRESH, action(BotNavigation.RANKING, date))));
+        chat.show(operator, original, new TelegramText(format(day, today), "HTML", new InlineKeyboardMarkup(rows)),
+                dashboard::banner);
     }
 
     private LocalDate today() {

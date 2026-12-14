@@ -21,24 +21,24 @@ import com.studentunion.shared.error.ServiceUnavailableException;
 import com.studentunion.shared.web.trace.RequestIdFilter;
 import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotCommitActions;
 import com.studentunion.telegrambot.state.BotInteraction;
 import com.studentunion.telegrambot.state.DirectWriteReceipt;
 
 /**
  * 同一 Telegram 用户的操作在 PostgreSQL 排队，覆盖尚无会话行的首次输入。
- * 认领、会话、业务与成功审计共用一个提交点。只在释放锁和连接之后发出回复。
+ * 普通操作的认领、会话、业务与成功审计共用一个提交点。只在释放锁和连接之后发出回复。
  */
 @Service
 class JdbcBotInteraction implements BotInteraction {
     private final JdbcClient jdbc;
     private final TelegramOperatorLookup operators;
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final String botKey;
     private final TransactionTemplate writes;
 
-    JdbcBotInteraction(JdbcClient jdbc, TelegramOperatorLookup operators, BotCallbackStore callbacks,
+    JdbcBotInteraction(JdbcClient jdbc, TelegramOperatorLookup operators, BotCallbackRepository callbacks,
             TelegramBotProperties properties, PlatformTransactionManager manager) {
         this.jdbc = jdbc;
         this.operators = operators;
@@ -49,6 +49,13 @@ class JdbcBotInteraction implements BotInteraction {
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
+    /**
+     * 在私聊锁内复核身份、认领并收集回复。普通事务回滚后仅对确定拒绝另行认领，冲突卡在该收据提交后重建。
+     * 独立任务先提交 RUNNING，异常转 REVIEW。发送失败仅补偿仍匹配的提示步骤。
+     * @return 重复更新的核对提示或处理器提示，空值表示无需追加回复
+     * @throws ServiceUnavailableException 普通事务暂时不可用，可按原更新重试
+     * @throws RuntimeException 未恢复的拒绝、存储或发送异常，独立任务中断及提交后失败均不可自动重做业务
+     */
     @Override
     public @Nullable String handle(TelegramOperator operator, TelegramUpdate update,
             Supplier<@Nullable String> action) {
@@ -155,8 +162,8 @@ class JdbcBotInteraction implements BotInteraction {
                         """).params(operator.telegramUserId(), operator.userId(), pending.removedStep()).update();
             }
             String data = update.callbackQuery() == null ? null : update.callbackQuery().data();
-            if (data != null && data.startsWith(BotCallbackStore.PREFIX)) {
-                callbacks.consume(operator, data.substring(BotCallbackStore.PREFIX.length()));
+            if (data != null && data.startsWith(BotCallbackRepository.PREFIX)) {
+                callbacks.consume(operator, data.substring(BotCallbackRepository.PREFIX.length()));
             }
             return true;
         }));

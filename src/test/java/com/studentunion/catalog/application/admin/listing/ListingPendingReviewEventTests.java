@@ -149,8 +149,8 @@ class ListingPendingReviewEventTests {
     }
 
     @Test
-    @DisplayName("审计失败向外抛出，由事务撤销已登记的事件")
-    void auditFailurePreventsPublication() {
+    @DisplayName("审计异常向外抛出并停止后续调用，聚合保存时已登记一次事件")
+    void propagatesAuditFailureAfterSaving() {
         doThrow(IllegalStateException.class).when(audit)
                 .record(eq(ADMIN), eq(CatalogAudit.LISTING_CREATED), anyString(), eq(CITY), isNull(), anyMap());
 

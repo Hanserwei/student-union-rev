@@ -16,18 +16,18 @@ import com.studentunion.identity.TelegramOperator;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 短令牌不编码用户、版本或业务标识。JSON 信封将版本与处理器自定义字段隔离。 */
 @Repository
-class JdbcBotCallbackStore implements BotCallbackStore {
+class JdbcBotCallbackRepository implements BotCallbackRepository {
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final Clock clock;
     private final Duration ttl;
 
-    JdbcBotCallbackStore(JdbcClient jdbc, JsonMapper json, Clock clock, TelegramBotProperties properties) {
+    JdbcBotCallbackRepository(JdbcClient jdbc, JsonMapper json, Clock clock, TelegramBotProperties properties) {
         this.jdbc = jdbc;
         this.json = json;
         this.clock = clock;

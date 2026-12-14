@@ -17,6 +17,7 @@ import com.studentunion.region.RegionQueryPort;
 import com.studentunion.region.domain.District;
 import com.studentunion.region.domain.DistrictRepository;
 import com.studentunion.shared.domain.CityCode;
+import com.studentunion.shared.error.BusinessException;
 
 /** 已有编码包含停用区，只有启用区能成为新草稿的引用目标。 */
 @Service
@@ -45,5 +46,13 @@ class DistrictImportService implements DistrictImportPort {
             }
         }
         return List.copyOf(result);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockEnabledDistrict(CityCode city, UUID districtId) {
+        if (districts.lockEnabledDistrict(city, districtId).isEmpty()) {
+            throw new BusinessException("城市或行政区已停用或不存在，请核对同城启用行政区");
+        }
     }
 }

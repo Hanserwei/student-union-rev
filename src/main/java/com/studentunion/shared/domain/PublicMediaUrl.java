@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import com.studentunion.shared.media.MediaFileFormat;
+import com.studentunion.shared.media.PublicMediaUsage;
 
 /**
  * 可回填到公开媒体字段的地址。外部来源沿用 HTTPS 外链契约，本站来源只允许上传端点签发的对象键格式。

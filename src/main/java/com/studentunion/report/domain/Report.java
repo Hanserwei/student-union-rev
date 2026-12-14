@@ -86,7 +86,7 @@ public final class Report extends AuditedAggregate {
             throw new ConflictException("仅首次投稿可登记待审事件");
         }
         events.add(new ReportSubmittedEvent(UUID.randomUUID(), id, listingId(), cityCode, displayCode,
-                evidenceCount, anonymous, guestSubmission(), now));
+                evidenceCount, now));
     }
 
     /** 供同事务凭证认领与流水引用使用的稳定标识。 */

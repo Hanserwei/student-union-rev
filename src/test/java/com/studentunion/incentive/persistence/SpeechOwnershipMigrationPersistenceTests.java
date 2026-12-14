@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers(disabledWithoutDocker = true)
-@DisplayName("V20 老库经 V25 升级到发言来源唯一约束")
+@DisplayName("V20 老库经 V25 升级到当前基线，保留原始审核、发言和任务状态")
 class SpeechOwnershipMigrationPersistenceTests {
     private static final UUID CURRENT = UUID.randomUUID();
 
@@ -52,7 +52,8 @@ class SpeechOwnershipMigrationPersistenceTests {
                 """).update();
         Flyway.configure().dataSource(database).target("25").load().migrate();
         seedDuplicates(jdbc);
-        Flyway.configure().dataSource(database).target("26").load().migrate();
+        seedLegacyTasks(jdbc);
+        Flyway.configure().dataSource(database).load().migrate();
     }
 
     @Test
@@ -99,6 +100,35 @@ class SpeechOwnershipMigrationPersistenceTests {
                 .query(String.class).single()).isEqualTo("PENDING");
         assertThat(jdbc.sql("SELECT status FROM event_publication WHERE listener_id = 'old'")
                 .query(String.class).single()).isEqualTo("PUBLISHED");
+    }
+
+    @Test
+    @DisplayName("已有上架任务保留尝试次数与待发状态，旧暂存记录仍按原到期时间进入清理队列")
+    void migratesPendingWork() {
+        JdbcClient jdbc = client();
+        assertThat(jdbc.sql("""
+                SELECT attempts FROM telegram_bot_delivery
+                WHERE status = 'READY' AND auction_id IS NULL AND claim_id IS NULL
+                """).query(Integer.class).list()).containsExactly(3);
+        assertThat(jdbc.sql("""
+                SELECT cleanup_failures FROM catalog_staged_member_media
+                WHERE next_cleanup_at IS NULL AND expires_at < now()
+                """).query(Integer.class).list()).containsExactly(0);
+    }
+
+    private static void seedLegacyTasks(JdbcClient jdbc) {
+        UUID event = UUID.randomUUID();
+        String type = "com.studentunion.auction.AuctionActivatedEvent";
+        jdbc.sql("INSERT INTO telegram_bot_notified_event (event_type, event_id) VALUES (?, ?)")
+                .params(type, event).update();
+        jdbc.sql("""
+                INSERT INTO telegram_bot_delivery (id, bot_key, event_type, event_id, chat_id, card, due_at, attempts)
+                VALUES (gen_random_uuid(), 'default', ?, ?, -505, '{"text":"旧上架卡"}', now(), 3)
+                """).params(type, event).update();
+        jdbc.sql("""
+                INSERT INTO catalog_staged_member_media (id, created_by, media_type, sha256, expires_at)
+                VALUES (gen_random_uuid(), gen_random_uuid(), 'IMAGE', repeat('a', 64), now() - interval '1 hour')
+                """).update();
     }
 
     private static JdbcClient client() {

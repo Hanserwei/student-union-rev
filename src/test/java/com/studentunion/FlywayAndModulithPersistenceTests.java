@@ -176,12 +176,35 @@ class FlywayAndModulithPersistenceTests {
     }
 
     @Test
-    @DisplayName("V1 至 V26 顺序执行并建立业务、任务与运维索引")
+    @DisplayName("V21 基线不变，V22 扩展交互状态和发言归档")
+    void migratesBotTables() {
+        assertThat(jdbc.sql("""
+                SELECT script FROM flyway_schema_history WHERE version = '21' AND success
+                """).query(String.class).list()).containsExactly("V21__init_telegram_bot_state.sql");
+        assertThat(jdbc.sql("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = current_schema() AND starts_with(table_name, 'telegram_bot_')
+                """).query(String.class).list()).containsExactlyInAnyOrder(
+                "telegram_bot_speech_counter", "telegram_bot_callback_action", "telegram_bot_conversation",
+                "telegram_bot_alert_state", "telegram_bot_polling_cursor", "telegram_bot_group_receipt",
+                "telegram_bot_update_receipt", "telegram_bot_delivery", "telegram_bot_notified_event",
+                "telegram_bot_adjustment_key");
+        assertThat(jdbc.sql("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = current_schema() AND table_name = 'telegram_bot_speech_counter'
+                """).query(String.class).list()).containsExactlyInAnyOrder(
+                "stat_date", "telegram_user_id", "message_count", "last_message_at", "synced_count", "synced_at",
+                "finalized_at");
+    }
+
+    @Test
+    @DisplayName("V1 至 V28 顺序执行并建立业务、任务与运维索引")
     void migratesEventPublicationSchema() {
         assertThat(jdbc
                 .sql("SELECT version FROM flyway_schema_history WHERE success AND type = 'SQL' ORDER BY installed_rank")
                 .query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-                        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26");
+                        "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26",
+                        "27", "28");
 
         assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")
                 .query(String.class).list()).contains("transfer_job_creator_idx", "transfer_job_status_idx",

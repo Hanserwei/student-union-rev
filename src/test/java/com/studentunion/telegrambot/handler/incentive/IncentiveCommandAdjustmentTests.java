@@ -19,7 +19,10 @@ import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ConflictException;
 import com.studentunion.telegrambot.handler.BotCommandContext;
 import com.studentunion.telegrambot.handler.BotConversationContext;
+import com.studentunion.telegrambot.handler.identity.MemberAdminChat;
+import com.studentunion.telegrambot.handler.identity.MemberTarget;
 import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotConversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -157,17 +160,6 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
         verifyNoInteractions(incentives);
     }
 
-    private void start() {
-        when(identity.userDetail(MEMBER)).thenReturn(member(MEMBER, "ACTIVE"));
-        handler.handleCommand(command("adjust", MEMBER + " points + 25"));
-    }
-
-    private BotCallbackAction confirm() {
-        start();
-        handler.handleConversation(reply(REASON));
-        return action("确认执行");
-    }
-
     @Test
     @DisplayName("理由按 Unicode 码点保留 500 字，额外一个字符即拒绝")
     void countsCodePoints() {
@@ -179,5 +171,44 @@ class IncentiveCommandAdjustmentTests extends IncentiveCommandFixture {
         handler.handleConversation(reply(reason));
 
         assertThat(action("确认执行").payload().get("reason").stringValue()).isEqualTo(reason);
+    }
+
+    @Test
+    @DisplayName("同一会员卡两次引导输入相同金额，理由重投沿用原键，新的金额消息产生新键")
+    void bindsGuidedKeyToAmountMessage() {
+        var target = new MemberTarget(MEMBER, "autumn");
+        var card = new BotCallbackAction(MemberAdminChat.ADJUST, target.payload(), null, null);
+        BotConversationContext firstReason = guidedAmount(card, 30);
+        handler.handleConversation(firstReason);
+        BotCallbackAction first = action("确认执行");
+
+        handler.handleConversation(firstReason);
+        BotCallbackAction replay = action("确认执行");
+        conversations.clear(ADMIN);
+        handler.handleConversation(guidedAmount(card, 31));
+
+        assertThat(first.idempotencyKey()).isNotBlank().isEqualTo(replay.idempotencyKey());
+        assertThat(action("确认执行").idempotencyKey()).isNotBlank().isNotEqualTo(first.idempotencyKey());
+        verifyNoInteractions(incentives);
+    }
+
+    private BotConversationContext guidedAmount(BotCallbackAction card, long messageId) {
+        handler.handleCallback(click(card));
+        handler.handleCallback(click(action("积分")));
+        handler.handleCallback(click(action("增加")));
+        BotConversation step = conversations.findActive(ADMIN).orElseThrow();
+        handler.handleConversation(new BotConversationContext(ADMIN, message(messageId, "25"), step));
+        return reply(REASON);
+    }
+
+    private void start() {
+        when(identity.userDetail(MEMBER)).thenReturn(member(MEMBER, "ACTIVE"));
+        handler.handleCommand(command("adjust", MEMBER + " points + 25"));
+    }
+
+    private BotCallbackAction confirm() {
+        start();
+        handler.handleConversation(reply(REASON));
+        return action("确认执行");
     }
 }

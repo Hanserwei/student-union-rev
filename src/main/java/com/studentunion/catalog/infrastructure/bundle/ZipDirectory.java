@@ -7,6 +7,7 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.zip.ZipEntry;
@@ -20,7 +21,7 @@ import com.studentunion.shared.error.BusinessException;
 /** 单卷标准 ZIP 的目录守卫。先限制索引开销，再核对本地头、原始路径及 Unix 文件类型。 */
 final class ZipDirectory {
     private static final int MAX_ENTRIES = 10_001;
-    private static final long MAX_TOTAL = 1L << 30;
+    static final long MAX_TOTAL = 1L << 30;
     private static final int END_SIZE = 22;
     private static final int LOCAL_HEADER_SIZE = 30;
 
@@ -62,7 +63,7 @@ final class ZipDirectory {
     private static void checkEntries(ZipFile zip, FileChannel channel, int expected) throws IOException {
         Set<String> names = new HashSet<>();
         long total = 0;
-        var entries = zip.getEntries();
+        Enumeration<ZipArchiveEntry> entries = zip.getEntries();
         while (entries.hasMoreElements()) {
             ZipArchiveEntry entry = entries.nextElement();
             String name = entry.getName();

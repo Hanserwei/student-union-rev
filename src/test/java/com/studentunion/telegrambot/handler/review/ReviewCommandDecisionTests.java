@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.ObjectNode;
 
 import com.studentunion.report.api.ReportReviewSnapshot;
 import com.studentunion.shared.error.BusinessException;
@@ -14,6 +15,7 @@ import com.studentunion.shared.error.ForbiddenException;
 import com.studentunion.telegrambot.client.InlineKeyboardButton;
 import com.studentunion.telegrambot.client.TelegramText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
+import com.studentunion.telegrambot.state.BotConversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,6 +55,39 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
 
         assertThat(conversations.findActive(operator)).isEmpty();
         noReject();
+    }
+
+    @Test
+    @DisplayName("升级前已经选择停用理由但尚未确认的旧步骤失效，不写驳回决定")
+    void refusesRetiredPendingReason() {
+        BotCallbackAction old = legacyConfirmation("成年资格证明不足");
+
+        assertThatThrownBy(() -> click(old)).isInstanceOf(BusinessException.class).hasMessageContaining("失效");
+
+        noReject();
+        assertThat(conversations.findActive(operator)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("升级前已填写的其他自定义理由仍可按原版本提交")
+    void preservesOldCustomReason() {
+        BotCallbackAction old = legacyConfirmation("材料有误");
+
+        click(old);
+
+        verify(reports).rejectReport(operator.actor(), CD, REPORT, 9L, "材料有误");
+    }
+
+    @Test
+    @DisplayName("新步骤明确填写的自定义理由不受旧预设文字判定影响")
+    void acceptsExplicitCustomReason() {
+        rejectOptions();
+        click("自定义理由");
+        reply("成年资格证明不足");
+
+        click("确认驳回报告");
+
+        verify(reports).rejectReport(operator.actor(), CD, REPORT, 9L, "成年资格证明不足");
     }
 
     @Test
@@ -206,5 +241,17 @@ class ReviewCommandDecisionTests extends ReviewCommandFixture {
 
     private void noReject() {
         verify(reports, never()).rejectReport(any(), any(), any(), anyLong(), any());
+    }
+
+    private BotCallbackAction legacyConfirmation(String reason) {
+        rejectOptions();
+        click("发布授权不完整");
+        BotCallbackAction action = action("确认驳回报告");
+        BotConversation step = conversations.findActive(operator).orElseThrow();
+        ObjectNode legacy = (ObjectNode) step.payload().deepCopy();
+        legacy.remove("reasonVersion");
+        legacy.put("reason", reason);
+        conversations.save(operator, new BotConversation(step.stepType(), legacy));
+        return action;
     }
 }

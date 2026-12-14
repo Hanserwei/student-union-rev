@@ -5,7 +5,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,6 +17,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.studentunion.shared.domain.ActorRole;
+import com.studentunion.shared.security.WithActor;
+
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 
 /** 由每个测试类持有独立数据库。请求使用真实的安全链和业务事务，以便直接断言提交或回滚结果。 */
@@ -26,7 +28,7 @@ import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRE
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
-@WithMockUser(username = "00000000-0000-0000-0000-000000000001", roles = "ADMIN")
+@WithActor(ActorRole.ADMIN)
 public abstract class AdminWriteHttp {
     protected static final String ADMIN = "/api/v1/admin/";
     @Container

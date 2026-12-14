@@ -36,7 +36,7 @@ import com.studentunion.incentive.application.ranking.SpeechRankingService;
 import com.studentunion.shared.domain.ActorRole;
 import com.studentunion.shared.domain.CurrentUser;
 import com.studentunion.telegrambot.security.BotSecurityContextRunner;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 import com.studentunion.telegrambot.state.GroupSpeechMessage;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
@@ -68,7 +68,7 @@ class SpeechOwnershipPersistenceTests {
     @Autowired
     BotSecurityContextRunner security;
     @Autowired
-    BotSpeechCounterStore counters;
+    BotSpeechCounterRepository counters;
     @Autowired
     SpeechIntake intake;
 

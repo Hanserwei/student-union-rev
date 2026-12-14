@@ -27,7 +27,7 @@ class DomainEventNotifierTests extends NotifierFixture {
     private static final CityCode CITY = new CityCode("cd");
     private static final UUID LISTING = UUID.randomUUID();
     private static final ReportSubmittedEvent REPORT = new ReportSubmittedEvent(UUID.randomUUID(), UUID.randomUUID(),
-            LISTING, CITY, "CD-21", 3, true, true, NOW);
+            LISTING, CITY, "CD-21", 3, NOW);
     private static final ListingPendingReviewEvent PENDING = new ListingPendingReviewEvent(
             UUID.randomUUID(), LISTING, CITY, "CD-21", "青禾", NOW);
 

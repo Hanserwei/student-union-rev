@@ -26,7 +26,7 @@ import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewQueryService;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotConversation;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 
 /** 驳回和紧急撤销共用先填写理由、再明确确认的流程。整个流程保留首次阅读的版本。 */
 @Component
@@ -35,18 +35,19 @@ final class ReviewDecisionService {
     static final String INPUT = "review.reason.input";
     static final String CONFIRMATION = "review.reason.confirm";
     // 已签发的按钮会跨部署存活，保留原编号与显示顺序，停用的编号 0 不得映射到其他理由。
+    private static final String RETIRED_REASON = "成年资格证明不足";
     private static final Map<Integer, String> PRESETS = new TreeMap<>(Map.of(
             1, "发布授权不完整",
             2, "报告内容与凭证不符"));
 
     private final ReviewQueryService queries;
     private final ReviewCards cards;
-    private final BotConversationStore conversations;
+    private final BotConversationRepository conversations;
     private final ReportOpsPort reports;
     private final CatalogOpsPort catalog;
 
     ReviewDecisionService(ReviewQueryService queries, ReviewCards cards,
-            BotConversationStore conversations, ReportOpsPort reports, CatalogOpsPort catalog) {
+            BotConversationRepository conversations, ReportOpsPort reports, CatalogOpsPort catalog) {
         this.queries = queries;
         this.cards = cards;
         this.conversations = conversations;
@@ -156,7 +157,7 @@ final class ReviewDecisionService {
                                 || decision.action() == ReviewAction.REVOKE_PUBLIC_LISTING),
                 decision.version());
         conversations.save(operator, new BotConversation(CONFIRMATION,
-                decision.snapshot().put("confirmation", confirmation).put("reason", reason)));
+                decision.snapshot().put("confirmation", confirmation).put("reason", reason).put("reasonVersion", 2)));
         String effect = switch (decision.action()) {
             case REJECT -> "提交人将看到此理由。";
             case REVOKE_REPORT -> "报告将停止公开并取消置顶。";
@@ -183,8 +184,13 @@ final class ReviewDecisionService {
         ReviewDecision decision = ReviewDecision.restore(saved);
         requireActiveCity(operator, decision.city());
         conversations.clear(operator);
+        String reason = OperatorText.requireReason(saved.path("reason").stringValue(null));
+        // 旧步骤没有记录来源，同文自填与已停用预设无法区分。只让该旧文案重新确认，保留其他自填理由。
+        if (decision.action() == ReviewAction.REJECT && !saved.has("reasonVersion") && RETIRED_REASON.equals(reason)) {
+            throw expired();
+        }
         try {
-            execute(operator.actor(), decision, OperatorText.requireReason(saved.path("reason").stringValue(null)));
+            execute(operator.actor(), decision, reason);
         } catch (ConflictException | OptimisticLockingFailureException conflict) {
             ReviewKeyboard keyboard = cards.keyboard(operator);
             ReviewAction refresh = switch (decision.action()) {

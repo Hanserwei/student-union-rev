@@ -27,7 +27,7 @@ import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
 import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,7 +58,7 @@ class GroupSpeechPersistenceTests {
     @Autowired
     SpeechSyncScheduler scheduler;
     @Autowired
-    BotSpeechCounterStore counters;
+    BotSpeechCounterRepository counters;
     @MockitoBean
     Clock clock;
     @MockitoBean

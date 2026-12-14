@@ -12,7 +12,7 @@ import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.handler.review.query.ReviewListing;
 import com.studentunion.telegrambot.handler.review.query.ReviewReport;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static com.studentunion.telegrambot.handler.BotTextFormatter.code;
 import static com.studentunion.telegrambot.handler.BotTextFormatter.escapeHtml;
@@ -21,10 +21,10 @@ import static com.studentunion.telegrambot.handler.review.ReviewKeyboard.target;
 /** 只选择审核所需的纯文字字段。动态文本不能让 Telegram 自动识别出联系方式或生成外链预览。 */
 @Component
 final class ReviewCards {
-    private final BotCallbackStore callbacks;
+    private final BotCallbackRepository callbacks;
     private final ConsoleLinkBuilder console;
 
-    ReviewCards(BotCallbackStore callbacks, ConsoleLinkBuilder console) {
+    ReviewCards(BotCallbackRepository callbacks, ConsoleLinkBuilder console) {
         this.callbacks = callbacks;
         this.console = console;
     }

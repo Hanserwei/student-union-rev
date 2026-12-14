@@ -1,5 +1,6 @@
 package com.studentunion.telegrambot.client;
 
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,11 +21,18 @@ import org.springframework.test.web.client.response.MockRestResponseCreators;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.studentunion.telegrambot.banner.BannerCardRenderer;
+import com.studentunion.telegrambot.banner.BannerProperties;
+import com.studentunion.telegrambot.banner.BannerSpec;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
+import com.studentunion.telegrambot.handler.BotCardPresenter;
+import com.studentunion.telegrambot.testsupport.BotTestOperators;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -73,6 +81,26 @@ class RestClientTelegramApiClientTests {
 
         assertThat(response.hasPhoto()).isTrue();
         assertThat(response.photo()).containsExactly(new TelegramPhotoSize(1200, 460));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("请求体上传完成后读取响应超时，卡片出口不再发出第二个 HTTP 请求")
+    void photoTimeoutAfterUpload() {
+        BannerSpec spec = mock();
+        BannerCardRenderer renderer = mock();
+        when(renderer.render(spec)).thenReturn(PNG);
+        var presenter = new BotCardPresenter(api, mock(), new BannerProperties(true, null), renderer);
+        server.expect(requestTo(PATH + "sendPhoto"))
+                .andExpect(request -> assertThat(multipart((MockClientHttpRequest) request)).contains("banner.png"))
+                .andRespond(_ -> {
+                    throw new SocketTimeoutException("回执超时");
+                });
+
+        assertThatThrownBy(() -> presenter.home(BotTestOperators.operator(7), null,
+                new TelegramText("工作台", null, KEYBOARD), spec))
+                .isInstanceOfSatisfying(TelegramApiException.class, error -> assertThat(error.statusCode()).isZero());
+
         server.verify();
     }
 
@@ -258,9 +286,16 @@ class RestClientTelegramApiClientTests {
                         .withStatus(HttpStatus.TOO_MANY_REQUESTS)
                         .body("{\"ok\":false,\"parameters\":{\"retry_after\":30}}"));
         assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOfSatisfying(TelegramApiException.class,
-                error -> assertThat(error.retryAfter()).isEqualTo(Duration.ofSeconds(30)));
+                error -> {
+                    assertThat(error.retryAfter()).isEqualTo(Duration.ofSeconds(30));
+                    assertThat(error.localCooldown()).isFalse();
+                });
+        assertThat(api.coolingDown()).isTrue();
         assertThatThrownBy(() -> api.getUpdates(0)).isInstanceOfSatisfying(TelegramApiException.class,
-                error -> assertThat(error.statusCode()).isEqualTo(429));
+                error -> {
+                    assertThat(error.statusCode()).isEqualTo(429);
+                    assertThat(error.localCooldown()).isTrue();
+                });
         server.verify();
     }
 

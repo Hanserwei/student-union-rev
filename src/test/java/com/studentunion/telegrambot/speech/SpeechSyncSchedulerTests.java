@@ -18,7 +18,7 @@ import com.studentunion.incentive.api.SpeechIntake;
 import com.studentunion.incentive.api.SpeechSyncResult;
 import com.studentunion.telegrambot.config.TelegramBotProperties;
 import com.studentunion.telegrambot.state.BotSpeechCounter;
-import com.studentunion.telegrambot.state.BotSpeechCounterStore;
+import com.studentunion.telegrambot.state.BotSpeechCounterRepository;
 
 import static com.studentunion.telegrambot.testsupport.BotTestSettings.properties;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,7 +43,7 @@ class SpeechSyncSchedulerTests {
     private final TelegramBotProperties settings = properties(
             Map.of("app.telegram-bot.enabled", "true", "app.telegram-bot.bot-token", "test",
                     "app.telegram-bot.speech.enabled", "true", "app.telegram-bot.speech.batch-size", "2"));
-    private final BotSpeechCounterStore counters = mock();
+    private final BotSpeechCounterRepository counters = mock();
     private final SpeechIntake incentives = mock();
     private final SpeechSyncScheduler scheduler = new SpeechSyncScheduler(counters, incentives, settings);
 
@@ -59,7 +59,7 @@ class SpeechSyncSchedulerTests {
         new ApplicationContextRunner().withUserConfiguration(SpeechSyncScheduler.class)
                 .withPropertyValues("app.telegram-bot.enabled=" + bot, "app.telegram-bot.speech.enabled=" + speech)
                 .withBean(TelegramBotProperties.class, () -> settings)
-                .withBean(BotSpeechCounterStore.class, () -> counters)
+                .withBean(BotSpeechCounterRepository.class, () -> counters)
                 .withBean(SpeechIntake.class, () -> incentives)
                 .run(context -> assertThat(context.getBeansOfType(SpeechSyncScheduler.class)).hasSize(expected));
     }

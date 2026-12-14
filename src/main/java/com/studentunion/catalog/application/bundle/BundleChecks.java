@@ -27,6 +27,8 @@ final class BundleChecks {
         }
     }
 
+    boolean valid() { return issues.isEmpty(); }
+
     void requireValid() {
         if (!issues.isEmpty())
             throw new BusinessException(String.join("；", issues));

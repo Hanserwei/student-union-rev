@@ -195,8 +195,7 @@ public final class AuctionSession extends EventfulAggregate {
         }
         status = AuctionStatus.SETTLED;
         settledAt = now;
-        registerEvent(new AuctionSettledEvent(UUID.randomUUID(), id, title, highestBidderUserId(),
-                winningAmount(), now));
+        registerEvent(new AuctionSettledEvent(UUID.randomUUID(), id, title, winningAmount(), now));
         return true;
     }
 

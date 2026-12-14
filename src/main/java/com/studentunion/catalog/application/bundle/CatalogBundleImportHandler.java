@@ -19,6 +19,7 @@ import com.studentunion.catalog.application.bundle.input.BundleListing;
 import com.studentunion.catalog.application.bundle.input.BundleMediaInput;
 import com.studentunion.catalog.application.bundle.input.CatalogBundleManifest;
 import com.studentunion.catalog.application.bundle.input.CatalogBundleParser;
+import com.studentunion.catalog.application.bundle.media.BundleMediaMode;
 import com.studentunion.catalog.application.bundle.media.BundleMediaService;
 import com.studentunion.catalog.domain.listing.DistrictId;
 import com.studentunion.catalog.domain.listing.Listing;
@@ -29,6 +30,7 @@ import com.studentunion.catalog.domain.profile.ListingOffer;
 import com.studentunion.catalog.domain.profile.ListingProfile;
 import com.studentunion.catalog.infrastructure.bundle.BundleCodeReader;
 import com.studentunion.catalog.infrastructure.bundle.BundleSource;
+import com.studentunion.region.DistrictImportPort;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 import com.studentunion.shared.transfer.FileImportHandler;
@@ -44,13 +46,15 @@ final class CatalogBundleImportHandler implements FileImportHandler {
     private final BundleCodeReader codes;
     private final BundleMediaService media;
     private final ListingRepository listings;
+    private final DistrictImportPort districts;
 
     CatalogBundleImportHandler(BundleDictionaryService dictionaries, BundleCodeReader codes,
-            BundleMediaService media, ListingRepository listings) {
+            BundleMediaService media, ListingRepository listings, DistrictImportPort districts) {
         this.dictionaries = dictionaries;
         this.codes = codes;
         this.media = media;
         this.listings = listings;
+        this.districts = districts;
     }
 
     /** 任务标识与模板路径使用同一稳定数据集名。 */
@@ -125,10 +129,9 @@ final class CatalogBundleImportHandler implements FileImportHandler {
         Optional<Set<ListingContact>> contacts = checks.read(input::contacts);
         Optional<AvailabilityStatus> availability = checks.read(input::availability);
 
-        if (!manifest.dryRun())
-            checks.requireValid();
+        BundleMediaMode mode = mediaMode(checks, manifest);
         Optional<Set<ListingMedia>> gallery = checks
-                .read(() -> media.resolve(files, run.source, manifest, run.session.createdBy()));
+                .read(() -> media.resolve(files, run.source, manifest.mediaPolicy(), run.session.createdBy(), mode));
         checks.requireValid();
 
         Listing draft = Listing.draft(manifest.cityCode(), input.fields().required("displayCode"),
@@ -140,9 +143,21 @@ final class CatalogBundleImportHandler implements FileImportHandler {
         draft.replaceContacts(contacts.orElseThrow());
         draft.replaceMedia(gallery.orElseThrow());
         // 迁移不登记首次入队事件，避免逐条触发 Telegram 通知和日常运营审计。
-        if (!manifest.dryRun())
+        if (!manifest.dryRun()) {
+            // 仅在文件读写结束后锁定目录。此前发生的停用会让本行及新写媒体一起回滚。
+            districts.lockEnabledDistrict(manifest.cityCode(), district.orElseThrow().value());
             listings.save(draft);
+        }
         return staged.orElseThrow();
+    }
+
+    /** 基础资料无效的行在正式执行中不会打开媒体流，预检仅补充独立的引用错误。 */
+    private static BundleMediaMode mediaMode(BundleChecks checks, CatalogBundleManifest manifest) {
+        if (manifest.dryRun()) {
+            return checks.valid() ? BundleMediaMode.PREVIEW : BundleMediaMode.CHECK_ONLY;
+        }
+        checks.requireValid();
+        return BundleMediaMode.IMPORT;
     }
 
     private static String label(JsonNode row, String name) {

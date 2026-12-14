@@ -93,18 +93,26 @@ class ReportTests {
         }
 
         @Test
-        @DisplayName("年龄段沿用单行描述的长度上限")
-        void limitsAgeDescription() {
-            assertThatExceptionOfType(BusinessException.class)
-                    .isThrownBy(() -> content(BODY, 1, 5, "字".repeat(81)))
-                    .satisfies(error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        @DisplayName("年龄段允许恰好八十个补充平面码点")
+        void allowsEightyCodePoints() {
+            String age = "🌲".repeat(80);
+            assertThat(content(BODY, 1, 5, age).ageBracket()).isEqualTo(age);
         }
 
         @Test
-        @DisplayName("年龄段描述中不允许嵌入控制字符")
-        void rejectsMultilineAge() {
+        @DisplayName("年龄段沿用单行描述的长度上限")
+        void limitsAgeDescription() {
             assertThatExceptionOfType(BusinessException.class)
-                    .isThrownBy(() -> content(BODY, 1, 5, "25\n34"))
+                    .isThrownBy(() -> content(BODY, 1, 5, "🌲".repeat(81)))
+                    .satisfies(error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\n", "\r", "\u2028", "\u2029"})
+        @DisplayName("年龄段描述中不允许嵌入换行或 Unicode 行与段落分隔符")
+        void rejectsMultilineAge(String separator) {
+            assertThatExceptionOfType(BusinessException.class)
+                    .isThrownBy(() -> content(BODY, 1, 5, "25" + separator + "34"))
                     .satisfies(error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
         }
 

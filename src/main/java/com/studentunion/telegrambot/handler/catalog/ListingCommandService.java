@@ -35,7 +35,7 @@ import com.studentunion.telegrambot.handler.ConsoleLinkBuilder;
 import com.studentunion.telegrambot.handler.OperatorText;
 import com.studentunion.telegrambot.state.BotCallbackAction;
 import com.studentunion.telegrambot.state.BotCommitActions;
-import com.studentunion.telegrambot.state.BotConversationStore;
+import com.studentunion.telegrambot.state.BotConversationRepository;
 import com.studentunion.telegrambot.state.BotNavigation;
 
 /** 档案选择与状态变更。模糊搜索只供浏览，写入须锁定所属城市、稳定标识与操作者看到的版本。 */
@@ -86,43 +86,6 @@ final class ListingCommandService {
                         new BannerMetric("已发布专区", stats.publishedCollections(), BannerTone.INFO)));
     }
 
-    /** 引导搜索始终要求点选，避免模糊结果直接进入写操作。检索词不写入导航令牌。 */
-    private TelegramText choices(TelegramOperator operator, PageResult<CatalogListingBrief> matches, boolean latest) {
-        var rows = new ArrayList<List<InlineKeyboardButton>>();
-        rows.add(replies.tabs(operator, false));
-        String text = "档案与专区\n" + (latest ? "最新档案" : "匹配档案") + " " + matches.totalElements() + " 条";
-        if (matches.isEmpty()) {
-            text += "\n未找到匹配档案，请核对编号或关键词。";
-        }
-        for (CatalogListingBrief item : matches.items()) {
-            ListingTarget target = ListingTarget.of(item);
-            String label = BotTextFormatter.truncate(target.label(), 32) + " · "
-                    + OperatorText.summary(item.stageName(), 18);
-            rows.add(List.of(replies.button(operator, label, target.detail())));
-        }
-        if (latest) {
-            int page = matches.query().page();
-            text += "\n第 " + (page + 1) + " 页 · 选择档案查看详情";
-            var navigation = new ArrayList<InlineKeyboardButton>();
-            if (page > 0) {
-                navigation.add(replies.button(operator, "上一页", pageAction(page - 1)));
-            }
-            navigation.add(replies.button(operator, BotCardPresenter.REFRESH, pageAction(page)));
-            if (matches.hasNext() && matches.query().offset() + SEARCH_LIMIT <= PageQuery.MAX_OFFSET) {
-                navigation.add(replies.button(operator, "下一页", pageAction(page + 1)));
-            }
-            rows.add(navigation);
-        } else if (matches.hasNext()) {
-            text += "\n仅显示前 5 条，请缩小检索范围。";
-        }
-        rows.add(List.of(replies.button(operator, "🔍 搜索档案", BotNavigation.to(BotNavigation.FIND_LISTING))));
-        return CatalogReplies.withButtons(text, rows);
-    }
-
-    private static BotCallbackAction pageAction(int page) {
-        return BotNavigation.to(BotNavigation.LISTINGS, JsonNodeFactory.instance.objectNode().put("page", page));
-    }
-
     /** 每次打开或刷新均重新获取详情，所有写按钮基于同一份快照签发。 */
     TelegramText detail(TelegramOperator operator, ListingTarget target) {
         CatalogListingSnapshot listing = catalog.listingDetail(target.id(), target.city());
@@ -165,7 +128,7 @@ final class ListingCommandService {
 
     /** 确认卡固定最初查阅的城市、档案和版本，不能在收到理由后重读版本覆盖并发修改。 */
     TelegramText confirmUnpublish(TelegramOperator operator, ListingTarget target, long version, String reason,
-            BotConversationStore conversations) {
+            BotConversationRepository conversations) {
         var action = new BotCallbackAction(CONFIRM_UNPUBLISH, target.payload().put("reason", reason), version, null);
         String summary = "确认下架档案 " + target.label() + "（版本 " + version + "）\n原因已收录。确认后将停止公开。";
         BotCallbackAction confirmation = BotConfirmation.prepare(conversations, operator, action);
@@ -175,6 +138,43 @@ final class ListingCommandService {
     TelegramText unpublish(TelegramOperator operator, ListingTarget target, long version, String reason) {
         return update(operator, target, "档案已下架",
                 () -> catalog.unpublishListing(target.id(), version, reason, target.city(), operator.actor()));
+    }
+
+    /** 引导搜索始终要求点选，避免模糊结果直接进入写操作。检索词不写入导航令牌。 */
+    private TelegramText choices(TelegramOperator operator, PageResult<CatalogListingBrief> matches, boolean latest) {
+        var rows = new ArrayList<List<InlineKeyboardButton>>();
+        rows.add(replies.tabs(operator, false));
+        String text = "档案与专区\n" + (latest ? "最新档案" : "匹配档案") + " " + matches.totalElements() + " 条";
+        if (matches.isEmpty()) {
+            text += "\n未找到匹配档案，请核对编号或关键词。";
+        }
+        for (CatalogListingBrief item : matches.items()) {
+            ListingTarget target = ListingTarget.of(item);
+            String label = BotTextFormatter.truncate(target.label(), 32) + " · "
+                    + OperatorText.summary(item.stageName(), 18);
+            rows.add(List.of(replies.button(operator, label, target.detail())));
+        }
+        if (latest) {
+            int page = matches.query().page();
+            text += "\n第 " + (page + 1) + " 页 · 选择档案查看详情";
+            var navigation = new ArrayList<InlineKeyboardButton>();
+            if (page > 0) {
+                navigation.add(replies.button(operator, "上一页", pageAction(page - 1)));
+            }
+            navigation.add(replies.button(operator, BotCardPresenter.REFRESH, pageAction(page)));
+            if (matches.hasNext() && matches.query().offset() + SEARCH_LIMIT <= PageQuery.MAX_OFFSET) {
+                navigation.add(replies.button(operator, "下一页", pageAction(page + 1)));
+            }
+            rows.add(navigation);
+        } else if (matches.hasNext()) {
+            text += "\n仅显示前 5 条，请缩小检索范围。";
+        }
+        rows.add(List.of(replies.button(operator, "🔍 搜索档案", BotNavigation.to(BotNavigation.FIND_LISTING))));
+        return CatalogReplies.withButtons(text, rows);
+    }
+
+    private static BotCallbackAction pageAction(int page) {
+        return BotNavigation.to(BotNavigation.LISTINGS, JsonNodeFactory.instance.objectNode().put("page", page));
     }
 
     /** 端口按修改时间返回模糊命中，精确编号可能不在首页。仅同城当前编号唯一，不能按花名或前缀写入。 */

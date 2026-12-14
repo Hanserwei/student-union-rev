@@ -37,7 +37,7 @@ import com.studentunion.telegrambot.client.TelegramUpdate;
 import com.studentunion.telegrambot.client.TelegramUser;
 import com.studentunion.telegrambot.handler.TelegramUpdateDispatcher;
 import com.studentunion.telegrambot.state.BotCallbackAction;
-import com.studentunion.telegrambot.state.BotCallbackStore;
+import com.studentunion.telegrambot.state.BotCallbackRepository;
 
 import static com.studentunion.shared.jdbc.testsupport.PostgresTestImage.POSTGRES_IMAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +63,7 @@ class AvailabilityDeliveryPersistenceTests {
     @Autowired
     JdbcClient jdbc;
     @Autowired
-    BotCallbackStore tokens;
+    BotCallbackRepository tokens;
     @MockitoBean
     TelegramOperatorLookup operators;
     @MockitoBean
@@ -90,8 +90,10 @@ class AvailabilityDeliveryPersistenceTests {
         verify(api).sendMessage(eq(301L), contains("原操作版本 1"));
         assertThat(jdbc.sql("SELECT availability_status FROM listing WHERE city_code = 'cd' AND display_code = 'A10'")
                 .query(String.class).single()).isEqualTo("OPEN");
-        assertThat(jdbc.sql(
-                "SELECT count(*) FROM admin_audit_log WHERE city_code = 'cd' AND action = 'LISTING_AVAILABILITY_CHANGED'")
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM admin_audit_log
+                WHERE city_code = 'cd' AND action = 'LISTING_AVAILABILITY_CHANGED'
+                """)
                 .query(Integer.class).single()).isEqualTo(2);
     }
 
@@ -112,8 +114,10 @@ class AvailabilityDeliveryPersistenceTests {
 
         assertThat(jdbc.sql("SELECT availability_status FROM listing WHERE city_code = 'hz' AND display_code = 'B10'")
                 .query(String.class).single()).isEqualTo("OPEN");
-        assertThat(jdbc.sql(
-                "SELECT count(*) FROM admin_audit_log WHERE city_code = 'hz' AND action = 'LISTING_AVAILABILITY_CHANGED'")
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM admin_audit_log
+                WHERE city_code = 'hz' AND action = 'LISTING_AVAILABILITY_CHANGED'
+                """)
                 .query(Integer.class).single()).isOne();
     }
 
@@ -144,7 +148,7 @@ class AvailabilityDeliveryPersistenceTests {
         dispatcher.dispatch(click(62, Objects.requireNonNull(refresh)));
         verify(api, times(2)).editMessageCaption(any(), response.capture());
         assertThat(response.getValue().text()).contains("C10", "版本号：2");
-        assertThat(tokens.consume(owner, write.substring(BotCallbackStore.PREFIX.length()))).isEmpty();
+        assertThat(tokens.consume(owner, write.substring(BotCallbackRepository.PREFIX.length()))).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM admin_audit_log WHERE city_code = 'wh'")
                 .query(Integer.class).single()).isZero();
     }

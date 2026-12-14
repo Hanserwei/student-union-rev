@@ -10,6 +10,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.studentunion.auction.AuctionActivatedEvent;
+import com.studentunion.auction.api.AuctionBroadcastLookup;
+import com.studentunion.content.AnnouncementPublishedEvent;
 import com.studentunion.content.api.AnnouncementBroadcastLookup;
 import com.studentunion.content.api.AnnouncementPublication;
 import com.studentunion.identity.TelegramOperatorLookup;
@@ -27,15 +30,18 @@ class NotificationWorker {
     private final NotificationOutbox outbox;
     private final TelegramApiClient api;
     private final AnnouncementBroadcastLookup announcements;
+    private final AuctionBroadcastLookup auctions;
     private final TelegramOperatorLookup operators;
     private final ReviewCityDirectory cities;
     private final TelegramBotProperties settings;
 
     NotificationWorker(NotificationOutbox outbox, TelegramApiClient api, AnnouncementBroadcastLookup announcements,
-            TelegramOperatorLookup operators, ReviewCityDirectory cities, TelegramBotProperties settings) {
+            AuctionBroadcastLookup auctions, TelegramOperatorLookup operators, ReviewCityDirectory cities,
+            TelegramBotProperties settings) {
         this.outbox = outbox;
         this.api = api;
         this.announcements = announcements;
+        this.auctions = auctions;
         this.operators = operators;
         this.cities = cities;
         this.settings = settings;
@@ -48,7 +54,7 @@ class NotificationWorker {
             return;
         }
         try {
-            for (int n = 0; n < 50; n++) {
+            for (int n = 0; n < 50 && !api.coolingDown(); n++) {
                 PendingDelivery item = outbox.claim().orElse(null);
                 if (item == null || !send(item)) {
                     break;
@@ -61,18 +67,24 @@ class NotificationWorker {
 
     /** 资格查询失败尚未触发外部请求，可以安全重试。发送结果不确定时保留待核对记录。 */
     private boolean send(PendingDelivery item) {
+        boolean allowed;
         try {
-            if (!eligible(item)) {
-                outbox.finish(item, "SKIPPED", Duration.ZERO);
-                return true;
-            }
+            allowed = eligible(item);
         } catch (RuntimeException unavailable) {
-            retry(item, Duration.ZERO);
+            outbox.defer(item, Duration.ofSeconds(5));
+            return true;
+        }
+        if (!allowed) {
+            outbox.finish(item, "SKIPPED", Duration.ZERO);
             return true;
         }
         try {
             api.sendMessage(item.chatId(), item.card());
         } catch (TelegramApiException failure) {
+            if (failure.localCooldown()) {
+                outbox.defer(item, failure.retryAfter());
+                return false;
+            }
             if (failure.statusCode() == 429 || failure.statusCode() >= 500) {
                 retry(item, failure.retryAfter());
             } else {
@@ -89,9 +101,18 @@ class NotificationWorker {
 
     private boolean eligible(PendingDelivery item) {
         if (item.chatId() < 0) {
-            return Objects.equals(settings.notifications().broadcastChannelId(), item.chatId())
-                    && (item.announcementId() == null || announcements.isVisible(
-                            new AnnouncementPublication(item.announcementId(), item.eventId())));
+            if (!Objects.equals(settings.notifications().broadcastChannelId(), item.chatId())) {
+                return false;
+            }
+            // 升级前的上架卡片没有场次标识，不能仅凭频道匹配放行。
+            if (AuctionActivatedEvent.class.getName().equals(item.eventType())) {
+                return item.auctionId() != null && auctions.isActive(item.auctionId());
+            }
+            if (AnnouncementPublishedEvent.class.getName().equals(item.eventType())) {
+                return item.announcementId() != null && announcements.isVisible(
+                        new AnnouncementPublication(item.announcementId(), item.eventId()));
+            }
+            return true;
         }
         if (!settings.notifications().enabled()) {
             return false;

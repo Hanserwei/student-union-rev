@@ -2,8 +2,6 @@ package com.studentunion.shared.media;
 
 import java.io.InputStream;
 
-import com.studentunion.shared.domain.PublicMediaUsage;
-
 /** 业务事务内的公开文件写端口，只接收已实测且允许匿名读取的内容。 */
 public interface PublicMediaWriter {
     /** 预检与实际写入使用同一部署限额，超限时拒绝该文件。 */

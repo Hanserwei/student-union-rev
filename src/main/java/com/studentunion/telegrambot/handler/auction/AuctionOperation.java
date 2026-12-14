@@ -6,7 +6,12 @@ import com.studentunion.auction.api.AuctionDetailSnapshot;
 
 /** 详情和确认卡共用可操作条件，提交时竞拍模块仍会在场次锁内复核。 */
 enum AuctionOperation {
-    ACTIVATE("上架开拍"), SETTLE("立即手结交割"), CANCEL("紧急取消并全额退款");
+    /** 待上架场次须早于原定截止点，可在开拍前预告。 */
+    ACTIVATE("上架开拍"),
+    /** 仅已上架且到达实际截止点的场次可手结，包含最后一次出价触发的延时。 */
+    SETTLE("立即手结交割"),
+    /** 取消未交割场次，在同一事务中退还所有参与者的冻结积分。 */
+    CANCEL("紧急取消并全额退款");
 
     private final String label;
 

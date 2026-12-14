@@ -6,8 +6,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.UUID;
 
-import com.studentunion.shared.domain.PublicMediaUsage;
 import com.studentunion.shared.media.MediaFileFormat;
+import com.studentunion.shared.media.PublicMediaUsage;
 
 /** 仅接受白名单用途和已核验格式；UTC 月份便于后续按月盘点未引用的公开对象。 */
 final class PublicMediaObjectKeys {

@@ -1,7 +1,7 @@
 package com.studentunion.telegrambot.state;
 
 /** 按不含令牌的 Bot 别名保存最后成功处理的更新序号。 */
-public interface BotPollingCursorStore {
+public interface BotPollingCursorRepository {
     /** 返回下一次拉取的起点，未确认过更新或长期空闲时返回零。 */
     long nextOffset(String botKey);
 

@@ -7,7 +7,6 @@ import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.studentunion.catalog.AvailabilityStatus;
@@ -29,6 +28,8 @@ import com.studentunion.shared.domain.PageResult;
 import com.studentunion.shared.error.BusinessException;
 import com.studentunion.shared.error.ResourceNotFoundException;
 
+import static org.springframework.transaction.annotation.Isolation.REPEATABLE_READ;
+
 /** 档案运营以显式城市创建和修订资料；状态与编号操作使用路径中的唯一档案标识。 */
 @Service
 @Transactional
@@ -46,7 +47,7 @@ public class ListingAdministration {
     }
 
     /** 按显式筛选取得运营列表，不传城市时覆盖全站。 */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(readOnly = true, isolation = REPEATABLE_READ)
     public PageResult<AdminListingRow> search(AdminListingFilter filter, PageQuery page) {
         return reader.search(filter, page);
     }
@@ -58,7 +59,7 @@ public class ListingAdministration {
     }
 
     /** 同一快照内读取档案与全部从属资料。 */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, noRollbackFor = ResourceNotFoundException.class)
+    @Transactional(readOnly = true, isolation = REPEATABLE_READ, noRollbackFor = ResourceNotFoundException.class)
     public AdminListingDetail detail(UUID id, @Nullable CityCode city) {
         return AdminListingDetail.from(workspace.require(id, city));
     }

@@ -1,9 +1,7 @@
-package com.studentunion.catalog.application.bundle.media;
+package com.studentunion.catalog.domain.profile;
 
 import java.time.Instant;
 import java.util.UUID;
-
-import com.studentunion.catalog.domain.profile.MediaType;
 
 /**
  * 管理员可保存的断点回执，不能据此直接读取文件。
